@@ -14,7 +14,7 @@ DL.UI = {
     this.els = {
       title: id('title-screen'), game: id('game-screen'),
       day: id('hud-day'), goal: id('hud-goal'),
-      phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'),
+      phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'), actionHint: id('action-hint'),
       wood: id('hud-wood'), stone: id('hud-stone'), scrap: id('hud-scrap'),
       core: id('hud-core'), coreFill: id('hud-core-fill'),
       team: id('team-row'),
@@ -75,12 +75,22 @@ DL.UI = {
 
     var prog;
     if (day) {
-      this._set('timer', e.timer, Math.ceil(state.dayTimer) + 's');
+      // HUD 显示游戏时钟（06:00–18:00），进度条为白天流逝比例
+      this._set('timer', e.timer, DL.Game.formatClock(DL.Game.clockMinutes(state)));
       prog = 1 - state.dayTimer / C.DAY_DURATION;
     } else if (state.wave) {
-      this._set('timer', e.timer, state.wave.spawned + '/' + state.wave.total);
+      this._set('timer', e.timer, DL.Game.formatClock(C.DAY_END_MIN) + ' · ' + state.wave.spawned + '/' + state.wave.total);
       prog = state.wave.total ? state.wave.spawned / state.wave.total : 0;
     } else { prog = 0; }
+    // 当前行动与预计消耗时间（赶路/采集）
+    if (e.actionHint) {
+      var at = state.actionText || '';
+      if (this._last.actionText !== at) {
+        this._last.actionText = at;
+        e.actionHint.textContent = at;
+        e.actionHint.classList.toggle('hidden', !at);
+      }
+    }
     e.bar.style.width = Math.max(0, Math.min(100, prog * 100)) + '%';
 
     // 诡火血条

@@ -138,6 +138,43 @@ try {
   G.beginNight(); G.skipNightTransition();
   assert.strictEqual(G.nightTransition, null); assert.strictEqual(st2.phase, 'night', '跳过应立即开波');
   console.log('入夜转场断言通过 | 拉高转场/中途切换/跳过');
+  // 点击移动 + 游戏时钟：无2D摇杆、点地面走过去、点资源赶路采集并显示耗时、18:00自动入夜
+  var htmlNow = fs2.readFileSync('index.html', 'utf8');
+  assert.ok(!htmlNow.includes('id="joy-zone"'), '2D摇杆应已去掉');
+  assert.ok(htmlNow.includes('id="btn-landscape-game"'), '游戏内横屏按钮仍在');
+  var st4 = G.state;
+  st4.phase = 'day'; st4.view = '2d'; st4.eventOpen = false; st4.cinematic = false;
+  st4.dayTimer = DL.CONFIG.DAY_DURATION; st4.buildSel = null; st4.heroes = [];
+  assert.strictEqual(G.formatClock(G.clockMinutes(st4)), '06:00');
+  st4.dayTimer = DL.CONFIG.DAY_DURATION / 2;
+  assert.strictEqual(G.formatClock(G.clockMinutes(st4)), '12:00');
+  DL.UI.update(st4);
+  assert.strictEqual(els['hud-timer'].textContent, '12:00', 'HUD应显示游戏时钟');
+  // 点地面：自动走过去并显示预计耗时
+  st4.dayTimer = DL.CONFIG.DAY_DURATION;
+  st4.player.x = 480; st4.player.y = 350;
+  G.onCanvasClick(700, 350);
+  assert.ok(st4.moveTarget && !st4.moveTarget.node, '点地面应设移动目标');
+  assert.ok(st4.actionText.includes('移动中'), '应显示移动耗时: ' + st4.actionText);
+  for (let i = 0; i < 40 && st4.moveTarget; i++) G.update(0.05);
+  assert.ok(Math.abs(st4.player.x - 700) < 6, '林夜应走到点击处 x=' + st4.player.x);
+  // 点资源：赶路+采集，资源增加，时钟流逝
+  var node = st4.nodes[0];
+  node.x = 760; node.y = 350; node.remain = 5; node.max = 5; node.cd = 0;
+  var woodBefore = st4.wood + st4.stone + st4.scrap;
+  var clockBefore = G.clockMinutes(st4);
+  G.onCanvasClick(node.x, node.y);
+  assert.ok(st4.moveTarget && st4.moveTarget.node === node, '点资源应锁定采集目标');
+  assert.ok(els['toast'].textContent.includes('赶路约'), '应提示预计耗时: ' + els['toast'].textContent);
+  for (let i = 0; i < 120 && st4.nodes.indexOf(node) >= 0 && st4.phase === 'day'; i++) G.update(0.05);
+  assert.ok(st4.wood + st4.stone + st4.scrap > woodBefore, '采集后资源应增加');
+  assert.ok(G.clockMinutes(st4) > clockBefore, '赶路采集应消耗游戏时间');
+  // 时间到 18:00 自动入夜
+  st4.phase = 'day'; st4.view = '2d'; st4.dayTimer = 0.01; st4.moveTarget = null;
+  G.update(0.05);
+  assert.strictEqual(st4.phase, 'night', '18:00应自动入夜');
+  assert.strictEqual(G.formatClock(G.clockMinutes(st4)), '18:00');
+  console.log('点击移动/时钟断言通过 | 点地面/点资源采集耗时/06:00-18:00自动入夜/无2D摇杆');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;

@@ -1504,3 +1504,23 @@ body.css-landscape.camp-open #team-row { display: none; }
   .btn-landscape-game { bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 body.css-landscape .btn-landscape-game { bottom: 100px; right: 12px; }
+
+/* ============================================================
+   十二、点击移动 + 游戏时钟（v3.8）
+   2D 去掉摇杆：点地面移动、点资源赶去采集；行动与预计
+   消耗时间常显在舞台左下（底栏上方），HUD 显示 06:00–18:00。
+   ============================================================ */
+#action-hint {
+  position: absolute; z-index: 9; pointer-events: none;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  padding: 7px 14px; border-radius: 20px;
+  font-size: 12.5px; letter-spacing: 0.04em; color: #ffe6bb;
+  background: rgba(30,22,10,0.88); border: 1px solid rgba(240,180,94,0.55);
+  backdrop-filter: blur(4px); white-space: nowrap;
+  max-width: calc(100% - 170px); overflow: hidden; text-overflow: ellipsis;
+}
+@media (orientation: landscape) {
+  #action-hint { bottom: calc(100px + env(safe-area-inset-bottom)); }
+}
+body.css-landscape #action-hint { bottom: 100px; left: 12px; }

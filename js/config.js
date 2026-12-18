@@ -7,7 +7,10 @@ DL.CONFIG = {
   CORE_X: 480,               // 诡火祭坛位置（地图中央）
   CORE_Y: 272,
 
-  DAY_DURATION: 55,          // 白天备战时长（秒）
+  DAY_DURATION: 55,          // 白天备战时长（真实秒）
+  DAY_START_MIN: 360,        // 游戏时钟：伪昼 06:00 开始
+  DAY_END_MIN: 1080,         // 18:00 自动入夜（720 游戏分钟 / 55 真实秒）
+  NODE_CLICK_RADIUS: 38,     // 点击资源点的判定半径（世界单位）
   CORE_MAX_HP: 120,
   DAWN_HEAL: 15,             // 每次黎明基础回复
   VICTORY_DAY: 7,            // 守住第 7 夜 → 第一章通关

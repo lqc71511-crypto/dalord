@@ -1,4 +1,4 @@
-// main.js —— 主循环 / 状态机 / 输入（键盘 + 触屏摇杆 + 槽位点击建造）
+// main.js —— 主循环 / 状态机 / 输入（点击移动/采集 + 槽位点击建造 + 游戏时钟）
 window.DL = window.DL || {};
 
 DL.Game = {
@@ -6,7 +6,6 @@ DL.Game = {
   canvas: null,
   ctx: null,
   keys: {},
-  joy: { active: false, dx: 0, dy: 0 },
   lastTime: 0,
 
   init: function () {
@@ -254,7 +253,8 @@ DL.Game = {
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
       lost: s.lost.slice(), dmgBonus: s.dmgBonus, kills: s.kills,
       victoryShown: !!s.victoryShown,
-      playerHp: Math.ceil(s.player.hp)
+      playerHp: Math.ceil(s.player.hp),
+      dayTimer: Math.max(0, s.dayTimer), playerX: Math.round(s.player.x), playerY: Math.round(s.player.y)
     };
     try { localStorage.setItem(this.SAVE_KEY, JSON.stringify(d)); } catch (e) { return false; }
     this.refreshSaveUI();
@@ -296,7 +296,10 @@ DL.Game = {
         cd: 0, flash: 0, angle: pos.angle + Math.PI
       });
     });
-    s.phase = 'day'; s.dayTimer = C.DAY_DURATION; s.view = '2d';
+    s.phase = 'day'; s.view = '2d';
+    s.dayTimer = (typeof d.dayTimer === 'number') ? Math.max(1, Math.min(C.DAY_DURATION, d.dayTimer)) : C.DAY_DURATION;
+    if (typeof d.playerX === 'number') s.player.x = Math.max(22, Math.min(C.WORLD_W - 22, d.playerX));
+    if (typeof d.playerY === 'number') s.player.y = Math.max(22, Math.min(C.WORLD_H - 22, d.playerY));
   },
 
   _enterGameScreen: function (title, sub) {
@@ -357,6 +360,8 @@ DL.Game = {
       heroes: [], lost: [], dmgBonus: 0,
       kills: 0,
       buildSel: null,
+      moveTarget: null,        // 点击移动目标 {x,y,node}；node 非空=赶去采集
+      actionText: '',          // 当前行动与预计消耗时间（HUD 下方常显）
       view: '2d',               // '2d' 领主视角 / '3d' 入城视角
       eventOpen: false, cinematic: false,
       victoryShown: false,
@@ -400,10 +405,10 @@ DL.Game = {
 
   bindCanvas: function () {
     var self = this;
-    this.canvas.addEventListener('click', function (ev) {
+    this.canvas.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== undefined && ev.button !== 0) return;
       var s = self.state;
-      if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || !s.buildSel) return;
-      var C = DL.CONFIG;
+      if (!s || s.eventOpen || s.cinematic || s.view === '3d' || s.phase === 'gameover') return;
       var rect = self.canvas.getBoundingClientRect();
       // 先把屏幕坐标换到容器本地坐标（CSS 旋转横屏时轴互换），
       // 再与 resizeCanvas 的 cover/contain 变换一致换算（横版 oy 为负=裁切）
@@ -411,12 +416,102 @@ DL.Game = {
       var v = self.view;
       var x = (off.x - v.cssOx) / v.cssScale;
       var y = (off.y - v.cssOy) / v.cssScale;
-      self.onSlotClick(x, y);
+      DL.UI.unlockAudio();
+      self.onCanvasClick(x, y);
     });
     this.canvas.addEventListener('contextmenu', function (ev) {
       ev.preventDefault();
       self.cancelBuild();
     });
+  },
+
+  // ---------- 游戏时钟 / 点击移动与采集 ----------
+  // 伪昼 06:00–18:00 映射到 DAY_DURATION 真实秒；赶路与采集都在
+  // 这段时间里进行，所以都会消耗游戏时间，18:00 自动入夜。
+  clockMinutes: function (s) {
+    var C = DL.CONFIG;
+    if (s.phase !== 'day') return C.DAY_END_MIN;
+    var p = 1 - Math.max(0, Math.min(C.DAY_DURATION, s.dayTimer)) / C.DAY_DURATION;
+    return C.DAY_START_MIN + p * (C.DAY_END_MIN - C.DAY_START_MIN);
+  },
+  formatClock: function (mins) {
+    mins = Math.max(0, Math.min(1439, Math.floor(mins)));
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  },
+  gameMinutesForSeconds: function (sec) {
+    var C = DL.CONFIG;
+    return sec * (C.DAY_END_MIN - C.DAY_START_MIN) / C.DAY_DURATION;
+  },
+  _fmtCost: function (gameMin) {
+    gameMin = Math.max(1, Math.round(gameMin));
+    if (gameMin < 60) return gameMin + ' 分钟';
+    var h = Math.floor(gameMin / 60), m = gameMin % 60;
+    return h + ' 小时' + (m ? m + ' 分' : '');
+  },
+  // 预计耗时：赶路（到采集距离为止）+ 采完剩余量
+  estimateNodeCost: function (s, node) {
+    var C = DL.CONFIG, p = s.player;
+    var buffs = DL.Heroes.buffs(s);
+    var dist = Math.max(0, Math.hypot(node.x - p.x, node.y - p.y) - C.GATHER_RANGE * 0.75);
+    var travelSec = dist / (C.PLAYER_SPEED * buffs.moveMul);
+    var gatherSec = node.remain * C.GATHER_TICK / buffs.gatherMul;
+    return {
+      travelMin: this.gameMinutesForSeconds(travelSec),
+      gatherMin: this.gameMinutesForSeconds(gatherSec),
+      totalMin: this.gameMinutesForSeconds(travelSec + gatherSec)
+    };
+  },
+  onCanvasClick: function (x, y) {
+    var s = this.state, C = DL.CONFIG;
+    if (s.buildSel && s.phase === 'day') { this.onSlotClick(x, y); return; }
+    // 先判资源点（白天点击 = 赶去采集；夜里只移动）
+    var best = null, bd = C.NODE_CLICK_RADIUS;
+    if (s.phase === 'day') {
+      for (var i = 0; i < s.nodes.length; i++) {
+        var n = s.nodes[i];
+        var d = Math.hypot(n.x - x, n.y - y);
+        if (d < bd) { bd = d; best = n; }
+      }
+    }
+    if (best) {
+      s.moveTarget = { x: best.x, y: best.y, node: best };
+      var est = this.estimateNodeCost(s, best);
+      var name = C.NODES[best.type].name;
+      DL.UI.toast(s, '去采集' + name + ' · 赶路约 ' + this._fmtCost(est.travelMin) +
+        ' · 采集约 ' + this._fmtCost(est.gatherMin) + '（共约 ' + this._fmtCost(est.totalMin) + '）');
+      DL.Audio.click();
+      this._refreshActionText();
+      return;
+    }
+    // 点地面：林夜自动走过去
+    s.moveTarget = {
+      x: Math.max(22, Math.min(C.WORLD_W - 22, x)),
+      y: Math.max(22, Math.min(C.WORLD_H - 22, y)),
+      node: null
+    };
+    DL.Audio.click();
+    this._refreshActionText();
+  },
+  _refreshActionText: function () {
+    var s = this.state;
+    if (!s || !s.moveTarget) { if (s) s.actionText = ''; return; }
+    var t = s.moveTarget, p = s.player, C = DL.CONFIG;
+    if (t.node) {
+      if (s.nodes.indexOf(t.node) < 0 || t.node.remain <= 0) {
+        s.moveTarget = null; s.actionText = ''; return;
+      }
+      var est = this.estimateNodeCost(s, t.node);
+      var name = C.NODES[t.node.type].name;
+      var dist = Math.hypot(t.node.x - p.x, t.node.y - p.y);
+      s.actionText = dist <= C.GATHER_RANGE
+        ? '采集中 · ' + name + ' 剩 ' + t.node.remain + ' · 还需约 ' + this._fmtCost(est.gatherMin)
+        : '赶去采集' + name + ' · 赶路约 ' + this._fmtCost(est.travelMin) + ' · 采集约 ' + this._fmtCost(est.gatherMin);
+    } else {
+      var d = Math.hypot(t.x - p.x, t.y - p.y);
+      var sec = d / (C.PLAYER_SPEED * DL.Heroes.buffs(s).moveMul);
+      s.actionText = '移动中 · 还需约 ' + this._fmtCost(this.gameMinutesForSeconds(sec));
+    }
   },
 
   onSlotClick: function (x, y) {
@@ -498,6 +593,7 @@ DL.Game = {
 
   _startNightNow: function () {
     var s = this.state;
+    s.moveTarget = null; s.actionText = '';
     var total = DL.Combat.startNight(s);
     s.buildSel = null;
     DL.UI.buildHint(false);
@@ -567,6 +663,7 @@ DL.Game = {
     s.buildSel = null;
     DL.UI.buildHint(false);
     s.dayTimer = C.DAY_DURATION;
+    s.moveTarget = null; s.actionText = '';
 
     var buffs = DL.Heroes.buffs(s);
     var heal = C.DAWN_HEAL + buffs.dawnHeal;
@@ -650,9 +747,9 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼：靠近资源点自动采集木材 / 石料 / 诡石；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，箭塔与你自动迎敌，誓死守住诡火——光圈边缘即生死线。火脉阵眼为全塔供能加速；拒马土墙挡在前面替祭坛挨打。守满 7 夜通关第一章。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 诡石资源点会自动赶到旁边采集，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，箭塔与你自动迎敌，誓死守住诡火——光圈边缘即生死线。火脉阵眼为全塔供能加速；拒马土墙挡在前面替祭坛挨打。守满 7 夜通关第一章。',
       stats: [
-        { k: '移动', v: 'WASD / 方向键 / 摇杆' },
+        { k: '移动 / 采集', v: '点地面移动 · 点资源采集（WASD 亦可）' },
         { k: '建造', v: '1-4 选卡 → 点槽位' },
         { k: '入城 / 入夜', v: 'V 走营地 · 空格入夜' },
         { k: '取消', v: '右键 / Esc' }
@@ -747,36 +844,6 @@ DL.Game = {
     });
     window.addEventListener('keyup', function (e) { self.keys[e.key.toLowerCase()] = false; });
 
-    // 虚拟摇杆（触屏 + 鼠标拖拽）
-    var zone = document.getElementById('joy-zone');
-    var knob = document.getElementById('joy-knob');
-    function move(clientX, clientY) {
-      var r = zone.getBoundingClientRect();
-      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      var d = self.localDelta(clientX - cx, clientY - cy);
-      var dx = d.dx, dy = d.dy;
-      var max = r.width / 2 - 12;
-      var len = Math.hypot(dx, dy);
-      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-      self.joy.dx = dx / max;
-      self.joy.dy = dy / max;
-    }
-    function reset() {
-      knob.style.transform = 'translate(0,0)';
-      self.joy.dx = 0; self.joy.dy = 0;
-    }
-    zone.addEventListener('touchstart', function (e) {
-      e.preventDefault(); self.joy.active = true; DL.UI.unlockAudio();
-      move(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: false });
-    zone.addEventListener('touchmove', function (e) {
-      e.preventDefault(); if (self.joy.active) move(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: false });
-    zone.addEventListener('touchend', function (e) { e.preventDefault(); self.joy.active = false; reset(); }, { passive: false });
-    zone.addEventListener('mousedown', function (e) { self.joy.active = true; move(e.clientX, e.clientY); });
-    window.addEventListener('mousemove', function (e) { if (self.joy.active) move(e.clientX, e.clientY); });
-    window.addEventListener('mouseup', function () { if (self.joy.active) { self.joy.active = false; reset(); } });
   },
 
   // ---------- 更新 ----------
@@ -788,16 +855,39 @@ DL.Game = {
     if (k['d'] || k['arrowright']) dx += 1;
     if (k['w'] || k['arrowup']) dy -= 1;
     if (k['s'] || k['arrowdown']) dy += 1;
-    dx += this.joy.dx; dy += this.joy.dy;
-    var len = Math.hypot(dx, dy);
-    if (len > 0.05) {
-      dx /= Math.max(1, len); dy /= Math.max(1, len);
+    if (dx || dy) {
+      // 键盘手动移动取消点击目标
+      s.moveTarget = null; s.actionText = '';
+      var len = Math.hypot(dx, dy);
+      dx /= len; dy /= len;
       p.x += dx * speed * dt;
       p.y += dy * speed * dt;
-      p.x = Math.max(22, Math.min(C.WORLD_W - 22, p.x));
-      p.y = Math.max(22, Math.min(C.WORLD_H - 22, p.y));
-      if (s.phase === 'day') { p.faceX = dx; p.faceY = dy; }
+      p.faceX = dx; p.faceY = dy;
+    } else if (s.moveTarget) {
+      var t = s.moveTarget;
+      if (t.node && (s.nodes.indexOf(t.node) < 0 || t.node.remain <= 0)) {
+        s.moveTarget = null; s.actionText = '';
+      } else {
+        var tx = t.node ? t.node.x : t.x, ty = t.node ? t.node.y : t.y;
+        var vx = tx - p.x, vy = ty - p.y;
+        var dist = Math.hypot(vx, vy);
+        var stop = t.node ? C.GATHER_RANGE * 0.75 : 4;
+        if (dist > stop) {
+          var step = Math.min(dist - stop, speed * dt);
+          p.x += vx / dist * step;
+          p.y += vy / dist * step;
+          p.faceX = vx / dist; p.faceY = vy / dist;
+        } else if (!t.node) {
+          s.moveTarget = null; s.actionText = '';
+        } else {
+          // 已到资源旁：面向资源点，采集在 updateGather 里进行
+          if (dist > 0.01) { p.faceX = vx / dist; p.faceY = vy / dist; }
+        }
+      }
     }
+    p.x = Math.max(22, Math.min(C.WORLD_W - 22, p.x));
+    p.y = Math.max(22, Math.min(C.WORLD_H - 22, p.y));
+    this._refreshActionText();
   },
 
   update: function (dt) {
@@ -816,7 +906,7 @@ DL.Game = {
     if (s.view !== '3d') this.updatePlayer(dt);
     if (s.phase === 'day') {
       s.dayTimer -= dt;
-      if (s.view !== '3d') DL.Map.updateGather(s, dt);
+      if (s.view !== '3d') DL.Map.updateGather(s, dt, s.moveTarget && s.moveTarget.node);
       if (s.dayTimer <= 0) this.beginNight();
     }
     DL.Base.update(s, dt);
@@ -844,6 +934,7 @@ DL.Game = {
     DL.Map.drawCamp(ctx, s);
     DL.Base.drawSlots(ctx, s);
     DL.Map.drawNodes(ctx, s);
+    DL.Map.drawMoveTarget(ctx, s);
     DL.Base.drawShield(ctx, s);
     DL.Base.drawLights(ctx, s);
     DL.Base.draw(ctx, s);

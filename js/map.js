@@ -46,8 +46,8 @@ DL.Map = {
     }
   },
 
-  // 白天采集：靠近资源点自动开采
-  updateGather: function (state, dt) {
+  // 白天采集：只采点击选中的资源点（赶到旁边后自动开采）
+  updateGather: function (state, dt, targetNode) {
     var C = DL.CONFIG;
     var buffs = DL.Heroes.buffs(state);
     var p = state.player;
@@ -58,7 +58,7 @@ DL.Map = {
       if (n.cd > 0) n.cd -= dt;
       if (state.phase !== 'day') continue;
       var d = Math.hypot(n.x - p.x, n.y - p.y);
-      if (d < C.GATHER_RANGE && n.remain > 0) {
+      if (n === targetNode && d < C.GATHER_RANGE && n.remain > 0) {
         n.pulse = 0.3;
         anyGather = true;
         if (n.cd <= 0) {
@@ -571,6 +571,31 @@ DL.Map = {
         ctx.beginPath(); ctx.arc(n.x, n.y, 25 + (0.3 - n.pulse) * 20, 0, Math.PI * 2); ctx.stroke();
       }
     }
+  },
+
+  // 点击移动目标标记：虚线路径 + 落点脉冲圈（资源点则圈住资源）
+  drawMoveTarget: function (ctx, state) {
+    var t = state.moveTarget;
+    if (!t) return;
+    var p = state.player;
+    var tx = t.node ? t.node.x : t.x, ty = t.node ? t.node.y : t.y;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,213,138,0.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y + 6); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.setLineDash([]);
+    var pulse = 1 + Math.sin(state.time * 6) * 0.15;
+    ctx.strokeStyle = '#ffd58a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty + (t.node ? 4 : 0), (t.node ? 27 : 13) * pulse, (t.node ? 27 : 6) * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (!t.node) {
+      ctx.fillStyle = '#ffd58a';
+      ctx.beginPath(); ctx.arc(tx, ty, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   },
 
   // 前景特效：雾气、余烬、浮字、暗角
