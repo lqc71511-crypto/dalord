@@ -1360,13 +1360,18 @@ img { display: block; }
    宽高互换，不用转手机画面就是横版。按钮常显，可切换回正常。
    ============================================================ */
 .btn-landscape {
+  /* 移到右下角：顶部会被 iPhone 状态栏/时间遮住点不到（Safari 里 safe-area 常为 0） */
+  top: auto; bottom: calc(88px + env(safe-area-inset-bottom));
+  right: calc(16px + env(safe-area-inset-right)); z-index: 20;
+  padding: 12px 20px; font-size: 15px; border-radius: 24px;
   font-weight: 600; color: #1a1206;
   background: linear-gradient(180deg, #ffd58a, #f0b45e);
   border-color: rgba(255,213,138,0.9);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.55);
 }
 #title-rotate-hint {
-  position: absolute; left: 50%; transform: translateX(-50%);
-  top: calc(52px + env(safe-area-inset-top)); z-index: 4;
+  position: absolute; left: calc(16px + env(safe-area-inset-left)); transform: none;
+  top: auto; bottom: calc(152px + env(safe-area-inset-bottom)); z-index: 4;
   padding: 6px 14px; border-radius: 20px; font-size: 12px; letter-spacing: 0.05em;
   color: #ffe6bb; background: rgba(30,22,10,0.85); border: 1px solid rgba(240,180,94,0.55);
   pointer-events: none; display: none; white-space: nowrap;
