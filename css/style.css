@@ -1352,3 +1352,82 @@ img { display: block; }
   .chapter-box { display: none; }
   .hud-center { max-width: 150px; }
 }
+
+/* ============================================================
+   九、横屏模式开关（v3.4）
+   iPhone Safari 不支持 orientation.lock / 元素全屏，manifest 的
+   orientation:landscape 也被忽略。兜底：竖屏时 CSS 旋转容器，
+   宽高互换，不用转手机画面就是横版。按钮常显，可切换回正常。
+   ============================================================ */
+.btn-landscape {
+  font-weight: 600; color: #1a1206;
+  background: linear-gradient(180deg, #ffd58a, #f0b45e);
+  border-color: rgba(255,213,138,0.9);
+}
+#title-rotate-hint {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: calc(52px + env(safe-area-inset-top)); z-index: 4;
+  padding: 6px 14px; border-radius: 20px; font-size: 12px; letter-spacing: 0.05em;
+  color: #ffe6bb; background: rgba(30,22,10,0.85); border: 1px solid rgba(240,180,94,0.55);
+  pointer-events: none; display: none; white-space: nowrap;
+}
+@media (orientation: portrait) { #title-rotate-hint { display: block; } }
+.pwa-hint { white-space: normal; line-height: 1.45; max-width: min(92vw, 560px); }
+
+/* CSS 横屏：容器宽=视口高、高=视口宽，绕左上角旋转 90° 铺满竖屏 */
+body.css-landscape { overflow: hidden; }
+body.css-landscape #app {
+  position: fixed; top: 0; left: 0;
+  width: 100dvh; height: 100dvw;
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+}
+body.css-landscape #title-rotate-hint,
+body.css-landscape #rotate-hint { display: none !important; }
+body.css-landscape .pwa-hint { max-width: min(92dvh, 560px); }
+body.css-landscape .title-art { object-position: center 76%; }
+body.css-landscape .title-foot { display: none; }
+body.css-landscape .title-kicker { margin-bottom: 4px; font-size: 11px; }
+body.css-landscape .title-main { font-size: clamp(40px, 13dvw, 64px); }
+body.css-landscape .title-sub { margin-top: 4px; font-size: 14px; }
+body.css-landscape .title-tagline { margin-top: 6px; font-size: 12px; }
+body.css-landscape .title-actions { margin-top: 16px; }
+body.css-landscape .title-best { margin-top: 12px; }
+/* 旋转后视口仍是 portrait，横版浮层规则要按容器再给一份 */
+body.css-landscape #game-screen { position: relative; }
+body.css-landscape #stage { position: absolute; inset: 0; }
+body.css-landscape #hud {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+  padding: 5px 14px 14px; gap: 12px; border-bottom: none; box-shadow: none;
+  background: linear-gradient(180deg, rgba(5,8,14,0.88) 0%, rgba(5,8,14,0.55) 62%, rgba(5,8,14,0) 100%);
+  pointer-events: none;
+}
+body.css-landscape #hud .res-chip, body.css-landscape #hud .core-chip { background: rgba(8,12,20,0.72); }
+body.css-landscape .day-box b { font-size: 24px; }
+body.css-landscape .chapter-box, body.css-landscape .chapter-goal { display: none; }
+body.css-landscape .hud-center { max-width: 170px; min-width: 120px; }
+body.css-landscape .res-chip { padding: 4px 8px; border-color: rgba(255,205,130,0.25); }
+body.css-landscape .core-chip { min-width: 112px; }
+body.css-landscape #controls {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 16px 14px 8px; gap: 10px; border-top: none; box-shadow: none;
+  background: linear-gradient(0deg, rgba(5,8,14,0.9) 0%, rgba(5,8,14,0.58) 58%, rgba(5,8,14,0) 100%);
+}
+body.css-landscape #joy-zone { width: 68px; height: 68px; }
+body.css-landscape #joy-knob { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
+body.css-landscape #build-bar { flex: 1 1 auto; gap: 8px; justify-content: center; overflow: visible; }
+body.css-landscape .build-card { flex: 1 1 0; max-width: 168px; min-width: 0; justify-content: center; padding: 7px 8px; }
+body.css-landscape .build-card .bt { align-items: center; }
+body.css-landscape .build-card .bn, body.css-landscape .build-card .bc { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+body.css-landscape .build-card .bi { width: 20px; height: 20px; }
+body.css-landscape .build-card .bn { font-size: 12.5px; }
+body.css-landscape .build-card .bc { font-size: 10.5px; }
+body.css-landscape .btn-camp { padding: 9px 14px; font-size: 14px; }
+body.css-landscape #btn-night { padding: 9px 18px; font-size: 15px; }
+body.css-landscape .btn-camp small, body.css-landscape #btn-night small,
+body.css-landscape .btn-mute { display: none; }
+body.css-landscape #team-row { top: 58px; left: 12px; }
+body.css-landscape #build-hint { top: 56px; }
+body.css-landscape #toast { bottom: 96px; }
+body.css-landscape.camp-open #hud, body.css-landscape.camp-open #controls,
+body.css-landscape.camp-open #team-row { display: none; }

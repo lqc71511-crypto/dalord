@@ -1029,8 +1029,13 @@ DL.Camp3D = {
     function down(x, y) { dragging = true; lastX = x; lastY = y; }
     function move(x, y) {
       if (!dragging || !self.active) return;
-      self.yaw -= (x - lastX) * 0.0042;
-      self.pitch -= (y - lastY) * 0.0032;
+      // CSS 旋转横屏时屏幕增量换本地增量：(dx,dy)->(dy,-dx)
+      var dx = x - lastX, dy = y - lastY;
+      if (document.body && document.body.classList.contains('css-landscape')) {
+        var t = dx; dx = dy; dy = -t;
+      }
+      self.yaw -= dx * 0.0042;
+      self.pitch -= dy * 0.0032;
       self.pitch = Math.max(-1.1, Math.min(1.1, self.pitch));
       lastX = x; lastY = y;
     }
@@ -1053,6 +1058,9 @@ DL.Camp3D = {
       function joyMove(cx, cy) {
         var r = zone.getBoundingClientRect();
         var dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+        if (document.body && document.body.classList.contains('css-landscape')) {
+          var t = dx; dx = dy; dy = -t;
+        }
         var max = r.width / 2 - 10, len = Math.hypot(dx, dy);
         if (len > max) { dx = dx / len * max; dy = dy / len * max; }
         knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';

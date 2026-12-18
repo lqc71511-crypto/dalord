@@ -90,17 +90,93 @@ DL.Game = {
     if (DL.Camp3D && this.state && this.state.view === '3d') DL.Camp3D.resize();
   },
 
-  // ---------- 全屏 / PWA 外壳 ----------
-  initShell: function () {
-    var btn = document.getElementById('btn-full');
-    if (btn) btn.addEventListener('click', function () {
-      var el = document.documentElement;
+  // ---------- 横屏模式开关 / 全屏 / PWA 外壳 ----------
+  // manifest orientation:landscape 保留（已安装 PWA/安卓生效），但 iPhone
+  // Safari 忽略它、也没有元素全屏与 orientation.lock。兜底：CSS 旋转模式——
+  // 竖屏时把 #app rotate(90deg) 且宽高互换（100dvh × 100dvw），不用转手机
+  // 画面就是横版；按钮即开关，可在 CSS 横屏 / 正常之间切换。
+  // 坐标换算：旋转后屏幕增量 (dx,dy) 对应本地增量 (dy,-dx)；
+  // 元素内本地偏移 = (clientY-rect.top, rect.width-(clientX-rect.left))。
+  cssLandscape: false,
+
+  isCssLandscape: function () {
+    return !!(document.body && document.body.classList.contains('css-landscape'));
+  },
+  localDelta: function (dx, dy) {
+    return this.isCssLandscape() ? { dx: dy, dy: -dx } : { dx: dx, dy: dy };
+  },
+  localOffset: function (clientX, clientY, rect) {
+    if (this.isCssLandscape()) {
+      return { x: clientY - rect.top, y: rect.width - (clientX - rect.left) };
+    }
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  },
+
+  setCssLandscape: function (on) {
+    this.cssLandscape = !!on;
+    if (document.body) document.body.classList.toggle('css-landscape', !!on);
+    var btn = document.getElementById('btn-landscape');
+    if (btn) btn.textContent = on ? '↻ 退出横屏' : '↻ 横屏游玩';
+    try { localStorage.setItem('dl_css_landscape', on ? '1' : '0'); } catch (e) {}
+    var self = this;
+    setTimeout(function () {
+      self.resizeCanvas();
+      if (DL.Camp3D && self.state && self.state.view === '3d') DL.Camp3D.resize();
+    }, 60);
+  },
+
+  enterLandscape: function () {
+    var self = this;
+    // 已在 CSS 横屏：再点即切回正常（开关）
+    if (this.isCssLandscape()) { this.setCssLandscape(false); return Promise.resolve(); }
+    var hint = document.getElementById('pwa-hint');
+    function showHint(text) {
+      if (!hint) return;
+      hint.textContent = text;
+      hint.classList.remove('hidden');
+    }
+    var nav = window.navigator || {};
+    var isIOS = /iPhone|iPad|iPod/.test(nav.userAgent || '');
+    // 已是真横屏：不用旋转，只提示可全屏/加主屏幕
+    if (window.innerWidth > window.innerHeight) {
+      showHint(isIOS ? '已是横屏 · Safari 分享 →「添加到主屏幕」可全屏玩' : '已是横屏 · 点火守夜');
+      return Promise.resolve();
+    }
+    var el = document.documentElement;
+    var reqFs = el && (el.requestFullscreen || el.webkitRequestFullscreen);
+    var orient = (window.screen && window.screen.orientation) || null;
+    function tryLock() {
+      if (orient && orient.lock) {
+        return orient.lock('landscape').then(function () {
+          showHint('已横屏锁定 · 点火守夜');
+          self.resizeCanvas();
+        });
+      }
+      return Promise.reject(new Error('orientation lock unsupported'));
+    }
+    var chain;
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      chain = tryLock();
+    } else if (reqFs) {
       try {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (el.requestFullscreen) el.requestFullscreen();
-      } catch (e) {}
+        var r = reqFs.call(el);
+        chain = (r && r.then ? r : Promise.resolve()).then(tryLock);
+      } catch (e) { chain = Promise.reject(e); }
+    } else {
+      chain = Promise.reject(new Error('fullscreen unsupported'));
+    }
+    return chain.catch(function () {
+      // iPhone Safari 等锁不了：自动切 CSS 旋转横屏，不用转手机
+      self.setCssLandscape(true);
+      showHint('横屏模式已开 · 不用转手机，再点「退出横屏」切回');
     });
-    // iPhone Safari 没有元素全屏：引导添加到主屏幕（PWA 全屏）
+  },
+
+  initShell: function () {
+    var self = this;
+    var btn = document.getElementById('btn-landscape');
+    // 横屏按钮常显（旧版在 iPhone 上把全屏按钮隐藏了，玩家找不到横屏选项）
+    if (btn) btn.addEventListener('click', function () { self.enterLandscape(); });
     var nav = window.navigator || {};
     var standalone = nav.standalone === true ||
       (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
@@ -108,7 +184,19 @@ DL.Game = {
     var isIOS = /iPhone|iPad|iPod/.test(nav.userAgent || '');
     var hint = document.getElementById('pwa-hint');
     if (hint && isIOS && !standalone) hint.classList.remove('hidden');
-    if (btn && isIOS && !document.documentElement.requestFullscreen) btn.classList.add('hidden');
+    // 恢复上次的横屏模式（仅竖屏时；真横屏不叠加旋转）
+    try {
+      if (localStorage.getItem('dl_css_landscape') === '1' &&
+          window.innerWidth && window.innerWidth < window.innerHeight) {
+        this.setCssLandscape(true);
+      }
+    } catch (e) {}
+    // 用户把手机真转成横屏时自动退出 CSS 旋转，避免画面被转两次
+    window.addEventListener('resize', function () {
+      if (self.isCssLandscape() && window.innerWidth > window.innerHeight) {
+        self.setCssLandscape(false);
+      }
+    });
     // PWA 离线缓存（仅 https / localhost；单文件版自动跳过）
     try {
       if ('serviceWorker' in nav && /^https?:$/.test(location.protocol)) {
@@ -194,10 +282,12 @@ DL.Game = {
       if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || !s.buildSel) return;
       var C = DL.CONFIG;
       var rect = self.canvas.getBoundingClientRect();
-      // 与 resizeCanvas 的 cover/contain 变换一致换算（横版 oy 为负=裁切）
+      // 先把屏幕坐标换到容器本地坐标（CSS 旋转横屏时轴互换），
+      // 再与 resizeCanvas 的 cover/contain 变换一致换算（横版 oy 为负=裁切）
+      var off = self.localOffset(ev.clientX, ev.clientY, rect);
       var v = self.view;
-      var x = (ev.clientX - rect.left - v.cssOx) / v.cssScale;
-      var y = (ev.clientY - rect.top - v.cssOy) / v.cssScale;
+      var x = (off.x - v.cssOx) / v.cssScale;
+      var y = (off.y - v.cssOy) / v.cssScale;
       self.onSlotClick(x, y);
     });
     this.canvas.addEventListener('contextmenu', function (ev) {
@@ -468,7 +558,8 @@ DL.Game = {
     function move(clientX, clientY) {
       var r = zone.getBoundingClientRect();
       var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      var dx = clientX - cx, dy = clientY - cy;
+      var d = self.localDelta(clientX - cx, clientY - cy);
+      var dx = d.dx, dy = d.dy;
       var max = r.width / 2 - 12;
       var len = Math.hypot(dx, dy);
       if (len > max) { dx = dx / len * max; dy = dy / len * max; }
