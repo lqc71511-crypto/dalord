@@ -95,13 +95,19 @@ try {
   assert.strictEqual(DL.Heroes.eventForDay({ day: 1, heroes: [], lost: [] }), null, '第1天不应有招募事件');
   console.log('剧情对齐断言通过 | 第1天无流民/第2天起投奔/第1天无招募');
   // 横屏模式开关：CSS 旋转切换 + 坐标换算（旋转90°: 本地=(dy,-dx)）
+  // 游戏内横屏按钮必须真在 index.html 里（harness 会自动造元素，光查 els 不算）
+  var fs2 = require('fs');
+  assert.ok(fs2.readFileSync('index.html', 'utf8').includes('id="btn-landscape-game"'), '游戏内横屏按钮应在 index.html');
+  assert.ok(fs2.readFileSync('css/style.css', 'utf8').includes('.btn-landscape-game'), '游戏内横屏按钮样式应在 style.css');
   G.setCssLandscape(true);
   assert.strictEqual(G.isCssLandscape(), true);
   assert.strictEqual(els['btn-landscape'].textContent, '↻ 退出横屏');
+  assert.strictEqual(els['btn-landscape-game'].textContent, '↻ 退出横屏', '游戏内按钮文字应同步');
   var d1 = G.localDelta(10, 3); assert.strictEqual(d1.dx, 3); assert.strictEqual(d1.dy, -10);
   var o1 = G.localOffset(30, 200, { left: 0, top: 0, width: 390, height: 844 }); assert.strictEqual(o1.x, 200); assert.strictEqual(o1.y, 360);
   G.setCssLandscape(false);
   assert.strictEqual(G.isCssLandscape(), false);
+  assert.strictEqual(els['btn-landscape-game'].textContent, '↻ 横屏游玩', '退出后游戏内按钮文字应同步');
   var d2 = G.localDelta(10, 3); assert.strictEqual(d2.dx, 10); assert.strictEqual(d2.dy, 3);
   var o2 = G.localOffset(30, 200, { left: 0, top: 0, width: 390, height: 844 }); assert.strictEqual(o2.x, 30); assert.strictEqual(o2.y, 200);
   console.log('横屏模式断言通过 | 开关切换/坐标换算');

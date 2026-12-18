@@ -1480,3 +1480,27 @@ body.css-landscape.camp-open #team-row { display: none; }
 .btn-save:active { transform: scale(0.96); }
 /* 有存档时标题三按钮：允许换行不挤变形 */
 .title-actions { flex-wrap: wrap; }
+
+/* ============================================================
+   十一、游戏内横屏按钮（v3.7）
+   之前横屏按钮只在标题页，进游戏后右上只有不可点的提示。
+   游戏内常显金色按钮：舞台右下、底栏上方，避开状态栏/底栏。
+   ============================================================ */
+.btn-landscape-game {
+  position: absolute; z-index: 20;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  padding: 12px 18px; border-radius: 24px;
+  font-size: 15px; font-weight: 600; letter-spacing: 0.04em;
+  color: #1a1206;
+  background: linear-gradient(180deg, #ffd58a, #f0b45e);
+  border: 1px solid rgba(255,213,138,0.9);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.55);
+  touch-action: manipulation;
+}
+.btn-landscape-game:active { transform: scale(0.96); }
+/* 真横屏 / CSS 横屏：底栏是浮层，按钮抬到底栏上方不重叠 */
+@media (orientation: landscape) {
+  .btn-landscape-game { bottom: calc(100px + env(safe-area-inset-bottom)); }
+}
+body.css-landscape .btn-landscape-game { bottom: 100px; right: 12px; }

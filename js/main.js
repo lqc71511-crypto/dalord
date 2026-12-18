@@ -122,8 +122,11 @@ DL.Game = {
   setCssLandscape: function (on) {
     this.cssLandscape = !!on;
     if (document.body) document.body.classList.toggle('css-landscape', !!on);
-    var btn = document.getElementById('btn-landscape');
-    if (btn) btn.textContent = on ? '↻ 退出横屏' : '↻ 横屏游玩';
+    // 标题页 + 游戏内两个横屏按钮文字同步
+    ['btn-landscape', 'btn-landscape-game'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.textContent = on ? '↻ 退出横屏' : '↻ 横屏游玩';
+    });
     try { localStorage.setItem('dl_css_landscape', on ? '1' : '0'); } catch (e) {}
     var self = this;
     setTimeout(function () {
@@ -138,9 +141,8 @@ DL.Game = {
     if (this.isCssLandscape()) { this.setCssLandscape(false); return Promise.resolve(); }
     var hint = document.getElementById('pwa-hint');
     function showHint(text) {
-      if (!hint) return;
-      hint.textContent = text;
-      hint.classList.remove('hidden');
+      if (hint) { hint.textContent = text; hint.classList.remove('hidden'); }
+      if (self.state && DL.UI && DL.UI.toast) DL.UI.toast(self.state, text);
     }
     var nav = window.navigator || {};
     var isIOS = /iPhone|iPad|iPod/.test(nav.userAgent || '');
@@ -181,9 +183,11 @@ DL.Game = {
 
   initShell: function () {
     var self = this;
-    var btn = document.getElementById('btn-landscape');
-    // 横屏按钮常显（旧版在 iPhone 上把全屏按钮隐藏了，玩家找不到横屏选项）
-    if (btn) btn.addEventListener('click', function () { self.enterLandscape(); });
+    // 横屏按钮常显：标题页 + 游戏内各一个（游戏内右下，底栏上方）
+    ['btn-landscape', 'btn-landscape-game'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.addEventListener('click', function () { self.enterLandscape(); });
+    });
     var nav = window.navigator || {};
     var standalone = nav.standalone === true ||
       (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
