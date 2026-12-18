@@ -4,7 +4,7 @@ window.DL = window.DL || {};
 DL.CONFIG = {
   WORLD_W: 960,              // 逻辑画布尺寸（CSS 等比适配手机/电脑）
   WORLD_H: 540,
-  CORE_X: 480,               // 庇护所核心位置（地图中央）
+  CORE_X: 480,               // 诡火祭坛位置（地图中央）
   CORE_Y: 272,
 
   DAY_DURATION: 55,          // 白天备战时长（秒）
@@ -22,32 +22,44 @@ DL.CONFIG = {
 
   // 三种资源点：名字 / 总量 / 主色
   NODES: {
-    tree:  { name: '木料', amount: 14, color: '#6fbf7f' },
+    tree:  { name: '木材', amount: 14, color: '#6fbf7f' },
     stone: { name: '石料', amount: 12, color: '#9fb0c6' },
-    scrap: { name: '废铁', amount: 10, color: '#e0a45c' }
+    scrap: { name: '诡石', amount: 10, color: '#ff5a4e' }
   },
 
   // 可建造物（cost 会被「灰烬」被动打折，计算在 base.js）
   BUILD: {
-    tower:  { name: '哨戒塔', wood: 20, stone: 10, scrap: 0,  hp: 85,  range: 152, dmg: 9, cd: 0.55 },
-    wall:   { name: '路障',   wood: 8,  stone: 10, scrap: 0,  hp: 175 },
-    gen:    { name: '发电机', wood: 15, stone: 10, scrap: 10, hp: 60 },
-    repair: { name: '修复核心', wood: 15, stone: 10, scrap: 0, heal: 25 }
+    tower:  { name: '箭塔', wood: 20, stone: 10, scrap: 0,  hp: 85,  range: 152, dmg: 9, cd: 0.55 },
+    wall:   { name: '拒马土墙',   wood: 8,  stone: 10, scrap: 0,  hp: 175 },
+    gen:    { name: '火脉阵眼', wood: 15, stone: 10, scrap: 10, hp: 60 },
+    repair: { name: '添薪续火', wood: 15, stone: 10, scrap: 0, heal: 25 }
   },
-  GEN_RATE: 0.20,            // 每台发电机：全部哨戒塔射速 +20%
-  GEN_DMG: 0.15,             // 每台发电机：全部哨戒塔伤害 +15%
+  GEN_RATE: 0.20,            // 每座火脉阵眼：全部箭塔射速 +20%
+  GEN_DMG: 0.15,             // 每座火脉阵眼：全部箭塔伤害 +15%
 
-  SLOT_RADIUS: 102,          // 建筑槽位环绕核心的半径
+  SLOT_RADIUS: 102,          // 建筑槽位环绕祭坛的半径
   SLOT_COUNT: 8,
   BUILD_CLICK_RADIUS: 34,    // 点击放置的判定半径
+  SHIELD_RADIUS: 168,        // 庇护罩光圈半径（2D 俯视，光圈边缘即生死线）
+  SHIELD_RED_BUILDINGS: 5,   // 建筑数达到此值，庇护罩由蓝白小罩升为红色大罩
 
   // 敌人原型（实际血量/速度/伤害按天数在 enemyStats 里成长）
   ENEMY: {
-    walker: { name: '游荡者', hp: 30,  speed: 44, dmg: 8,  r: 11, cd: 1.0, color: '#c8503f' },
-    runner: { name: '疾行者', hp: 22,  speed: 86, dmg: 5,  r: 8,  cd: 0.75, color: '#e070a8' },
-    brute:  { name: '巨像',   hp: 175, speed: 30, dmg: 20, r: 20, cd: 1.3, color: '#a33a46' },
-    boss:   { name: '巨像王', hp: 500, speed: 25, dmg: 30, r: 30, cd: 1.4, color: '#c0392b' }
+    walker: { name: '雾行尸', hp: 30,  speed: 44, dmg: 8,  r: 11, cd: 1.0, color: '#5a6b73' },
+    runner: { name: '疾行诡', hp: 22,  speed: 86, dmg: 5,  r: 8,  cd: 0.75, color: '#d8d2c4' },
+    brute:  { name: '独眼巨诡', hp: 175, speed: 30, dmg: 20, r: 20, cd: 1.3, color: '#3a3f4a' },
+    boss:   { name: '诡将·无面', hp: 500, speed: 25, dmg: 30, r: 30, cd: 1.4, color: '#241f2e' }
   }
+};
+
+// 营地人口（与开场剧情对齐）：第1天71号站只有林夜与副手张西号，
+// 守住第一夜后火光引来流民，逐日增多。返回 {d2:2D俯视流民数, d3:3D营地流民数}（不含张西号）
+DL.campPopulation = function (day) {
+  if (day <= 1) return { d2: 0, d3: 0 };
+  if (day === 2) return { d2: 3, d3: 3 };
+  if (day === 3) return { d2: 5, d3: 6 };
+  if (day === 4) return { d2: 7, d3: 9 };
+  return { d2: 8, d3: 12 };
 };
 
 // 第 day 夜的来袭名单（boss 固定在最后出场）

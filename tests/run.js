@@ -6,7 +6,7 @@ try {
   console.log('init 完成 | 已入队 raf:', rafQ.length, '| 素材:', Object.keys(DL.Assets.img).join(','));
   G.startGame();
   const st = G.state;
-  console.log('开局 | 阶段:', st.phase, '| 木/石/铁:', st.wood, st.stone, st.scrap, '| 核心:', st.coreHp + '/' + st.coreMax, '| 资源点:', st.nodes.length);
+  console.log('开局 | 阶段:', st.phase, '| 木/石/诡石:', st.wood, st.stone, st.scrap, '| 诡火:', st.coreHp + '/' + st.coreMax, '| 资源点:', st.nodes.length);
   console.log('标题页 hidden:', els['title-screen'].classList.contains('hidden'), '| 游戏页 hidden:', els['game-screen'].classList.contains('hidden'));
 
   // 跑主循环：手动推 rAF
@@ -20,12 +20,12 @@ try {
   DL.Base.build(st, 'tower', 1);
   DL.Base.build(st, 'wall', 2);
   DL.Base.build(st, 'gen', 3);
-  console.log('建造后 | 建筑:', st.buildings.map(b => b.type).join(','), '| 剩余 木/石/铁:', st.wood, st.stone, st.scrap);
+  console.log('建造后 | 建筑:', st.buildings.map(b => b.type).join(','), '| 剩余 木/石/诡石:', st.wood, st.stone, st.scrap);
   G.requestNight();
   console.log('入夜 | 阶段:', st.phase, '| 本波总数:', st.wave.total, '| 名单:', st.wave.queue.join(','));
   let maxE = 0;
   for (let i = 0; i < 3000 && st.phase === 'night'; i++) { step(0.05); maxE = Math.max(maxE, st.enemies.length); }
-  console.log('夜战结束 | 阶段:', st.phase, '| 天数:', st.day, '| 击退:', st.kills, '| 峰值怪数:', maxE, '| 核心:', Math.ceil(st.coreHp) + '/' + st.coreMax, '| 帧数:', frames);
+  console.log('夜战结束 | 阶段:', st.phase, '| 天数:', st.day, '| 击退:', st.kills, '| 峰值诡物:', maxE, '| 诡火:', Math.ceil(st.coreHp) + '/' + st.coreMax, '| 帧数:', frames);
   console.log('横幅文本:', els['banner-title'].textContent, '/', els['banner-sub'].textContent);
 
   // 事件：第2天招募
@@ -42,17 +42,60 @@ try {
   G.maybeShowEvent();
   console.log('抉择弹窗 | 名字:', els['event-name'].textContent, '| 选项1:', els['event-opt1'].innerHTML.replace(/<[^>]+>/g, ' '));
   els['event-opt1'].onclick();
-  console.log('强化后 | 同伴:', JSON.stringify(st.heroes), '| 木/石:', st.wood, st.stone, '| 核心:', Math.ceil(st.coreHp) + '/' + st.coreMax);
+  console.log('精进后 | 同伴:', JSON.stringify(st.heroes), '| 木/石:', st.wood, st.stone, '| 诡火:', Math.ceil(st.coreHp) + '/' + st.coreMax);
 
   // 第3天抉择 → 牺牲（另一个角色需在队，先手动加 lin）
   st.heroes.push({ id: 'lin', strengthened: false });
   G.maybeShowEvent();
   els['event-opt2'].onclick();
-  console.log('牺牲后 | 演出中:', st.cinematic, '| 同伴:', JSON.stringify(st.heroes), '| 已逝:', st.lost, '| 伤害加成:', st.dmgBonus, '| 核心:', Math.ceil(st.coreHp) + '/' + st.coreMax);
+  console.log('燃命后 | 演出中:', st.cinematic, '| 同伴:', JSON.stringify(st.heroes), '| 已逝:', st.lost, '| 伤害加成:', st.dmgBonus, '| 诡火:', Math.ceil(st.coreHp) + '/' + st.coreMax);
   DL.UI.hideCinematic();
   console.log('演出关闭 | cinematic:', st.cinematic, '| 提示:', els['toast'].textContent);
 
-  // 失败路径：正常入夜，再把核心打到 1 血，放一只贴脸怪
+  // ---- v2 古代化 + 双视角断言 ----
+  const assert = require('assert');
+  assert.strictEqual(DL.CONFIG.BUILD.tower.name, '箭塔');
+  assert.strictEqual(DL.CONFIG.BUILD.wall.name, '拒马土墙');
+  assert.strictEqual(DL.CONFIG.BUILD.gen.name, '火脉阵眼');
+  assert.strictEqual(DL.CONFIG.BUILD.repair.name, '添薪续火');
+  assert.strictEqual(DL.CONFIG.NODES.scrap.name, '诡石');
+  assert.strictEqual(DL.CONFIG.ENEMY.walker.name, '雾行尸');
+  assert.strictEqual(DL.CONFIG.ENEMY.runner.name, '疾行诡');
+  assert.strictEqual(DL.CONFIG.ENEMY.brute.name, '独眼巨诡');
+  assert.strictEqual(DL.CONFIG.ENEMY.boss.name, '诡将·无面');
+  assert.strictEqual(DL.Heroes.def('ash').role, '铸火匠');
+  assert.ok(!DL.Assets.LIST.terrain && !DL.Assets.LIST.keyart, '现代底图应已停用');
+  // 庇护罩：建筑少=蓝白小罩(1)，建筑够多或天数够=红色大罩(2)
+  assert.strictEqual(DL.Base.shieldTier({ buildings: [], day: 1 }), 1);
+  assert.strictEqual(DL.Base.shieldTier({ buildings: [1,2,3,4,5], day: 1 }), 2);
+  assert.strictEqual(DL.Base.shieldTier({ buildings: [], day: 5 }), 2);
+  // 3D 联动签名：建筑变化签名必变，顺序无关
+  const sig1 = DL.Camp3D.buildingSignature({ buildings: [{type:'tower',slot:0},{type:'gen',slot:6}] });
+  const sig2 = DL.Camp3D.buildingSignature({ buildings: [{type:'gen',slot:6},{type:'tower',slot:0}] });
+  const sig3 = DL.Camp3D.buildingSignature({ buildings: [{type:'tower',slot:0}] });
+  assert.strictEqual(sig1, sig2);
+  assert.notStrictEqual(sig1, sig3);
+  // Node 环境无 THREE：available 必须安全返回 false，enterCamp 不崩且留在 2D
+  assert.strictEqual(DL.Camp3D.available(), false);
+  st.phase = 'day'; st.eventOpen = false; st.cinematic = false; st.view = '2d';
+  assert.strictEqual(G.enterCamp(), false);
+  assert.strictEqual(st.view, '2d');
+  // v3：3D 名牌随机名字不重样
+  const names = new Set();
+  for (let i = 0; i < 30; i++) names.add(DL.Camp3D.randomName());
+  assert.strictEqual(names.size, 30, '随机名字应不重样');
+  assert.ok([...names].every(n => n.length >= 3), '名字应为姓+名');
+  console.log('v3 断言通过 | 随机名字不重样:', [...names].slice(0, 5).join(' '));
+  console.log('v2 断言通过 | 古代命名/庇护罩等级/3D联动签名/无WebGL降级');
+  // 开场剧情对齐：第1天71号站只有林夜+张西号，无流民；守住第一夜后逐日增多
+  assert.strictEqual(DL.campPopulation(1).d2, 0); assert.strictEqual(DL.campPopulation(1).d3, 0);
+  assert.strictEqual(DL.campPopulation(2).d2, 3); assert.strictEqual(DL.campPopulation(2).d3, 3);
+  assert.ok(DL.campPopulation(3).d2 > DL.campPopulation(2).d2);
+  assert.ok(DL.campPopulation(5).d3 >= DL.campPopulation(4).d3);
+  assert.strictEqual(DL.Heroes.eventForDay({ day: 1, heroes: [], lost: [] }), null, '第1天不应有招募事件');
+  console.log('剧情对齐断言通过 | 第1天无流民/第2天起投奔/第1天无招募');
+
+  // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   G.beginNight();
   st.coreHp = 1;
   st.enemies.push({ type: 'walker', x: DL.CONFIG.CORE_X, y: DL.CONFIG.CORE_Y, hp: 9999, maxHp: 9999, speed: 0, dmg: 5, r: 11, cd: 1, atkCd: 0, hit: 0, angle: 0, bob: 0, color: '#c8503f' });

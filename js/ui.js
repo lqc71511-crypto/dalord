@@ -28,7 +28,7 @@ DL.UI = {
       modalOverlay: id('modal-overlay'), modalKicker: id('modal-kicker'),
       modalTitle: id('modal-title'), modalDesc: id('modal-desc'),
       modalStats: id('modal-stats'), modalPrimary: id('modal-primary'), modalSecondary: id('modal-secondary'),
-      btnNight: id('btn-night'), btnMute: id('btn-mute')
+      btnNight: id('btn-night'), btnMute: id('btn-mute'), btnCamp: id('btn-camp')
     };
     var self = this;
 
@@ -70,7 +70,7 @@ DL.UI = {
     this._set('scrap', e.scrap, state.scrap);
 
     var day = state.phase === 'day';
-    e.phase.textContent = day ? '白昼 · 备战' : '永夜 · 守城';
+    e.phase.textContent = day ? '伪昼 · 布防' : '永夜 · 守城';
     e.phase.className = 'phase-tag ' + (day ? 'day' : 'night');
 
     var prog;
@@ -83,7 +83,7 @@ DL.UI = {
     } else { prog = 0; }
     e.bar.style.width = Math.max(0, Math.min(100, prog * 100)) + '%';
 
-    // 核心血条
+    // 诡火血条
     var ratio = Math.max(0, state.coreHp / state.coreMax);
     this._set('core', e.core, Math.ceil(state.coreHp) + ' / ' + state.coreMax);
     e.coreFill.style.width = (ratio * 100) + '%';
@@ -114,7 +114,7 @@ DL.UI = {
     }
     for (i = 0; i < state.lost.length; i++) {
       d = DL.Heroes.def(state.lost[i]);
-      html += '<div class="team-chip lost"><img src="' + d.img + '" alt="' + d.name + '"><span>✝ ' + d.name + '</span></div>';
+      html += '<div class="team-chip lost"><img src="' + d.img + '" alt="' + d.name + '"><span>✦ ' + d.name + '</span></div>';
     }
     this.els.team.innerHTML = html;
   },
@@ -129,7 +129,7 @@ DL.UI = {
       var cfg = DL.CONFIG.BUILD[type];
       var c = DL.Base.cost(state, type);
       var costEl = document.getElementById('cost-' + type);
-      var txt = (c.wood ? '木' + c.wood + ' ' : '') + (c.stone ? '石' + c.stone + ' ' : '') + (c.scrap ? '铁' + c.scrap : '');
+      var txt = (c.wood ? '木' + c.wood + ' ' : '') + (c.stone ? '石' + c.stone + ' ' : '') + (c.scrap ? '诡石' + c.scrap : '');
       if (this._last['cost-' + type] !== txt) {
         this._last['cost-' + type] = txt;
         costEl.textContent = txt.trim();
@@ -140,9 +140,9 @@ DL.UI = {
       card.classList.toggle('sel', state.buildSel === type);
       card.classList.toggle('off', !usable);
     }
-    // 入夜按钮
-    var nightBtn = this.els.btnNight;
-    nightBtn.classList.toggle('hidden', !day);
+    // 入夜 / 入城按钮（入城只在白天）
+    this.els.btnNight.classList.toggle('hidden', !day);
+    if (this.els.btnCamp) this.els.btnCamp.classList.toggle('hidden', !day);
   },
 
   buildHint: function (show, text) {

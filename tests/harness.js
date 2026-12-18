@@ -7,7 +7,7 @@ function mkCtx() {
     get(t, k) {
       if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => grad;
       if (k === 'measureText') return () => ({ width: 10 });
-      if (['fillRect','beginPath','arc','ellipse','fill','moveTo','lineTo','closePath','stroke','strokeRect','setLineDash','clearRect','save','restore','translate','rotate','drawImage','fillText','strokeText'].includes(k)) return noop;
+      if (['fillRect','rect','beginPath','arc','ellipse','fill','moveTo','lineTo','closePath','stroke','strokeRect','setLineDash','clearRect','save','restore','translate','rotate','scale','roundRect','quadraticCurveTo','drawImage','fillText','strokeText','setTransform','transform'].includes(k)) return noop;
       return t[k];
     },
     set(t, k, v) { t[k] = v; return true; }
@@ -45,10 +45,11 @@ sandbox.window = sandbox; sandbox.globalThis = sandbox; sandbox.self = sandbox;
 sandbox.document = {
   getElementById: id => els[id] || (els[id] = mkEl(id)),
   querySelectorAll: () => [],
-  addEventListener: noop, readyState: 'loading', body: mkEl('body')
+  addEventListener: noop, readyState: 'loading', body: mkEl('body'),
+  createElement: () => mkEl('canvas')
 };
 vm.createContext(sandbox);
-['config', 'assets', 'audio', 'characters', 'map', 'base', 'combat', 'ui', 'main'].forEach(n =>
+['config', 'assets', 'audio', 'characters', 'map', 'base', 'combat', 'ui', 'camp3d', 'main'].forEach(n =>
   vm.runInContext(fs.readFileSync('js/' + n + '.js', 'utf8'), sandbox, { filename: n + '.js' }));
 
 module.exports = { sandbox, els, rafQ };

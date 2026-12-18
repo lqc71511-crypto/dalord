@@ -13,10 +13,21 @@ DL.Game = {
     var self = this;
     this.canvas = document.getElementById('game');
     this.ctx = this.canvas.getContext('2d');
-    this.canvas.width = DL.CONFIG.WORLD_W;
-    this.canvas.height = DL.CONFIG.WORLD_H;
+    this.view = { scale: 1, ox: 0, oy: 0, w: DL.CONFIG.WORLD_W, h: DL.CONFIG.WORLD_H };
+    this.resizeCanvas();
+    window.addEventListener('resize', function () { self.resizeCanvas(); });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { self.resizeCanvas(); }, 120);
+    });
+    this.initShell();
 
     DL.UI.init();
+    var btnCamp = document.getElementById('btn-camp');
+    if (btnCamp) btnCamp.addEventListener('click', function () { DL.UI.unlockAudio(); self.enterCamp(); });
+    var btnCampExit = document.getElementById('btn-camp-exit');
+    if (btnCampExit) btnCampExit.addEventListener('click', function () { DL.UI.unlockAudio(); self.exitCamp(); DL.Audio.click(); });
+    var btnCampNight = document.getElementById('btn-camp-night');
+    if (btnCampNight) btnCampNight.addEventListener('click', function () { DL.UI.unlockAudio(); self.requestNight(); });
     this.bindInput();
     this.bindCanvas();
 
@@ -28,7 +39,7 @@ DL.Game = {
     var best = 0;
     try { best = +(localStorage.getItem('dl_best_day') || 0); } catch (e) {}
     var bestEl = document.getElementById('title-best');
-    if (bestEl) bestEl.textContent = best > 0 ? '最佳记录：守住第 ' + best + ' 夜' : '尚无记录 · 灯还未点亮';
+    if (bestEl) bestEl.textContent = best > 0 ? '最佳记录：守住第 ' + best + ' 夜' : '尚无记录 · 火还未点亮';
 
     // 预加载素材后再启动渲染循环
     DL.Assets.load(function () {
@@ -37,10 +48,73 @@ DL.Game = {
       // 开发/测试用：URL 带 ?play 直接进游戏，可叠加 &night / &event 截图
       if (/[?&]play\b/.test(location.search)) {
         self.startGame();
+        if (/[?&]build\b/.test(location.search)) {
+          self.state.wood = 300; self.state.stone = 300; self.state.scrap = 100;
+          DL.Base.build(self.state, 'tower', 0);
+          DL.Base.build(self.state, 'tower', 2);
+          DL.Base.build(self.state, 'wall', 4);
+          DL.Base.build(self.state, 'gen', 6);
+          DL.Base.build(self.state, 'wall', 1);
+        }
         if (/[?&]night\b/.test(location.search)) self.beginNight();
         if (/[?&]event\b/.test(location.search)) { self.state.day = 2; self.maybeShowEvent(); }
+        if (/[?&]camp\b/.test(location.search)) self.enterCamp();
       }
     });
+  },
+
+  // ---------- 画布适配：横版铺满全屏（cover 裁上下），竖版完整显示（contain） ----------
+  resizeCanvas: function () {
+    var stage = document.getElementById('stage');
+    var w = (stage && stage.clientWidth) || window.innerWidth;
+    var h = (stage && stage.clientHeight) || window.innerHeight;
+    if (!w || !h) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    var C = DL.CONFIG;
+    // 舞台比世界更宽（横版手机）→ 按宽铺满、上下裁掉荒原边缘，营地主体不裁；
+    // 舞台更窄（竖版）→ 完整显示，避免裁掉左右槽位。
+    var scale = (w / h >= C.WORLD_W / C.WORLD_H)
+      ? w / C.WORLD_W
+      : Math.min(w / C.WORLD_W, h / C.WORLD_H);
+    this.view = {
+      scale: scale * dpr,
+      ox: (w - C.WORLD_W * scale) / 2 * dpr,
+      oy: (h - C.WORLD_H * scale) / 2 * dpr,
+      cssScale: scale,
+      cssOx: (w - C.WORLD_W * scale) / 2,
+      cssOy: (h - C.WORLD_H * scale) / 2,
+      w: w, h: h
+    };
+    if (DL.Camp3D && this.state && this.state.view === '3d') DL.Camp3D.resize();
+  },
+
+  // ---------- 全屏 / PWA 外壳 ----------
+  initShell: function () {
+    var btn = document.getElementById('btn-full');
+    if (btn) btn.addEventListener('click', function () {
+      var el = document.documentElement;
+      try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (el.requestFullscreen) el.requestFullscreen();
+      } catch (e) {}
+    });
+    // iPhone Safari 没有元素全屏：引导添加到主屏幕（PWA 全屏）
+    var nav = window.navigator || {};
+    var standalone = nav.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    var isIOS = /iPhone|iPad|iPod/.test(nav.userAgent || '');
+    var hint = document.getElementById('pwa-hint');
+    if (hint && isIOS && !standalone) hint.classList.remove('hidden');
+    if (btn && isIOS && !document.documentElement.requestFullscreen) btn.classList.add('hidden');
+    // PWA 离线缓存（仅 https / localhost；单文件版自动跳过）
+    try {
+      if ('serviceWorker' in nav && /^https?:$/.test(location.protocol)) {
+        nav.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
   },
 
   // ---------- 开局 ----------
@@ -50,9 +124,11 @@ DL.Game = {
     this.resetState();
     document.getElementById('title-screen').classList.add('hidden');
     document.getElementById('game-screen').classList.remove('hidden');
+    this.resizeCanvas();
     DL.UI.hideModal();
+    this.exitCamp();
     DL.Audio.click();
-    DL.UI.banner('荒原小站', '第一章 · 永夜庇护所', 'normal');
+    DL.UI.banner('朔风荒原', '第一章 · 一堆诡火，护一营人', 'normal');
   },
 
   resetState: function () {
@@ -70,6 +146,7 @@ DL.Game = {
       heroes: [], lost: [], dmgBonus: 0,
       kills: 0,
       buildSel: null,
+      view: '2d',               // '2d' 领主视角 / '3d' 入城视角
       eventOpen: false, cinematic: false,
       victoryShown: false,
       time: 0, shake: 0, nightBlend: 0, emberT: 0
@@ -84,13 +161,13 @@ DL.Game = {
   // ---------- 建造交互 ----------
   selectBuild: function (type) {
     var s = this.state;
-    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic) return;
+    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || s.view === '3d') return;
     if (type === 'repair') { DL.Base.repairCore(s); return; }
     if (s.buildSel === type) { this.cancelBuild(); return; }
     var c = DL.Base.cost(s, type);
     if (!DL.Base.canAfford(s, c)) {
       DL.Audio.deny();
-      DL.UI.toast(s, '资源不足：' + DL.CONFIG.BUILD[type].name + ' 需要 ' + c.wood + ' 木 / ' + c.stone + ' 石' + (c.scrap ? ' / ' + c.scrap + ' 铁' : ''));
+      DL.UI.toast(s, '材料不足：' + DL.CONFIG.BUILD[type].name + ' 需要 ' + c.wood + ' 木 / ' + c.stone + ' 石' + (c.scrap ? ' / ' + c.scrap + ' 诡石' : ''));
       return;
     }
     s.buildSel = type;
@@ -117,13 +194,10 @@ DL.Game = {
       if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || !s.buildSel) return;
       var C = DL.CONFIG;
       var rect = self.canvas.getBoundingClientRect();
-      // 画布用 object-fit: contain 缩放，需换算掉黑边
-      var scale = Math.min(rect.width / C.WORLD_W, rect.height / C.WORLD_H);
-      var dw = C.WORLD_W * scale, dh = C.WORLD_H * scale;
-      var ox = rect.left + (rect.width - dw) / 2;
-      var oy = rect.top + (rect.height - dh) / 2;
-      var x = (ev.clientX - ox) / scale;
-      var y = (ev.clientY - oy) / scale;
+      // 与 resizeCanvas 的 cover/contain 变换一致换算（横版 oy 为负=裁切）
+      var v = self.view;
+      var x = (ev.clientX - rect.left - v.cssOx) / v.cssScale;
+      var y = (ev.clientY - rect.top - v.cssOy) / v.cssScale;
       self.onSlotClick(x, y);
     });
     this.canvas.addEventListener('contextmenu', function (ev) {
@@ -157,13 +231,47 @@ DL.Game = {
     this.beginNight();
   },
 
+  // ---------- 双视角切换 ----------
+  // 入城视角：白天切 3D 第一人称走营地（建造/守城仍在 2D 领主视角）
+  enterCamp: function () {
+    var s = this.state;
+    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || s.view === '3d') return false;
+    if (!DL.Camp3D.available()) {
+      DL.UI.toast(s, '此设备不支持 3D 入城视角，已留在领主视角');
+      return false;
+    }
+    s.buildSel = null;
+    DL.UI.buildHint(false);
+    if (!DL.Camp3D.enter(s)) {
+      DL.UI.toast(s, '3D 营地加载失败，已留在领主视角');
+      return false;
+    }
+    s.view = '3d';
+    document.body.classList.add('camp-open');
+    document.getElementById('camp3d-wrap').classList.remove('hidden');
+    DL.Camp3D.resize();
+    DL.Audio.click();
+    return true;
+  },
+
+  exitCamp: function () {
+    var s = this.state;
+    if (DL.Camp3D) DL.Camp3D.exit();
+    var wrap = document.getElementById('camp3d-wrap');
+    if (wrap) wrap.classList.add('hidden');
+    document.body.classList.remove('camp-open');
+    this.resizeCanvas();
+    if (s) s.view = '2d';
+  },
+
   beginNight: function () {
     var s = this.state;
+    if (s.view === '3d') this.exitCamp();   // 入夜自动切回领主视角守城
     var total = DL.Combat.startNight(s);
     s.buildSel = null;
     DL.UI.buildHint(false);
     DL.Audio.night();
-    DL.UI.banner('夜幕降临 · 第 ' + s.day + ' 夜', total + ' 道身影正从黑暗里靠近', 'night');
+    DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜', total + ' 道身影正从黑雾里靠近光圈', 'night');
   },
 
   // 清空本波 → 黎明
@@ -182,18 +290,22 @@ DL.Game = {
     s.coreHp = Math.min(s.coreMax, s.coreHp + heal);
     s.player.hp = s.player.maxHp;
     DL.Map.spawnResources(s);
-    DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 核心', '#7fd0ff');
+    DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
     DL.Audio.dawn();
 
     // 第一章通关判定
     if (s.day > C.VICTORY_DAY && !s.victoryShown) {
       s.victoryShown = true;
-      DL.UI.banner('黎明降临', '第 ' + C.VICTORY_DAY + ' 夜，守住了', 'dawn');
+      DL.UI.banner('雾亮天明', '第 ' + C.VICTORY_DAY + ' 夜，守住了', 'dawn');
       this.recordBest(s.day - 1);
       this.showVictory();
       return;
     }
-    DL.UI.banner('黎明降临', '第 ' + s.day + ' 夜将至 · 核心恢复 +' + heal, 'dawn');
+    if (s.day === 2) {
+      DL.UI.banner('火光引来了人', '71号站的火，荒原上有人看见了 · 诡火恢复 +' + heal, 'dawn');
+    } else {
+      DL.UI.banner('雾亮天明', '第 ' + s.day + ' 夜将至 · 诡火恢复 +' + heal, 'dawn');
+    }
     this.maybeShowEvent();
   },
 
@@ -217,14 +329,14 @@ DL.Game = {
     this.recordBest(s.day);
     var self = this;
     DL.UI.showModal({
-      kicker: '永夜吞没了灯火',
-      title: '核心熄灭',
-      desc: '你撑到了第 ' + s.day + ' 夜。灯灭了，但明天还会有人重新点火。',
+      kicker: '永夜吞没了诡火',
+      title: '诡火熄灭',
+      desc: '你撑到了第 ' + s.day + ' 夜。火灭了，但荒原上还会有人重新点火。',
       stats: [
         { k: '撑到', v: '第 ' + s.day + ' 夜' },
         { k: '击退', v: s.kills + ' 只' },
         { k: '同伴', v: s.heroes.length + ' 人' },
-        { k: '牺牲', v: s.lost.length + ' 人' }
+        { k: '燃命', v: s.lost.length + ' 人' }
       ],
       primary: { label: '重整旗鼓，重新守夜', fn: function () { self.startGame(); } }
     });
@@ -234,14 +346,14 @@ DL.Game = {
     var s = this.state, C = DL.CONFIG, self = this;
     DL.Audio.victory();
     DL.UI.showModal({
-      kicker: '第一章 · 荒原小站 · 通关',
-      title: '凡域之门，为你而开',
-      desc: '你守住了第 ' + C.VICTORY_DAY + ' 夜。荒原小站亮起的灯，被更远的地方看见了。第二章「凡域」还在路上——但永夜没有尽头，你可以继续守下去。',
+      kicker: '第一章 · 朔风荒原 · 通关',
+      title: '巨城之路，为你而开',
+      desc: '你守住了第 ' + C.VICTORY_DAY + ' 夜。荒原营地亮起的火，被更远的地方看见了，流民正成队赶来。第二章「立城」还在路上——但永夜没有尽头，你可以继续守下去。',
       stats: [
         { k: '击退', v: s.kills + ' 只' },
         { k: '同伴', v: s.heroes.length + ' 人' },
         { k: '已逝', v: s.lost.length + ' 人' },
-        { k: '核心', v: Math.ceil(s.coreHp) + ' / ' + s.coreMax }
+        { k: '诡火', v: Math.ceil(s.coreHp) + ' / ' + s.coreMax }
       ],
       primary: { label: '继续守夜 · 无尽模式', fn: function () { DL.UI.hideModal(); self.maybeShowEvent(); } },
       secondary: { label: '重新开始', fn: function () { DL.UI.hideModal(); self.startGame(); } }
@@ -252,13 +364,13 @@ DL.Game = {
     var self = this;
     DL.UI.unlockAudio();
     DL.UI.showModal({
-      kicker: '守夜人手册',
-      title: '怎么在永夜里活下去',
-      desc: '白天：靠近发光的资源点自动采集木料 / 石料 / 废铁；点下方建造卡（或按 1-4），再点核心周围亮起的槽位放置建筑。夜晚：尸潮从四面涌来，哨戒塔和你会自动攻击，誓死守住核心。守住一夜即入黎明，共守 7 夜通关第一章。发电机为全塔加速；路障挡在前面替核心挨打。',
+      kicker: '领主手册',
+      title: '怎么在永夜里护住一营人',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼：靠近资源点自动采集木材 / 石料 / 诡石；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，箭塔与你自动迎敌，誓死守住诡火——光圈边缘即生死线。火脉阵眼为全塔供能加速；拒马土墙挡在前面替祭坛挨打。守满 7 夜通关第一章。',
       stats: [
         { k: '移动', v: 'WASD / 方向键 / 摇杆' },
         { k: '建造', v: '1-4 选卡 → 点槽位' },
-        { k: '入夜', v: '空格 / 右下按钮' },
+        { k: '入城 / 入夜', v: 'V 走营地 · 空格入夜' },
         { k: '取消', v: '右键 / Esc' }
       ],
       primary: { label: '明白了', fn: function () { DL.UI.hideModal(); } }
@@ -273,51 +385,51 @@ DL.Game = {
     var info = ev.info;
     s.eventOpen = true;
     if (ev.kind === 'recruit') {
-      DL.UI.showEvent(info, '遇到幸存者', '招募后被动：' + info.t1Text, [
+      DL.UI.showEvent(info, '流民投奔', '入营后被动：' + info.t1Text, [
         {
-          label: '招募入队', sub: '20 木 / 10 石',
+          label: '迎入营中', sub: '20 木 / 10 石',
           onClick: function () {
             if (DL.Heroes.recruit(s, info.id)) {
               DL.Audio.build();
               self.closeEvent();
-              DL.UI.toast(s, info.name + ' 加入了庇护所');
+              DL.UI.toast(s, info.name + ' 加入了营地');
             } else {
               DL.Audio.deny();
-              DL.UI.toast(s, '资源不足：招募需要 20 木 / 10 石');
+              DL.UI.toast(s, '材料不足：迎入营中需要 20 木 / 10 石');
             }
           }
         },
         {
-          label: '让他离开', sub: '什么也不会发生', cls: 'ghost',
+          label: '任他离去', sub: '荒原会替你记住', cls: 'ghost',
           onClick: function () { DL.Audio.click(); self.closeEvent(); }
         }
       ]);
     } else {
       DL.UI.showEvent(info, '命运的抉择', '当前：' + info.t1Text + ' ｜ 强化后：' + info.t2Text, [
         {
-          label: '强化他', sub: '15 木 / 15 石',
+          label: '助他精进', sub: '15 木 / 15 石',
           onClick: function () {
             if (DL.Heroes.strengthen(s, info.id)) {
               DL.Audio.dawn();
               self.closeEvent();
-              DL.UI.toast(s, info.name + ' 强化完成：' + info.t2Text);
+              DL.UI.toast(s, info.name + ' 精进完成：' + info.t2Text);
             } else {
               DL.Audio.deny();
-              DL.UI.toast(s, '资源不足：强化需要 15 木 / 15 石');
+              DL.UI.toast(s, '材料不足：助他精进需要 15 木 / 15 石');
             }
           }
         },
         {
-          label: '让他牺牲', sub: '核心上限 +25 并回满 · 全体伤害 +8', cls: 'sacrifice',
+          label: '他自愿燃命续火', sub: '诡火上限 +25 并回满 · 全体伤害 +8', cls: 'sacrifice',
           onClick: function () {
             DL.Heroes.sacrifice(s, info.id);
             s.eventOpen = false;
             DL.UI.hideEvent();
             s.cinematic = true;
             DL.Audio.hero();
-            DL.UI.showCinematic(info, '—— 已逝于第 ' + s.day + ' 夜，光留在了核心。', function () {
+            DL.UI.showCinematic(info, '—— 燃命于第 ' + s.day + ' 夜，火光里有他的名字。', function () {
               s.cinematic = false;
-              DL.UI.toast(s, '核心上限 +25，全体伤害 +8');
+              DL.UI.toast(s, '诡火上限 +25，全体伤害 +8');
             });
           }
         }
@@ -344,7 +456,8 @@ DL.Game = {
       if (k === '2') self.selectBuild('wall');
       if (k === '3') self.selectBuild('gen');
       if (k === '4') self.selectBuild('repair');
-      if (k === 'escape') self.cancelBuild();
+      if (k === 'escape') { if (s.view === '3d') self.exitCamp(); else self.cancelBuild(); }
+      if (k === 'v') { if (s.view === '3d') self.exitCamp(); else self.enterCamp(); }
       if (k === ' ') self.requestNight();
     });
     window.addEventListener('keyup', function (e) { self.keys[e.key.toLowerCase()] = false; });
@@ -413,10 +526,10 @@ DL.Game = {
     if (s.phase === 'gameover') return;
     if (s.eventOpen || s.cinematic) return;
 
-    this.updatePlayer(dt);
+    if (s.view !== '3d') this.updatePlayer(dt);
     if (s.phase === 'day') {
       s.dayTimer -= dt;
-      DL.Map.updateGather(s, dt);
+      if (s.view !== '3d') DL.Map.updateGather(s, dt);
       if (s.dayTimer <= 0) this.beginNight();
     }
     DL.Base.update(s, dt);
@@ -425,13 +538,26 @@ DL.Game = {
 
   render: function () {
     var ctx = this.ctx, s = this.state;
+    if (s.view === '3d') {
+      DL.Camp3D.syncBuildings(s);
+      DL.Camp3D.update(this._dt || 1 / 60, this.keys);
+      DL.UI.update(s);
+      return;
+    }
+    // 铺满变换：先清屏，再把 960x540 世界坐标映射到全屏画布
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#06090f';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(this.view.scale, 0, 0, this.view.scale, this.view.ox, this.view.oy);
     ctx.save();
     if (s.shake > 0) {
       ctx.translate((Math.random() - 0.5) * s.shake * 16, (Math.random() - 0.5) * s.shake * 16);
     }
     DL.Map.drawGround(ctx, s);
+    DL.Map.drawCamp(ctx, s);
     DL.Base.drawSlots(ctx, s);
     DL.Map.drawNodes(ctx, s);
+    DL.Base.drawShield(ctx, s);
     DL.Base.drawLights(ctx, s);
     DL.Base.draw(ctx, s);
     DL.Combat.draw(ctx, s);
@@ -443,6 +569,7 @@ DL.Game = {
 
   loop: function (t) {
     var dt = Math.min((t - this.lastTime) / 1000, 0.05);
+    this._dt = dt;
     this.lastTime = t;
     if (this.state) {
       this.update(dt);

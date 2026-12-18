@@ -121,7 +121,7 @@ DL.Audio = {
   deny:  function () { this.tone(180, 0.12, 'square', 0.045, 120); },
   gather: function () { if (this._throttle('gather', 90)) return; this.tone(520 + Math.random() * 80, 0.04, 'sine', 0.035, 640); },
   build: function () { this.noise(0.14, 0.2, 320); this.tone(96, 0.18, 'sine', 0.16, 55); },
-  shoot: function () { if (this._throttle('shoot', 70)) return; this.tone(900, 0.05, 'triangle', 0.035, 320); },
+  shoot: function () { if (this._throttle('shoot', 70)) return; this.tone(620, 0.09, 'triangle', 0.03, 180); },  // 弓弦破空
   hit:   function () { if (this._throttle('hit', 60)) return; this.noise(0.05, 0.07, 1600); },
   coreHurt: function () { if (this._throttle('core', 220)) return; this.tone(130, 0.32, 'sawtooth', 0.11, 46); this.noise(0.14, 0.12, 240); },
   death: function () { if (this._throttle('death', 80)) return; this.noise(0.12, 0.09, 900); this.tone(220, 0.14, 'sawtooth', 0.045, 70); },

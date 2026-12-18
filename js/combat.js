@@ -1,4 +1,4 @@
-// combat.js —— 夜晚尸潮：波次生成、怪物行进/攻击、玩家协防、弹道与怪物渲染
+// combat.js —— 夜晚诡潮：波次生成、诡物行进/攻击、领主协防、箭矢与诡物渲染
 window.DL = window.DL || {};
 
 DL.Combat = {
@@ -40,7 +40,7 @@ DL.Combat = {
     });
     w.spawned++;
     if (type === 'boss') {
-      DL.Game.banner('巨像王 · 苏醒', '它来了。守住核心。', 'danger');
+      DL.Game.banner('诡将 · 无面', '它骑着骨马来了。守住诡火。', 'danger');
       state.shake = 0.6;
       DL.Audio.hero();
     }
@@ -54,7 +54,8 @@ DL.Combat = {
       if (idx >= 0) {
         state.enemies.splice(idx, 1);
         state.kills++;
-        DL.Map.addSparks(state, enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 26 : 7);
+        DL.Map.addSparks(state, enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 34 : 13);
+        DL.Map.addSparks(state, enemy.x, enemy.y, '#9fb4c8', enemy.type === 'boss' ? 18 : 7); // 死亡消散灰雾
         if (enemy.type === 'boss' || enemy.type === 'brute') {
           DL.Map.addFloat(state, enemy.x, enemy.y - 20, enemy.name + ' 倒下了', '#ffd58a');
           state.shake = Math.max(state.shake, 0.25);
@@ -104,7 +105,7 @@ DL.Combat = {
         p.faceX = (target.x - p.x) / (Math.hypot(target.x - p.x, target.y - p.y) || 1);
         p.faceY = (target.y - p.y) / (Math.hypot(target.x - p.x, target.y - p.y) || 1);
         p.flash = 0.1;
-        this.addTracer(state, p.x + p.faceX * 10, p.y + p.faceY * 10, target.x, target.y, '#9fe8ff');
+        this.addTracer(state, p.x + p.faceX * 10, p.y + p.faceY * 10, target.x, target.y, '#ffe2a8');
         DL.Audio.shoot();
         this.damageEnemy(state, target, dmg);
       }
@@ -118,7 +119,7 @@ DL.Combat = {
       e.atkCd -= dt;
       e.angle = Math.atan2(C.CORE_Y - e.y, C.CORE_X - e.x);
 
-      // 附近有建筑就先拆建筑（路障挡路，塔和发电机也会被啃）
+      // 附近有建筑就先拆建筑（拒马挡路，箭塔和阵眼也会被啃）
       var ob = null, bestD = 14;
       for (var b = 0; b < state.buildings.length; b++) {
         var bd = Math.hypot(state.buildings[b].x - e.x, state.buildings[b].y - e.y) - e.r - 12;
@@ -132,7 +133,7 @@ DL.Combat = {
           if (ob.hp <= 0) {
             var bi = state.buildings.indexOf(ob);
             if (bi >= 0) state.buildings.splice(bi, 1);
-            DL.Map.addFloat(state, ob.x, ob.y - 16, '建筑被毁', '#ff8f7a');
+            DL.Map.addFloat(state, ob.x, ob.y - 16, DL.CONFIG.BUILD[ob.type].name + '被毁', '#ff8f7a');
             state.shake = Math.max(state.shake, 0.2);
           }
         }
@@ -141,7 +142,7 @@ DL.Combat = {
 
       var dCore = Math.hypot(C.CORE_X - e.x, C.CORE_Y - e.y);
       if (dCore < 26 + e.r) {
-        // 攻击核心
+        // 扑向诡火祭坛
         if (e.atkCd <= 0) {
           e.atkCd = e.cd;
           state.coreHp -= e.dmg;
@@ -168,10 +169,10 @@ DL.Combat = {
     }
   },
 
-  // 弹道 + 怪物
+  // 箭矢 + 诡物（剪影 + 眼睛优先：雾里先看到轮廓和眼睛）
   draw: function (ctx, state) {
     var i;
-    // 弹道曳光
+    // 箭矢曳光
     if (state.tracers.length) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -182,6 +183,10 @@ DL.Combat = {
         ctx.globalAlpha = a * 0.85;
         ctx.lineWidth = 1.5 + a * 1.5;
         ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
+        // 箭头亮点
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#fff3d6';
+        ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 2.2, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -191,15 +196,16 @@ DL.Combat = {
       var r = e.r;
       var bob = Math.sin(e.bob) * 1.5;
       // 影子
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath(); ctx.ellipse(e.x + 3, e.y + r * 0.7, r * 1.05, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.beginPath(); ctx.ellipse(e.x + 3, e.y + r * 0.75, r * 1.05, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
 
-      // 眼部红光（加色）
+      // 眼睛辉光（幽绿为主，诡将为血红）——圈外先露眼睛
+      var eyeRgb = e.type === 'boss' ? '255,60,45' : '125,255,154';
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      var eg = ctx.createRadialGradient(e.x, e.y - r * 0.25, 0, e.x, e.y - r * 0.25, r * 1.5);
-      eg.addColorStop(0, 'rgba(255,80,60,0.22)');
-      eg.addColorStop(1, 'rgba(255,80,60,0)');
+      var eg = ctx.createRadialGradient(e.x, e.y - r * 0.25, 0, e.x, e.y - r * 0.25, r * 1.6);
+      eg.addColorStop(0, 'rgba(' + eyeRgb + ',0.20)');
+      eg.addColorStop(1, 'rgba(' + eyeRgb + ',0)');
       ctx.fillStyle = eg;
       ctx.fillRect(e.x - r * 2, e.y - r * 2, r * 4, r * 4);
       ctx.restore();
@@ -209,47 +215,121 @@ DL.Combat = {
       ctx.rotate(e.angle);
 
       if (e.type === 'runner') {
-        // 疾行者：细长尖梭
-        ctx.fillStyle = e.color;
+        // 疾行诡：纸扎人式惨白细长身，朱砂点眼，飘移无声
+        ctx.fillStyle = 'rgba(216,210,196,0.92)';
         ctx.beginPath();
-        ctx.moveTo(r * 1.5, 0); ctx.lineTo(-r * 0.9, r * 0.8);
-        ctx.lineTo(-r * 0.4, 0); ctx.lineTo(-r * 0.9, -r * 0.8);
+        ctx.moveTo(r * 1.5, 0); ctx.lineTo(-r * 0.9, r * 0.75);
+        ctx.lineTo(-r * 0.35, 0); ctx.lineTo(-r * 0.9, -r * 0.75);
         ctx.closePath(); ctx.fill();
-      } else {
-        // 游荡者/巨像/巨像王：躯干 + 头 + 双臂
-        ctx.fillStyle = e.color;
-        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.86, 0, 0, Math.PI * 2); ctx.fill();
-        // 肩臂
-        ctx.strokeStyle = e.color; ctx.lineWidth = Math.max(2, r * 0.32); ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(90,80,66,0.8)'; ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(0, -r * 0.7); ctx.lineTo(r * 0.9, -r * 1.25);
-        ctx.moveTo(0, r * 0.7); ctx.lineTo(r * 0.9, r * 1.25);
+        ctx.moveTo(r * 0.4, -r * 0.42); ctx.lineTo(r * 0.4, r * 0.42);
+        ctx.stroke();
+        // 纸飘带
+        ctx.strokeStyle = 'rgba(216,210,196,0.65)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.8, -r * 0.4);
+        ctx.quadraticCurveTo(-r * 1.5, -r * 0.7 + Math.sin(e.bob * 2) * 2, -r * 1.9, -r * 0.2);
+        ctx.moveTo(-r * 0.8, r * 0.4);
+        ctx.quadraticCurveTo(-r * 1.5, r * 0.7 + Math.cos(e.bob * 2) * 2, -r * 1.9, r * 0.2);
         ctx.stroke();
         ctx.lineCap = 'butt';
-        // 头
-        ctx.fillStyle = '#2a1b1c';
-        ctx.beginPath(); ctx.arc(r * 0.55, 0, r * 0.5, 0, Math.PI * 2); ctx.fill();
-        // 背刺（巨像）
-        if (e.type === 'brute' || e.type === 'boss') {
-          ctx.fillStyle = e.color;
-          for (var s = -2; s <= 2; s++) {
-            var sa = Math.PI + s * 0.5;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(sa) * r * 0.9, Math.sin(sa) * r * 0.9);
-            ctx.lineTo(Math.cos(sa) * r * 1.45, Math.sin(sa) * r * 1.45);
-            ctx.lineTo(Math.cos(sa + 0.18) * r * 0.9, Math.sin(sa + 0.18) * r * 0.9);
-            ctx.closePath(); ctx.fill();
-          }
+        ctx.fillStyle = '#b3232a';
+        ctx.beginPath(); ctx.arc(r * 1.05, -r * 0.24, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(r * 1.05, r * 0.24, 1.8, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'walker') {
+        // 雾行尸：雾中佝偻人形，长臂垂地，幽绿双眼
+        ctx.fillStyle = 'rgba(90,107,115,0.55)';
+        ctx.beginPath(); ctx.ellipse(-r * 0.3, 0, r * 1.25, r * 1.05, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#46525b';
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.95, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+        // 长臂（垂地拖行）
+        ctx.strokeStyle = '#3c474f'; ctx.lineWidth = Math.max(2.4, r * 0.3); ctx.lineCap = 'round';
+        var swing = Math.sin(e.bob) * r * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.2, -r * 0.65); ctx.lineTo(r * 1.15, -r * 1.05 + swing);
+        ctx.moveTo(r * 0.2, r * 0.65); ctx.lineTo(r * 1.15, r * 1.05 - swing);
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+        // 佝偻头颅
+        ctx.fillStyle = '#2c343b';
+        ctx.beginPath(); ctx.arc(r * 0.62, 0, r * 0.48, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#7dff9a';
+        ctx.beginPath(); ctx.arc(r * 0.95, -r * 0.2, 1.9, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(r * 0.95, r * 0.2, 1.9, 0, Math.PI * 2); ctx.fill();
+      } else if (e.type === 'brute') {
+        // 独眼巨诡：兽首人身，头颅正中一只巨眼，黑甲壳红裂纹
+        ctx.fillStyle = '#2e333d';
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.1, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#23272f'; ctx.lineWidth = r * 0.36; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.1, -r * 0.8); ctx.lineTo(r * 0.75, -r * 1.3);
+        ctx.moveTo(-r * 0.1, r * 0.8); ctx.lineTo(r * 0.75, r * 1.3);
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+        // 背甲骨刺
+        ctx.fillStyle = '#1d2129';
+        for (var s = -2; s <= 2; s++) {
+          var sa = Math.PI + s * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(sa) * r * 0.95, Math.sin(sa) * r * 0.95);
+          ctx.lineTo(Math.cos(sa) * r * 1.5, Math.sin(sa) * r * 1.5);
+          ctx.lineTo(Math.cos(sa + 0.18) * r * 0.95, Math.sin(sa + 0.18) * r * 0.95);
+          ctx.closePath(); ctx.fill();
         }
-        if (e.type === 'boss') {
-          ctx.strokeStyle = '#ffb15a'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.stroke();
-        }
+        // 红色发光裂纹
+        ctx.strokeStyle = 'rgba(255,70,50,0.75)'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.7, -r * 0.4); ctx.lineTo(-r * 0.25, -r * 0.1); ctx.lineTo(-r * 0.5, r * 0.35);
+        ctx.moveTo(r * 0.1, r * 0.55); ctx.lineTo(r * 0.4, r * 0.2);
+        ctx.stroke();
+        // 巨眼
+        ctx.fillStyle = '#e8e2d2';
+        ctx.beginPath(); ctx.arc(r * 0.55, 0, r * 0.42, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#b3232a';
+        ctx.beginPath(); ctx.arc(r * 0.62, 0, r * 0.24, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#12060a';
+        ctx.beginPath(); ctx.arc(r * 0.68, 0, r * 0.11, 0, Math.PI * 2); ctx.fill();
+      } else {
+        // 诡将·无面：无面甲胄将军，弯曲红角，黑甲红裂纹，持长戟
+        ctx.fillStyle = '#1c1826';
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+        // 肩甲
+        ctx.fillStyle = '#2c2438';
+        ctx.beginPath(); ctx.arc(r * 0.15, -r * 0.78, r * 0.42, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(r * 0.15, r * 0.78, r * 0.42, 0, Math.PI * 2); ctx.fill();
+        // 红色裂纹
+        ctx.strokeStyle = 'rgba(255,60,45,0.85)'; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.8, -r * 0.3); ctx.lineTo(-r * 0.3, 0); ctx.lineTo(-r * 0.65, r * 0.45);
+        ctx.moveTo(r * 0.2, -r * 0.55); ctx.lineTo(r * 0.45, -r * 0.15);
+        ctx.stroke();
+        // 长戟
+        ctx.strokeStyle = '#4a3a28'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-r * 0.4, r * 0.95); ctx.lineTo(r * 1.65, r * 0.95); ctx.stroke();
+        ctx.fillStyle = '#c9d2d6';
+        ctx.beginPath();
+        ctx.moveTo(r * 1.65, r * 0.95); ctx.lineTo(r * 1.35, r * 0.72); ctx.lineTo(r * 1.35, r * 1.18);
+        ctx.closePath(); ctx.fill();
+        ctx.lineCap = 'butt';
+        // 无面头颅 + 红角
+        ctx.fillStyle = '#d8d2c4';
+        ctx.beginPath(); ctx.arc(r * 0.6, 0, r * 0.46, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#b3232a'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(r * 0.45, -r * 0.4);
+        ctx.quadraticCurveTo(r * 0.1, -r * 0.95, -r * 0.35, -r * 0.9);
+        ctx.moveTo(r * 0.45, r * 0.4);
+        ctx.quadraticCurveTo(r * 0.1, r * 0.95, -r * 0.35, r * 0.9);
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+        // 无面：只有两道血红竖痕
+        ctx.fillStyle = '#ff3c2d';
+        ctx.fillRect(r * 0.88, -r * 0.3, 2.4, r * 0.24);
+        ctx.fillRect(r * 0.88, r * 0.08, 2.4, r * 0.24);
+        ctx.strokeStyle = 'rgba(255,120,70,0.7)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2); ctx.stroke();
       }
-      // 眼睛（朝核心方向）
-      ctx.fillStyle = '#ffd9c8';
-      ctx.beginPath(); ctx.arc(r * 0.98, -r * 0.26, Math.max(1.4, r * 0.12), 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(r * 0.98, r * 0.26, Math.max(1.4, r * 0.12), 0, Math.PI * 2); ctx.fill();
       // 受击白闪
       if (e.hit > 0) {
         ctx.globalAlpha = Math.min(0.8, e.hit * 6);
@@ -259,7 +339,6 @@ DL.Combat = {
       }
       ctx.restore();
 
-      // 血条
       DL.drawBar(ctx, e.x - r - 4, e.y - r - 13, (r + 4) * 2, e.type === 'boss' ? 5 : 3, e.hp / e.maxHp, '#e0604a');
     }
   }
