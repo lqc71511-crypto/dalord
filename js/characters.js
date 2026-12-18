@@ -149,13 +149,23 @@ DL.Heroes = {
   }
 };
 
-// 通用血条（敌方 / 建筑复用）
-DL.drawBar = function (ctx, x, y, w, h, ratio, color) {
+// 通用血条（敌方 / 建筑复用）：带描边，低血自动转红，可带数字标签
+DL.drawBar = function (ctx, x, y, w, h, ratio, color, label) {
   ratio = Math.max(0, Math.min(1, ratio));
-  ctx.fillStyle = 'rgba(6,10,16,0.75)';
+  ctx.fillStyle = 'rgba(6,10,16,0.82)';
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w * ratio, h);
+  ctx.fillStyle = ratio < 0.3 ? '#ff6a52' : color;
+  ctx.fillRect(x, y, Math.max(0, w * ratio), h);
+  if (label) {
+    ctx.font = '600 9.5px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillText(label, x + w / 2 + 1, y - 3);
+    ctx.fillStyle = ratio < 0.3 ? '#ffb09e' : '#e8f0f9';
+    ctx.fillText(label, x + w / 2, y - 4);
+  }
 };
 
 // 绘制玩家：林夜（22岁，黑金挑染碎发 + 耳环 + 破损深色斗篷暗红破边

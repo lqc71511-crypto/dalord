@@ -37,6 +37,8 @@ DL.Game = {
     if (btnContinue) btnContinue.addEventListener('click', function () { self.continueGame(); });
     var btnSave = document.getElementById('btn-save');
     if (btnSave) btnSave.addEventListener('click', function () { DL.UI.unlockAudio(); self.manualSave(); });
+    var btnCancelAction = document.getElementById('btn-cancel-action');
+    if (btnCancelAction) btnCancelAction.addEventListener('click', function () { DL.UI.unlockAudio(); self.cancelAction(true); });
     var nt = document.getElementById('night-transition');
     if (nt) nt.addEventListener('click', function () { self.skipNightTransition(); });
     this.refreshSaveUI();
@@ -371,7 +373,7 @@ DL.Game = {
       actionText: '',          // 当前行动与预计消耗时间（HUD 下方常显）
       view: '2d',               // '2d' 领主视角 / '3d' 入城视角
       eventOpen: false, cinematic: false,
-      victoryShown: false,
+      victoryShown: false, nightConfirmUntil: 0,
       time: 0, shake: 0, nightBlend: 0, emberT: 0
     };
     DL.Map.spawnResources(this.state);
@@ -384,13 +386,22 @@ DL.Game = {
   // ---------- 建造交互 ----------
   selectBuild: function (type) {
     var s = this.state;
-    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || s.view === '3d') return;
+    if (!s || s.eventOpen || s.cinematic) return;
+    if (s.phase !== 'day') { DL.Audio.deny(); DL.UI.toast(s, '夜里不能建造 · 守住这一夜，天亮再布防'); return; }
+    if (s.view === '3d') { DL.Audio.deny(); DL.UI.toast(s, '先回领主视角再建造'); return; }
     if (type === 'repair') { DL.Base.repairCore(s); return; }
-    if (s.buildSel === type) { this.cancelBuild(); return; }
+    if (s.buildSel === type) { this.cancelBuild(); DL.UI.toast(s, '已取消建造'); return; }
+    if (s.buildings.length >= DL.CONFIG.SLOT_COUNT) {
+      DL.Audio.deny(); DL.UI.toast(s, '8 个槽位已满 · 添薪续火仍可用'); return;
+    }
     var c = DL.Base.cost(s, type);
     if (!DL.Base.canAfford(s, c)) {
       DL.Audio.deny();
-      DL.UI.toast(s, '材料不足：' + DL.CONFIG.BUILD[type].name + ' 需要 ' + c.wood + ' 木 / ' + c.stone + ' 石' + (c.scrap ? ' / ' + c.scrap + ' 诡石' : ''));
+      var lack = [];
+      if (s.wood < c.wood) lack.push('木材还差 ' + (c.wood - s.wood));
+      if (s.stone < c.stone) lack.push('石料还差 ' + (c.stone - s.stone));
+      if (s.scrap < c.scrap) lack.push('诡石还差 ' + (c.scrap - s.scrap));
+      DL.UI.toast(s, DL.CONFIG.BUILD[type].name + ' 材料不足：' + lack.join(' · '));
       return;
     }
     s.buildSel = type;
@@ -404,10 +415,19 @@ DL.Game = {
     DL.UI.buildHint(false);
   },
 
+  // 停下当前移动/采集（点林夜、点「停下」按钮或 Esc）
+  cancelAction: function (notify) {
+    var s = this.state;
+    if (!s || !s.moveTarget) return false;
+    s.moveTarget = null; s.actionText = '';
+    if (notify) { DL.Audio.click(); DL.UI.toast(s, '已停下'); }
+    return true;
+  },
+
   showBuildHint: function () {
     var s = this.state;
     if (!s.buildSel) { DL.UI.buildHint(false); return; }
-    DL.UI.buildHint(true, '点击亮起的槽位 · 放置「' + DL.CONFIG.BUILD[s.buildSel].name + '」 · 右键 / Esc 取消');
+    DL.UI.buildHint(true, '点亮起的槽位放「' + DL.CONFIG.BUILD[s.buildSel].name + '」 · 再点卡片或点远处取消');
   },
 
   bindCanvas: function () {
@@ -471,7 +491,23 @@ DL.Game = {
   },
   onCanvasClick: function (x, y) {
     var s = this.state, C = DL.CONFIG;
-    if (s.buildSel && s.phase === 'day') { this.onSlotClick(x, y); return; }
+    if (s.buildSel && s.phase === 'day') {
+      // 点槽位附近=放置；点远处=取消建造并按普通点击处理（手机没有右键/Esc）
+      var nearSlot = false;
+      for (var si = 0; si < C.SLOT_COUNT; si++) {
+        if (DL.Base.buildingAtSlot(s, si)) continue;
+        var sp = DL.Base.slotPos(si);
+        if (Math.hypot(sp.x - x, sp.y - y) < C.BUILD_CLICK_RADIUS + 26) { nearSlot = true; break; }
+      }
+      if (nearSlot) { this.onSlotClick(x, y); return; }
+      this.cancelBuild();
+      DL.UI.toast(s, '已取消建造');
+    }
+    // 点林夜本人 = 停下当前移动/采集
+    if (s.moveTarget && Math.hypot(s.player.x - x, s.player.y - y) < 28) {
+      this.cancelAction(true);
+      return;
+    }
     // 先判资源点（白天点击 = 赶去采集；夜里只移动）
     var best = null, bd = C.NODE_CLICK_RADIUS;
     if (s.phase === 'day') {
@@ -540,9 +576,36 @@ DL.Game = {
   },
 
   // ---------- 昼夜切换 ----------
+  // 今夜诡潮构成预览（入夜确认与横幅共用）
+  wavePreview: function (day) {
+    var list = DL.waveForDay(day), counts = {}, order = [];
+    for (var i = 0; i < list.length; i++) {
+      if (!counts[list[i]]) { counts[list[i]] = 0; order.push(list[i]); }
+      counts[list[i]]++;
+    }
+    return {
+      total: list.length,
+      text: order.map(function (t) { return DL.CONFIG.ENEMY[t].name + '×' + counts[t]; }).join(' · ')
+    };
+  },
+
+  // 手动入夜两段确认：第一下报今夜构成+护罩/诡火状态，3.5 秒内再点才真入夜
+  // （防误触/空格误按；18:00 自动入夜不受影响）
   requestNight: function () {
     var s = this.state;
     if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || this.nightTransition) return;
+    var now = Date.now();
+    if (!s.nightConfirmUntil || now > s.nightConfirmUntil) {
+      s.nightConfirmUntil = now + 3500;
+      var pv = this.wavePreview(s.day);
+      DL.Audio.click();
+      DL.UI.toast(s, '今夜诡潮 ' + pv.total + ' 只（' + pv.text + '）· 护罩 ' +
+        Math.ceil(s.shieldHp) + '/' + s.shieldMax + ' · 诡火 ' + Math.ceil(s.coreHp) + '/' + s.coreMax +
+        ' —— 再点一次「入夜」确认');
+      DL.UI.refreshNightBtn(s);
+      return;
+    }
+    s.nightConfirmUntil = 0;
     this.beginNight();
   },
 
@@ -605,7 +668,8 @@ DL.Game = {
     s.buildSel = null;
     DL.UI.buildHint(false);
     if (!this.nightTransition) DL.Audio.night();
-    DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜', total + ' 道身影扑向庇护罩——罩不破，它们进不来', 'night');
+    DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜',
+      this.wavePreview(s.day).text + ' —— 罩不破，它们进不来', 'night');
   },
 
   _renderNightTransition: function () {
@@ -852,7 +916,11 @@ DL.Game = {
       if (k === '2') self.selectBuild('wall');
       if (k === '3') self.selectBuild('gen');
       if (k === '4') self.selectBuild('repair');
-      if (k === 'escape') { if (s.view === '3d') self.exitCamp(); else self.cancelBuild(); }
+      if (k === 'escape') {
+        if (s.view === '3d') self.exitCamp();
+        else if (s.buildSel) self.cancelBuild();
+        else self.cancelAction(true);
+      }
       if (k === 'v') { if (s.view === '3d') self.exitCamp(); else self.enterCamp(); }
       if (k === ' ') self.requestNight();
     });

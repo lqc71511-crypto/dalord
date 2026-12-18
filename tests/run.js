@@ -21,7 +21,9 @@ try {
   DL.Base.build(st, 'wall', 2);
   DL.Base.build(st, 'gen', 3);
   console.log('建造后 | 建筑:', st.buildings.map(b => b.type).join(','), '| 剩余 木/石/诡石:', st.wood, st.stone, st.scrap);
-  G.requestNight();
+  G.requestNight(); // 第一下只确认（报构成），不入夜
+  console.log('入夜确认提示:', els['toast'].textContent);
+  G.requestNight(); // 第二下真入夜
   console.log('入夜 | 阶段:', st.phase, '| 本波总数:', st.wave.total, '| 名单:', st.wave.queue.join(','));
   let maxE = 0;
   for (let i = 0; i < 3000 && st.phase === 'night'; i++) { step(0.05); maxE = Math.max(maxE, st.enemies.length); }
@@ -153,6 +155,8 @@ try {
   // 点地面：自动走过去并显示预计耗时
   st4.dayTimer = DL.CONFIG.DAY_DURATION;
   st4.player.x = 480; st4.player.y = 350;
+  st4.nodes.forEach(n => { n.x = 80; n.y = 80; }); // 资源点挪开，避免随机撞上点击坐标（flaky）
+  st4.moveTarget = null;
   G.onCanvasClick(700, 350);
   assert.ok(st4.moveTarget && !st4.moveTarget.node, '点地面应设移动目标');
   assert.ok(st4.actionText.includes('移动中'), '应显示移动耗时: ' + st4.actionText);
@@ -279,6 +283,66 @@ try {
   var mutedNow = DL.Audio.toggleMute();
   assert.strictEqual(DL.Audio.toggleMute(), !mutedNow, '静音开关应可切换');
   console.log('音乐音效断言通过 | 昼夜BGM模式/分物资采集音/撞罩破罩音/静音开关');
+
+  // ---- v4.0 UI/交互/信息断言 ----
+  var st6 = G.state;
+  st6.phase = 'day'; st6.view = '2d'; st6.eventOpen = false; st6.cinematic = false;
+  st6.enemies = []; st6.wave = null; st6.buildSel = null; st6.moveTarget = null;
+  st6.dayTimer = DL.CONFIG.DAY_DURATION; st6.nightConfirmUntil = 0;
+  // 入夜两段确认：第一下不入夜+报构成，第二下入夜
+  G.requestNight();
+  assert.strictEqual(st6.phase, 'day', '第一下不应入夜');
+  assert.ok(els['toast'].textContent.includes('今夜诡潮'), '应报今夜构成: ' + els['toast'].textContent);
+  assert.ok(els['toast'].textContent.includes('护罩'), '应报护罩状态');
+  assert.ok(els['btn-night'].innerHTML.includes('确认入夜'), '按钮应变确认态');
+  G.requestNight();
+  assert.strictEqual(st6.phase, 'night', '第二下应入夜');
+  // 夜晚 HUD 显示剩余诡物
+  DL.UI.update(st6);
+  assert.ok(els['hud-timer'].textContent.includes('诡物剩余'), '夜晚HUD应显示剩余: ' + els['hud-timer'].textContent);
+  // 夜里点建造卡有反馈，不静默
+  G.selectBuild('tower');
+  assert.ok(els['toast'].textContent.includes('夜里不能建造'), '夜里建造应有提示');
+  st6.phase = 'day'; st6.enemies = []; st6.wave = null; st6.nightConfirmUntil = 0;
+  // 材料不足报还差多少
+  st6.wood = 5; st6.stone = 100; st6.scrap = 100;
+  G.selectBuild('tower');
+  assert.ok(els['toast'].textContent.includes('木材还差 15'), '应报缺口: ' + els['toast'].textContent);
+  assert.strictEqual(st6.buildSel, null);
+  // 建造选中后点远处取消并移动；点槽位放置
+  st6.wood = 200; st6.stone = 200; st6.buildings = [];
+  G.selectBuild('tower');
+  assert.strictEqual(st6.buildSel, 'tower');
+  st6.player.x = 480; st6.player.y = 420;
+  G.onCanvasClick(760, 420);
+  assert.strictEqual(st6.buildSel, null, '点远处应取消建造');
+  assert.ok(st6.moveTarget, '取消后应按普通点击移动');
+  // 点林夜停下 + 取消按钮存在
+  G.onCanvasClick(st6.player.x, st6.player.y);
+  assert.strictEqual(st6.moveTarget, null, '点林夜应停下');
+  assert.ok(fs2.readFileSync('index.html', 'utf8').includes('id="btn-cancel-action"'), '停下按钮应在index.html');
+  assert.strictEqual(G.cancelAction(true), false, '无行动时取消应无副作用');
+  // 槽位满反馈
+  st6.buildings = [];
+  for (let si2 = 0; si2 < DL.CONFIG.SLOT_COUNT; si2++) DL.Base.build(st6, 'wall', si2);
+  G.selectBuild('tower');
+  assert.ok(els['toast'].textContent.includes('槽位已满'), '槽位满应有提示');
+  st6.buildings = [];
+  // 飘字合并：同类 +1 合并计数不刷屏
+  st6.floaters = [];
+  DL.Map.addFloat(st6, 100, 100, '+1 木材', '#6fbf7f', 'res-wood');
+  DL.Map.addFloat(st6, 100, 100, '+1 木材', '#6fbf7f', 'res-wood');
+  DL.Map.addFloat(st6, 100, 100, '+1 木材', '#6fbf7f', 'res-wood');
+  assert.strictEqual(st6.floaters.length, 1, '同类飘字应合并');
+  assert.strictEqual(st6.floaters[0].text, '+3 木材');
+  st6.floaters = [];
+  DL.Map.addFloat(st6, 100, 100, '护罩 -8', '#8fd4ff', 'shield');
+  DL.Map.addFloat(st6, 120, 100, '护罩 -8', '#8fd4ff', 'shield');
+  assert.strictEqual(st6.floaters[0].text, '护罩 -16', '护罩伤害飘字应累计');
+  // 波次预览构成
+  var pv6 = G.wavePreview(3);
+  assert.ok(pv6.total > 5 && pv6.text.includes('雾行尸'), '波次预览应有构成: ' + pv6.text);
+  console.log('v4断言通过 | 入夜确认/剩余诡物/建造反馈/取消行动/飘字合并/波次预览');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;

@@ -29,7 +29,8 @@ DL.UI = {
       modalOverlay: id('modal-overlay'), modalKicker: id('modal-kicker'),
       modalTitle: id('modal-title'), modalDesc: id('modal-desc'),
       modalStats: id('modal-stats'), modalPrimary: id('modal-primary'), modalSecondary: id('modal-secondary'),
-      btnNight: id('btn-night'), btnMute: id('btn-mute'), btnCamp: id('btn-camp')
+      btnNight: id('btn-night'), btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
+      btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action')
     };
     var self = this;
 
@@ -80,8 +81,10 @@ DL.UI = {
       this._set('timer', e.timer, DL.Game.formatClock(DL.Game.clockMinutes(state)));
       prog = 1 - state.dayTimer / C.DAY_DURATION;
     } else if (state.wave) {
-      this._set('timer', e.timer, DL.Game.formatClock(C.DAY_END_MIN) + ' · ' + state.wave.spawned + '/' + state.wave.total);
-      prog = state.wave.total ? state.wave.spawned / state.wave.total : 0;
+      // 剩余 = 还没刷出的 + 场上活着的；进度条 = 已击退比例
+      var remain = Math.max(0, state.wave.total - state.wave.spawned) + state.enemies.length;
+      this._set('timer', e.timer, '诡物剩余 ' + remain + ' / ' + state.wave.total);
+      prog = state.wave.total ? 1 - remain / state.wave.total : 0;
     } else { prog = 0; }
     // 当前行动与预计消耗时间（赶路/采集）
     if (e.actionHint) {
@@ -90,6 +93,7 @@ DL.UI = {
         this._last.actionText = at;
         e.actionHint.textContent = at;
         e.actionHint.classList.toggle('hidden', !at);
+        if (e.btnCancelAction) e.btnCancelAction.classList.toggle('hidden', !at);
       }
     }
     e.bar.style.width = Math.max(0, Math.min(100, prog * 100)) + '%';
@@ -151,21 +155,44 @@ DL.UI = {
       var cfg = DL.CONFIG.BUILD[type];
       var c = DL.Base.cost(state, type);
       var costEl = document.getElementById('cost-' + type);
-      var txt = (c.wood ? '木' + c.wood + ' ' : '') + (c.stone ? '石' + c.stone + ' ' : '') + (c.scrap ? '诡石' + c.scrap : '');
+      // 费用逐项标红：缺哪样一眼看清
+      var parts = [];
+      if (c.wood) parts.push(state.wood < c.wood ? '<em class="lack">木' + c.wood + '</em>' : '木' + c.wood);
+      if (c.stone) parts.push(state.stone < c.stone ? '<em class="lack">石' + c.stone + '</em>' : '石' + c.stone);
+      if (c.scrap) parts.push(state.scrap < c.scrap ? '<em class="lack">诡石' + c.scrap + '</em>' : '诡石' + c.scrap);
+      var txt = parts.join(' ');
       if (this._last['cost-' + type] !== txt) {
         this._last['cost-' + type] = txt;
-        costEl.textContent = txt.trim();
+        costEl.innerHTML = txt;
       }
       var afford = DL.Base.canAfford(state, c);
       var usable = day && afford;
+      if (type !== 'repair' && state.buildings.length >= DL.CONFIG.SLOT_COUNT) usable = false;
       if (type === 'repair' && state.coreHp >= state.coreMax &&
           (state.shieldHp || 0) >= (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)) usable = false;
       card.classList.toggle('sel', state.buildSel === type);
       card.classList.toggle('off', !usable);
+      if (card.setAttribute) card.setAttribute('aria-disabled', usable ? 'false' : 'true');
     }
-    // 入夜 / 入城按钮（入城只在白天）
+    // 入夜 / 入城按钮（入城只在白天）；存档夜里置灰（点仍有提示）
     this.els.btnNight.classList.toggle('hidden', !day);
     if (this.els.btnCamp) this.els.btnCamp.classList.toggle('hidden', !day);
+    if (this.els.btnSave) this.els.btnSave.classList.toggle('off', !day);
+    this.refreshNightBtn(state);
+  },
+
+  // 入夜按钮两段确认态：待确认时变红字「确认入夜？」
+  refreshNightBtn: function (state) {
+    var b = this.els && this.els.btnNight;
+    if (!b) return;
+    var confirming = !!(state && state.phase === 'day' &&
+      state.nightConfirmUntil && Date.now() <= state.nightConfirmUntil);
+    var label = confirming ? '确认入夜？' : '入 夜';
+    if (this._last.nightLabel !== label) {
+      this._last.nightLabel = label;
+      b.innerHTML = label + '<small>' + (confirming ? '再点一次' : '空格') + '</small>';
+      b.classList.toggle('confirm', confirming);
+    }
   },
 
   buildHint: function (show, text) {

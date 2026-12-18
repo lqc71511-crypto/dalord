@@ -153,12 +153,13 @@ st.nodes = [
 ];
 st.buildings = [];
 [0, 2].forEach(s => { const p = DL.Base.slotPos(s); st.buildings.push({ type: 'tower', slot: s, x: p.x, y: p.y, hp: 85, maxHp: 85, cd: 0, flash: 0, angle: p.angle + Math.PI }); });
-{ const p = DL.Base.slotPos(4); st.buildings.push({ type: 'wall', slot: 4, x: p.x, y: p.y, hp: 175, maxHp: 175, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
+{ const p = DL.Base.slotPos(4); st.buildings.push({ type: 'wall', slot: 4, x: p.x, y: p.y, hp: 96, maxHp: 175, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
 { const p = DL.Base.slotPos(6); st.buildings.push({ type: 'gen', slot: 6, x: p.x, y: p.y, hp: 60, maxHp: 60, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
 st.player.x = 620; st.player.y = 345; st.player.faceX = 1; st.player.faceY = 0.12;
 st.moveTarget = { x: 735, y: 330, node: st.nodes[3] };
 st.actionText = '赶去采集物资箱 · 赶路约 12 分钟 · 采集约 24 分钟';
 st.shieldHp = st.shieldMax; st.enemies = []; st.tracers = [];
+st.floaters = [{ x: 735, y: 292, text: '+3 木材', color: '#e8b45a', life: 0.9, max: 1.05 }];
 scenes.day = {
   ops: renderScene(st),
   hud: { day: 1, phase: '伪昼 · 布防', clock: G.formatClock(G.clockMinutes(st)),
@@ -194,9 +195,10 @@ st.tracers = [
   { x1: st.buildings[1].x, y1: st.buildings[1].y, x2: st.enemies[2].x, y2: st.enemies[2].y, color: '#ffd58a', life: 0.09, max: 0.12 }
 ];
 st.wave = { queue: [], total: 9, spawned: 7, cd: 0, interval: 1 };
+st.floaters = [{ x: C.CORE_X + R, y: C.CORE_Y - 30, text: '护罩 -24', color: '#8fd4ff', life: 0.9, max: 1.05 }];
 scenes.night = {
   ops: renderScene(st),
-  hud: { day: 3, phase: '永夜 · 守城', clock: '18:00 · 7/9',
+  hud: { day: 3, phase: '永夜 · 守城', clock: '诡物剩余 9 / 9',
     wood: st.wood, stone: st.stone, scrap: st.scrap,
     core: Math.ceil(st.coreHp) + ' / ' + st.coreMax,
     shield: Math.ceil(st.shieldHp) + ' / ' + st.shieldMax, shieldRatio: st.shieldHp / st.shieldMax,

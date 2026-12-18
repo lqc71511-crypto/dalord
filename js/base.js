@@ -277,6 +277,18 @@ DL.Base = {
       ctx.restore();
       ctx.lineCap = 'butt';
     }
+    // 罩顶血量标签（夜里/掉血时显示，与 HUD 数字一致）
+    if (nb > 0.05 || hpRatio < 1) {
+      var label = broken ? '庇护罩 已破' :
+        '庇护罩 ' + Math.ceil(state.shieldHp) + '/' + shieldMax;
+      ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      var ly = C.CORE_Y - R * 0.94 - 10;
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillText(label, C.CORE_X + 1, ly + 1);
+      ctx.fillStyle = broken ? '#ff9a80' : (hpRatio < 0.3 ? '#ffb09e' : '#bfe6ff');
+      ctx.fillText(label, C.CORE_X, ly);
+    }
     // 罩破：残片弧段 + 警示字
     if (broken && nb > 0.05) {
       ctx.save();
@@ -497,9 +509,9 @@ DL.Base = {
           ctx.closePath(); ctx.fill();
         }
       }
-      if (b.hp < b.maxHp) {
-        DL.drawBar(ctx, b.x - 14, b.y - 25, 28, 3, b.hp / b.maxHp, '#a8c686');
-      }
+      // 建筑血条常显；掉血后带数字（满血不标数字防 clutter）
+      DL.drawBar(ctx, b.x - 16, b.y - 27, 32, 3.5, b.hp / b.maxHp, '#a8c686',
+        b.hp < b.maxHp ? Math.ceil(b.hp) + '/' + b.maxHp : null);
     }
 
     // ---- 诡火祭坛：石圈 + 柴堆 + 诡火（橙焰蓝芯）+ 诡石 ----

@@ -29,8 +29,32 @@ DL.Map = {
     }
   },
 
-  addFloat: function (state, x, y, text, color) {
-    state.floaters.push({ x: x, y: y, text: text, color: color || '#eaf2fa', life: 0.9, max: 0.9 });
+  // 飘字：同类短时间合并计数（+1 木材 ×N / 护罩 -N 累计），不刷屏重叠
+  addFloat: function (state, x, y, text, color, mergeKey) {
+    if (mergeKey) {
+      for (var i = 0; i < state.floaters.length; i++) {
+        var f = state.floaters[i];
+        if (f.mergeKey === mergeKey && f.life > 0.25) {
+          f.count = (f.count || 1) + 1;
+          var m = text.match(/^(.*?)(\d+)(.*)$/);
+          if (m && f.baseNum !== undefined) {
+            f.baseNum += parseInt(m[2], 10);
+            f.text = m[1] + f.baseNum + m[3];
+          } else {
+            f.text = text;
+          }
+          f.x = x; f.y = Math.min(f.y, y);
+          f.life = f.max;
+          return;
+        }
+      }
+      var mm = text.match(/^(.*?)(\d+)(.*)$/);
+      state.floaters.push({ x: x, y: y, text: text, color: color || '#eaf2fa',
+        life: 1.05, max: 1.05, mergeKey: mergeKey, count: 1,
+        baseNum: mm ? parseInt(mm[2], 10) : undefined });
+    } else {
+      state.floaters.push({ x: x, y: y, text: text, color: color || '#eaf2fa', life: 0.9, max: 0.9 });
+    }
     if (state.floaters.length > 40) state.floaters.shift();
   },
 
@@ -73,11 +97,11 @@ DL.Map = {
             var got = cycle[(n.max - n.remain - 1) % 3];
             resField = got[0]; resName = got[1];
             state[resField] += 1;
-            this.addFloat(state, n.x + (Math.random() * 16 - 8), n.y - 20, '+1 ' + resName, got[2]);
+            this.addFloat(state, n.x, n.y - 24, '+1 ' + resName, got[2], 'res-' + resField);
             DL.UI.flashResource(state, resField === 'wood' ? 'tree' : resField);
           } else {
             state[resField] += 1;
-            this.addFloat(state, n.x + (Math.random() * 16 - 8), n.y - 20, '+1 ' + resName, C.NODES[n.type].color);
+            this.addFloat(state, n.x, n.y - 24, '+1 ' + resName, C.NODES[n.type].color, 'res-' + resField);
             DL.UI.flashResource(state, n.type);
           }
           DL.Audio.gather(n.type);

@@ -61,7 +61,7 @@ DL.Combat = {
     state.shieldFx.push({ angle: ang, life: 0.45, max: 0.45 });
     if (state.shieldFx.length > 24) state.shieldFx.shift();
     DL.Map.addSparks(state, hx, hy, '#bfe6ff', 5);
-    DL.Map.addFloat(state, hx, hy - 14, '护罩 -' + enemy.dmg, '#8fd4ff');
+    DL.Map.addFloat(state, hx, hy - 14, '护罩 -' + enemy.dmg, '#8fd4ff', 'shield');
     state.shake = Math.max(state.shake, 0.12);
     DL.Audio.shieldHit();
     if (state.shieldHp <= 0) {
@@ -190,6 +190,7 @@ DL.Combat = {
           e.atkCd = e.cd;
           ob.hp -= e.dmg;
           DL.Map.addSparks(state, ob.x, ob.y, '#ffb45e', 4);
+          DL.Map.addFloat(state, ob.x, ob.y - 34, DL.CONFIG.BUILD[ob.type].name + ' -' + e.dmg, '#ffb45e', 'bld' + ob.slot);
           if (ob.hp <= 0) {
             var bi = state.buildings.indexOf(ob);
             if (bi >= 0) state.buildings.splice(bi, 1);
@@ -208,7 +209,7 @@ DL.Combat = {
           state.coreHp -= e.dmg;
           state.shake = Math.max(state.shake, 0.35);
           DL.Map.addSparks(state, C.CORE_X, C.CORE_Y, '#ff9a6a', 6);
-          DL.Map.addFloat(state, C.CORE_X + (Math.random() * 24 - 12), C.CORE_Y - 42, '-' + e.dmg, '#ff8f7a');
+          DL.Map.addFloat(state, C.CORE_X, C.CORE_Y - 42, '诡火 -' + e.dmg, '#ff8f7a', 'core');
           DL.Audio.coreHurt();
           if (state.coreHp <= 0) {
             state.coreHp = 0;
@@ -404,7 +405,14 @@ DL.Combat = {
       ctx.strokeStyle = 'rgba(170,215,255,0.4)';
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.ellipse(e.x, e.y + bob, r * 1.12, r * 0.98, e.angle, 0, Math.PI * 2); ctx.stroke();
-      DL.drawBar(ctx, e.x - r - 4, e.y - r - 13, (r + 4) * 2, e.type === 'boss' ? 5 : 3, e.hp / e.maxHp, '#e0604a');
+      // 血条：掉血才显示小怪（满血不 clutter）；巨诡/Boss 常显带名字+数字
+      if (e.hp < e.maxHp || e.type === 'brute' || e.type === 'boss') {
+        var bw = e.type === 'boss' ? 76 : (e.type === 'brute' ? 52 : (r + 4) * 2);
+        DL.drawBar(ctx, e.x - bw / 2, e.y - r - 13, bw, e.type === 'boss' ? 5 : 3.5,
+          e.hp / e.maxHp, '#e0604a',
+          (e.type === 'brute' || e.type === 'boss')
+            ? e.name + ' ' + Math.max(0, Math.ceil(e.hp)) + '/' + e.maxHp : null);
+      }
     }
   }
 };

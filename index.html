@@ -63,7 +63,7 @@
         <div class="res-chip wood"><i></i>木材<b id="hud-wood">0</b></div>
         <div class="res-chip stone"><i></i>石料<b id="hud-stone">0</b></div>
         <div class="res-chip scrap"><i></i>诡石<b id="hud-scrap">0</b></div>
-        <div class="core-chip">
+        <div class="core-chip core-fire">
           <div class="core-head"><span>诡火祭坛</span><b id="hud-core">120 / 120</b></div>
           <div class="core-bar"><i id="hud-core-fill"></i></div>
         </div>
@@ -103,6 +103,7 @@
       <!-- 建造模式提示 -->
       <div id="build-hint" class="hidden"></div>
       <div id="action-hint" class="hidden"></div>
+      <button id="btn-cancel-action" class="btn-cancel-action hidden" title="停下当前行动">✕ 停下</button>
 
       <!-- 角色事件弹窗 -->
       <div id="event-overlay" class="overlay">
@@ -145,22 +146,22 @@
         <button class="build-card" data-build="tower">
           <span class="bk">1</span>
           <span class="bi"><svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 14 L20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="14" r="2" fill="currentColor"/><path d="M5 21 H18" stroke="currentColor" stroke-width="1.6"/></svg></span>
-          <span class="bt"><span class="bn">箭塔</span><span class="bc" id="cost-tower">木20 石10</span></span>
+          <span class="bt"><span class="bn">箭塔</span><span class="bc" id="cost-tower">木20 石10</span><span class="bd">攻 9 · 射程 152 · 血 85</span></span>
         </button>
         <button class="build-card" data-build="wall">
           <span class="bk">2</span>
           <span class="bi"><svg viewBox="0 0 24 24"><path d="M3 18 H21 M3 13.5 H21 M3 9 H21 M8 9 V13.5 M15 9 V13.5 M11.5 13.5 V18 M5.5 13.5 V18 M18 13.5 V18" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
-          <span class="bt"><span class="bn">拒马土墙</span><span class="bc" id="cost-wall">木8 石10</span></span>
+          <span class="bt"><span class="bn">拒马土墙</span><span class="bc" id="cost-wall">木8 石10</span><span class="bd">挡路肉盾 · 血 175</span></span>
         </button>
         <button class="build-card" data-build="gen">
           <span class="bk">3</span>
           <span class="bi"><svg viewBox="0 0 24 24"><path d="M13 2 L5 14 H11 L9 22 L19 10 H13 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
-          <span class="bt"><span class="bn">火脉阵眼</span><span class="bc" id="cost-gen">木15 石10 诡石10</span></span>
+          <span class="bt"><span class="bn">火脉阵眼</span><span class="bc" id="cost-gen">木15 石10 诡石10</span><span class="bd">箭塔速 +20% · 伤 +15%</span></span>
         </button>
         <button class="build-card" data-build="repair">
           <span class="bk">4</span>
           <span class="bi"><svg viewBox="0 0 24 24"><path d="M12 21 C6 17 3 13 3 9 a5 5 0 0 1 9 -3 a5 5 0 0 1 9 3 c0 4 -3 8 -9 12 z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9 v5 M9.5 11.5 h5" stroke="currentColor" stroke-width="1.6"/></svg></span>
-          <span class="bt"><span class="bn">添薪续火</span><span class="bc" id="cost-repair">木10 石5 诡石2</span></span>
+          <span class="bt"><span class="bn">添薪续火</span><span class="bc" id="cost-repair">木10 石5 诡石2</span><span class="bd">诡火 +25 · 护罩 +70</span></span>
         </button>
       </div>
 

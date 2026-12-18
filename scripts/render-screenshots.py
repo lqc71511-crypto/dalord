@@ -191,7 +191,7 @@ def game_shot(scene, name):
     d.text((cx * SS, 35 * SS), hud['phase'] + '   ' + hud['clock'], font=font(SANSB, 17 * SS),
            fill=(156, 194, 255, 255) if night else (255, 213, 138, 255), anchor='mm')
     # 右：资源
-    res = [('木', hud['wood'], (201, 138, 60)), ('石', hud['stone'], (150, 158, 168)), ('诡石', hud['scrap'], (126, 195, 255))]
+    res = [('木', hud['wood'], (111, 191, 127)), ('石', hud['stone'], (169, 184, 202)), ('诡石', hud['scrap'], (255, 90, 78))]
     x = 1280 - 26
     for label, val, col in reversed(res):
         w = 92
@@ -207,21 +207,23 @@ def game_shot(scene, name):
         bx, bw = x + 74, w - 86
         d.rounded_rectangle([bx * SS, (y + 25) * SS, (bx + bw) * SS, (y + 32) * SS], radius=3 * SS, fill=(255, 255, 255, 28))
         d.rounded_rectangle([bx * SS, (y + 25) * SS, (bx + bw * max(0.02, ratio)) * SS, (y + 32) * SS], radius=3 * SS, fill=col + (255,))
-    bar_chip(1280 - 26 - 250, 66, 250, '诡火祭坛', hud['core'], 1.0, (255, 150, 90))
+    bar_chip(1280 - 26 - 250 - 262, 66, 250, '诡火祭坛', hud['core'], 1.0, (255, 150, 90))
     sr = hud['shieldRatio']
     scol = (126, 195, 255) if sr > 0.3 else (255, 122, 99)
-    bar_chip(1280 - 26 - 250 - 262, 66, 250, '庇护罩', hud['shield'], sr, scol)
+    bar_chip(1280 - 26 - 250, 66, 250, '庇护罩', hud['shield'], sr, scol)
     # 底栏建造卡
     for y in range(720 * SS - 130 * SS, 720 * SS):
         a = int(230 * ((y - (720 * SS - 130 * SS)) / (130 * SS)) ** 1.4)
         d.line([(0, y), (W, y)], fill=(5, 8, 14, a))
-    cards = [('箭塔', '木35 石20'), ('拒马土墙', '木20 石30'), ('火脉阵眼', '木25 诡石6'), ('添薪续火', '木10 石5 诡石2')]
+    cards = [('箭塔', '木20 石10', '攻 9 · 射程 152 · 血 85'), ('拒马土墙', '木8 石10', '挡路肉盾 · 血 175'),
+             ('火脉阵眼', '木15 石10 诡石10', '箭塔速 +20% · 伤 +15%'), ('添薪续火', '木10 石5 诡石2', '诡火 +25 · 护罩 +70')]
     cw, gap, total = 196, 12, 4 * 196 + 3 * 12
     x = (1280 - total) // 2 - 90
-    for name_c, cost in cards:
+    for name_c, cost, desc in cards:
         chip(x, 720 - 92, cw, 74, fill=(30, 24, 16, 215), border=(255, 205, 130, 110))
-        d.text(((x + cw / 2) * SS, (720 - 68) * SS), name_c, font=font(SANSB, 19 * SS), fill=(255, 233, 189, 255), anchor='mm')
-        d.text(((x + cw / 2) * SS, (720 - 40) * SS), cost, font=font(SANS, 14 * SS), fill=(190, 200, 214, 255), anchor='mm')
+        d.text(((x + cw / 2) * SS, (720 - 74) * SS), name_c, font=font(SANSB, 18 * SS), fill=(255, 233, 189, 255), anchor='mm')
+        d.text(((x + cw / 2) * SS, (720 - 50) * SS), cost, font=font(SANS, 13 * SS), fill=(214, 190, 150, 255), anchor='mm')
+        d.text(((x + cw / 2) * SS, (720 - 30) * SS), desc, font=font(SANS, 11 * SS), fill=(143, 160, 180, 255), anchor='mm')
         x += cw + gap
     # 入城 / 入夜按钮
     chip(26, 720 - 92, 128, 74, fill=(16, 24, 38, 215), border=(143, 199, 255, 130))
@@ -319,16 +321,22 @@ def title_shot(W, H, name, landscape=False):
 
 def main():
     scenes = json.load(open('/tmp/dalord-scenes.json'))
-    day = game_shot(scenes['day'], 'v39-day-gather.png')
-    game_shot(scenes['night'], 'v39-night-shield.png')
+    day = game_shot(scenes['day'], 'v40-day-gather.png')
+    night = game_shot(scenes['night'], 'v40-night-shield.png')
+    # HUD 特写：夜晚顶栏（剩余诡物/诡火/护罩）+ 白天底栏（建造卡说明）拼一张
+    hud_img = Image.new('RGB', (1280, 272), (5, 8, 14))
+    hud_img.paste(night.crop((0, 0, 1280, 132)), (0, 0))
+    hud_img.paste(day.crop((0, 580, 1280, 720)), (0, 132))
+    hud_img.save(os.path.join(OUT, 'v40-hud-closeup.png'))
+    print('saved hud closeup')
     # 林夜特写：从白天画面裁玩家周围放大
     # 玩家世界坐标 (620,345) → 画面 (620/960*1280, 345/540*720)
     px, py = int(620 / 960 * 1280), int(345 / 540 * 720)
     crop = day.crop((px - 150, py - 150, px + 190, py + 110)).resize((1020, 780), Image.LANCZOS)
-    crop.convert('RGB').save(os.path.join(OUT, 'v39-linye-closeup.png'), quality=92)
+    crop.convert('RGB').save(os.path.join(OUT, 'v40-linye-closeup.png'), quality=92)
     print('saved closeup')
-    title_shot(390, 844, 'v39-title-portrait.png')
-    title_shot(844, 390, 'v39-title-landscape.png', landscape=True)
+    title_shot(390, 844, 'v40-title-portrait.png')
+    title_shot(844, 390, 'v40-title-landscape.png', landscape=True)
 
 if __name__ == '__main__':
     main()
