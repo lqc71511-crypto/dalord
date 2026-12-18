@@ -1071,7 +1071,10 @@ DL.Camp3D = {
         if (document.body && document.body.classList.contains('css-landscape')) {
           var t = dx; dx = dy; dy = -t;
         }
-        var max = r.width / 2 - 10, len = Math.hypot(dx, dy);
+        // 画面缩小 94.5% 后屏幕位移要还原成本地像素，旋钮才跟手
+        var zScale = zone.offsetWidth ? r.width / zone.offsetWidth : 1;
+        if (zScale > 0 && zScale !== 1) { dx /= zScale; dy /= zScale; }
+        var max = (zone.offsetWidth || r.width) / 2 - 10, len = Math.hypot(dx, dy);
         if (len > max) { dx = dx / len * max; dy = dy / len * max; }
         knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
         self.joy.dx = dx / max;

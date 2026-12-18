@@ -1634,3 +1634,100 @@ body.css-landscape .btn-cancel-action { bottom: 140px; left: 12px; }
   .build-card .bd { display: none; }
 }
 body.css-landscape .build-card .bd { font-size: 9.5px; }
+
+/* ============================================================
+   十四、v4.2 真机修复：灵动岛安全区 / 3D摇杆内移 / 首页
+   CSS 旋转横屏的坐标映射：游戏左边缘 = 手机顶部（灵动岛/时间/
+   电量都在这一条边上），游戏右边缘 = 手机底部（Home 条），
+   游戏上下边缘 = 手机左右侧。旧版 UI 贴边，顶部元素被灵动岛
+   遮住。改法：①整个画面缩小到 94.5% 居中，四周留暗色渐变边；
+   ②所有 UI 从游戏左边缘内缩 68px（灵动岛净空），右边缘内缩
+   30px；③边缘内阴影渐变，画面与黑边自然过渡。
+   ============================================================ */
+body {
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 42%, #101a2c 0%, #070c16 55%, #03050a 100%);
+}
+body.css-landscape #app {
+  position: fixed; left: 50%; top: 50%;
+  width: 100dvh; height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg) scale(0.945);
+  transform-origin: center;
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px rgba(255,213,138,0.14), 0 18px 70px rgba(0,0,0,0.85);
+}
+/* 边缘渐变：四边内阴影压暗，UI 浮层与画面边缘自然融合 */
+body.css-landscape #app::after {
+  content: ""; position: absolute; inset: 0; z-index: 90;
+  pointer-events: none; border-radius: 18px;
+  box-shadow:
+    inset 0 0 90px rgba(2,4,9,0.72),
+    inset 64px 0 64px -24px rgba(2,4,9,0.85),
+    inset -34px 0 44px -18px rgba(2,4,9,0.7),
+    inset 0 30px 40px -16px rgba(2,4,9,0.65),
+    inset 0 -30px 40px -16px rgba(2,4,9,0.65);
+}
+/* 灵动岛净空：游戏左边缘内缩 68px，右边缘（Home 条）30px */
+body.css-landscape { --isl: 68px; }
+body.css-landscape #hud { padding: 10px 30px 16px calc(var(--isl) + 8px); }
+body.css-landscape #controls { padding: 18px 30px 12px calc(var(--isl) + 8px); }
+body.css-landscape #team-row { top: 66px; left: calc(var(--isl) + 12px); }
+body.css-landscape #build-hint { top: 64px; }
+body.css-landscape #action-hint { left: calc(var(--isl) + 12px); bottom: 106px; }
+body.css-landscape .btn-cancel-action { left: calc(var(--isl) + 12px); bottom: 146px; }
+body.css-landscape .btn-landscape-game { right: 30px; bottom: 106px; }
+body.css-landscape #toast { bottom: 106px; max-width: calc(100% - 220px); }
+body.css-landscape #rotate-hint { display: none !important; }
+/* 弹窗/转场也避开灵动岛一侧 */
+body.css-landscape .overlay { padding: 16px 34px 16px calc(var(--isl) + 16px); }
+body.css-landscape #night-transition .nt-skip { right: 34px; bottom: 28px; }
+
+/* 3D 摇杆往内移：离边缘足够距离，拇指不贴边、不被灵动岛压 */
+#camp-joy {
+  left: max(38px, calc(env(safe-area-inset-left) + 26px));
+  bottom: max(38px, calc(env(safe-area-inset-bottom) + 26px));
+}
+#camp-actions {
+  right: max(30px, calc(env(safe-area-inset-right) + 20px));
+  bottom: max(34px, calc(env(safe-area-inset-bottom) + 24px));
+}
+#camp-hud { top: calc(16px + env(safe-area-inset-top)); }
+body.css-landscape #camp-joy { left: calc(var(--isl) + 22px); bottom: 40px; width: 104px; height: 104px; }
+body.css-landscape #camp-actions { right: 34px; bottom: 40px; }
+body.css-landscape #camp-hud { top: 18px; padding-left: var(--isl); }
+@media (orientation: landscape) {
+  #camp-joy { left: max(38px, calc(env(safe-area-inset-left) + 26px)); bottom: max(34px, calc(env(safe-area-inset-bottom) + 24px)); }
+  #camp-actions { right: max(30px, calc(env(safe-area-inset-right) + 20px)); bottom: max(34px, calc(env(safe-area-inset-bottom) + 24px)); }
+  #hud { padding-left: calc(20px + env(safe-area-inset-left)); padding-right: calc(20px + env(safe-area-inset-right)); }
+  #controls { padding-left: calc(20px + env(safe-area-inset-left)); padding-right: calc(20px + env(safe-area-inset-right)); }
+}
+
+/* 首页：干净横版背景（雪山城堡+篝火营地，无涂抹带）+ 强暗角，
+   按钮/提示不再重叠——内容区给底部提示留位，横屏时藏冗余提示 */
+.title-art { object-position: center 40%; filter: brightness(0.86) saturate(0.96); }
+#title-screen .title-vignette {
+  background:
+    radial-gradient(ellipse 62% 52% at 50% 46%, rgba(3,6,12,0.58) 0%, rgba(3,6,12,0.22) 58%, rgba(3,5,10,0.05) 80%),
+    linear-gradient(180deg, rgba(3,6,12,0.5) 0%, rgba(3,6,12,0) 26%, rgba(3,6,12,0) 60%, rgba(3,5,10,0.78) 100%);
+}
+.title-content { padding-bottom: 72px; }
+.title-actions { max-width: min(94vw, 720px); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .pwa-hint { display: none; }
+  .title-content { padding: 8px calc(28px + env(safe-area-inset-right)) 8px calc(28px + env(safe-area-inset-left)); }
+  .title-logo { width: min(330px, 46vw); }
+  .title-actions { flex-wrap: nowrap; margin-top: 12px; gap: 10px; }
+  .title-actions .btn-gold { padding: 11px 30px 11px calc(30px + 0.24em); font-size: 16px; letter-spacing: 0.24em; }
+  .title-actions .btn-line { padding: 11px 24px 11px calc(24px + 0.18em); font-size: 15px; letter-spacing: 0.18em; }
+}
+body.css-landscape .pwa-hint { display: none; }
+body.css-landscape .title-art { object-position: center 40%; }
+body.css-landscape .title-content { padding: 10px 40px 10px calc(var(--isl) + 28px); }
+body.css-landscape .title-logo { width: min(330px, 48dvh); }
+body.css-landscape .title-kicker { font-size: 10.5px; margin-bottom: 2px; }
+body.css-landscape .title-sub { font-size: 13px; margin-top: 2px; }
+body.css-landscape .title-tagline { font-size: 11.5px; margin-top: 5px; }
+body.css-landscape .title-actions { flex-wrap: nowrap; margin-top: 13px; gap: 10px; max-width: calc(100dvh - var(--isl) - 90px); }
+body.css-landscape .title-actions .btn-gold { padding: 11px 30px 11px calc(30px + 0.24em); font-size: 16px; letter-spacing: 0.24em; }
+body.css-landscape .title-actions .btn-line { padding: 11px 24px 11px calc(24px + 0.18em); font-size: 15px; letter-spacing: 0.18em; }
+body.css-landscape .btn-landscape { right: 30px; bottom: 24px; }

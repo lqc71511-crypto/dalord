@@ -42,6 +42,7 @@ DL.Game = {
     var nt = document.getElementById('night-transition');
     if (nt) nt.addEventListener('click', function () { self.skipNightTransition(); });
     this.refreshSaveUI();
+    this.bindTitleMusic();
 
     // 最佳记录
     var best = 0;
@@ -69,6 +70,25 @@ DL.Game = {
         if (/[?&]camp\b/.test(location.search)) self.enterCamp();
       }
     });
+  },
+
+  // 首页音乐：浏览器不许自动播放，标题页首次点击/触摸后播白天 BGM
+  titleMusic: function () {
+    var ts = document.getElementById('title-screen');
+    if (ts && ts.classList && ts.classList.contains('hidden')) return false;
+    DL.Audio.init();
+    DL.Audio.resume();
+    DL.Audio.setMusicMode('day');
+    return true;
+  },
+  bindTitleMusic: function () {
+    var self = this;
+    var ts = document.getElementById('title-screen');
+    if (!ts || !ts.addEventListener) return;
+    var kick = function () { self.titleMusic(); };
+    ts.addEventListener('pointerdown', kick);
+    ts.addEventListener('click', kick);
+    ts.addEventListener('touchstart', kick, { passive: true });
   },
 
   // ---------- 画布适配：横版铺满全屏（cover 裁上下），竖版完整显示（contain） ----------
@@ -113,11 +133,17 @@ DL.Game = {
   localDelta: function (dx, dy) {
     return this.isCssLandscape() ? { dx: dy, dy: -dx } : { dx: dx, dy: dy };
   },
-  localOffset: function (clientX, clientY, rect) {
+  localOffset: function (clientX, clientY, rect, elW, elH) {
+    // rect 是变换后（旋转+缩小94.5%）的包围盒，要按元素本地尺寸还原，
+    // 否则画面缩小后点击坐标整体偏小。
     if (this.isCssLandscape()) {
-      return { x: clientY - rect.top, y: rect.width - (clientX - rect.left) };
+      var sx = elW && rect.height ? elW / rect.height : 1;
+      var sy = elH && rect.width ? elH / rect.width : 1;
+      return { x: (clientY - rect.top) * sx, y: (rect.width - (clientX - rect.left)) * sy };
     }
-    return { x: clientX - rect.left, y: clientY - rect.top };
+    var fx = elW && rect.width ? elW / rect.width : 1;
+    var fy = elH && rect.height ? elH / rect.height : 1;
+    return { x: (clientX - rect.left) * fx, y: (clientY - rect.top) * fy };
   },
 
   setCssLandscape: function (on) {
@@ -439,7 +465,7 @@ DL.Game = {
       var rect = self.canvas.getBoundingClientRect();
       // 先把屏幕坐标换到容器本地坐标（CSS 旋转横屏时轴互换），
       // 再与 resizeCanvas 的 cover/contain 变换一致换算（横版 oy 为负=裁切）
-      var off = self.localOffset(ev.clientX, ev.clientY, rect);
+      var off = self.localOffset(ev.clientX, ev.clientY, rect, self.canvas.clientWidth, self.canvas.clientHeight);
       var v = self.view;
       var x = (off.x - v.cssOx) / v.cssScale;
       var y = (off.y - v.cssOy) / v.cssScale;

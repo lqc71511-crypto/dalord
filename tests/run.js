@@ -112,7 +112,17 @@ try {
   assert.strictEqual(els['btn-landscape-game'].textContent, '↻ 横屏游玩', '退出后游戏内按钮文字应同步');
   var d2 = G.localDelta(10, 3); assert.strictEqual(d2.dx, 10); assert.strictEqual(d2.dy, 3);
   var o2 = G.localOffset(30, 200, { left: 0, top: 0, width: 390, height: 844 }); assert.strictEqual(o2.x, 30); assert.strictEqual(o2.y, 200);
-  console.log('横屏模式断言通过 | 开关切换/坐标换算');
+  // v4.2 画面缩小 94.5% 后坐标还原：rect 是缩小后的包围盒
+  G.setCssLandscape(true);
+  var o3 = G.localOffset(30, 200, { left: 0, top: 0, width: 368.55, height: 797.58 }, 844, 390);
+  assert.ok(Math.abs(o3.x - 200 / 0.945) < 0.6, '缩小后本地x应还原: ' + o3.x);
+  assert.ok(Math.abs(o3.y - (368.55 - 30) / 0.945) < 0.6, '缩小后本地y应还原: ' + o3.y);
+  G.setCssLandscape(false);
+  // v4.2 首页首次点击播白天 BGM（标题页可见时）
+  els['title-screen'].classList.remove('hidden');
+  assert.strictEqual(G.titleMusic(), true, '标题页应能启动首页音乐');
+  assert.strictEqual(DL.Audio.musicMode, 'day', '首页音乐应为白天BGM');
+  console.log('横屏模式断言通过 | 开关切换/坐标换算/缩小还原/首页音乐');
   // 存档：保存/读档恢复/继续按钮/覆盖确认
   st.day = 1; st.wood = 77; st.stone = 66; st.scrap = 55; st.coreHp = 88;
   assert.strictEqual(G.saveGame(true), true);
