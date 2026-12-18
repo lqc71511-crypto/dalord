@@ -1,4 +1,4 @@
-// flow-v39.js —— 全流程自测：白天采集四种物资 → 建造 → 入夜诡物攻罩
+// flow-v39.js —— 全流程自测：白天采集木/石/物资箱（诡石夜里掉落） → 建造 → 入夜诡物攻罩
 // → 守住 → 天亮自动存档。运行：node tests/flow-v39.js（仓库根目录）
 const assert = require('assert');
 const { sandbox: S, els } = require('./harness.js');
@@ -22,7 +22,7 @@ assert.strictEqual(DL.Audio.musicMode, 'day', '白天应播低沉弦乐 BGM');
 
 // 依次点击四种物资：赶路 + 采集（每种采一部分，验证入账与耗时）
 const plan = [
-  ['tree', 'wood'], ['stone', 'stone'], ['scrap', 'scrap'], ['crate', null]
+  ['tree', 'wood'], ['stone', 'stone'], ['crate', null]
 ];
 for (const [type, field] of plan) {
   const node = st.nodes.find(n => n.type === type);
@@ -40,7 +40,7 @@ for (const [type, field] of plan) {
 }
 console.log('采集后资源 木/石/诡石:', st.wood, st.stone, st.scrap);
 
-// 建造：箭塔 x2 + 拒马 + 阵眼（材料不够时补齐，模拟多采几趟）
+// 建造：箭塔 x2 + 城墙 + 灯塔（材料不够时补齐，模拟多采几趟）
 st.wood += 120; st.stone += 120; st.scrap += 40;
 assert.ok(DL.Base.build(st, 'tower', 0));
 assert.ok(DL.Base.build(st, 'tower', 2));

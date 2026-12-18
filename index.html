@@ -55,8 +55,9 @@
         <div class="phase-row">
           <span id="hud-phase" class="phase-tag day">伪昼 · 布防</span>
           <span id="hud-timer" class="hud-timer">06:00</span>
+          <span id="hud-remain" class="hud-remain">距入夜 12时</span>
         </div>
-        <div class="phase-bar"><i id="hud-bar"></i></div>
+        <div class="phase-bar"><i id="hud-bar"></i><span id="hud-sun" class="hud-sun">☀</span></div>
       </div>
 
       <div class="hud-right">
@@ -77,6 +78,16 @@
     <main id="stage">
       <div id="rotate-hint">点右下「横屏游玩」· 不用转手机 ↻</div>
       <button id="btn-landscape-game" class="btn-landscape-game" title="横屏游玩">↻ 横屏游玩</button>
+      <button id="btn-ui-toggle" class="btn-ui-toggle" title="收起 / 展开界面" aria-label="收起或展开界面">⌄</button>
+      <button id="btn-zoom-reset" class="btn-zoom-reset hidden" title="回到全景">⌂ 全景</button>
+      <!-- 建筑信息面板：点建筑/祭坛查看，含升级 -->
+      <div id="build-panel" class="build-panel hidden">
+        <button id="bp-close" class="bp-close" title="关闭">✕</button>
+        <div class="bp-head"><span id="bp-name">箭塔</span><span id="bp-level" class="bp-level">Lv.1</span></div>
+        <div class="bp-hpbar"><i id="bp-hpfill"></i></div>
+        <div id="bp-stats" class="bp-stats"></div>
+        <button id="bp-upgrade" class="bp-upgrade">升级</button>
+      </div>
       <canvas id="game" width="960" height="540"></canvas>
 
       <!-- 入城视角：3D 第一人称营地（白天走动，布防/入夜切回 2D） -->
@@ -146,17 +157,17 @@
         <button class="build-card" data-build="tower">
           <span class="bk">1</span>
           <span class="bi"><svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 14 L20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="14" r="2" fill="currentColor"/><path d="M5 21 H18" stroke="currentColor" stroke-width="1.6"/></svg></span>
-          <span class="bt"><span class="bn">箭塔</span><span class="bc" id="cost-tower">木20 石10</span><span class="bd">攻 9 · 射程 152 · 血 85</span></span>
+          <span class="bt"><span class="bn">箭塔</span><span class="bc" id="cost-tower">木18 石10</span><span class="bd">攻 9 · 射程 175 · 血 85</span></span>
         </button>
         <button class="build-card" data-build="wall">
           <span class="bk">2</span>
           <span class="bi"><svg viewBox="0 0 24 24"><path d="M3 18 H21 M3 13.5 H21 M3 9 H21 M8 9 V13.5 M15 9 V13.5 M11.5 13.5 V18 M5.5 13.5 V18 M18 13.5 V18" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
-          <span class="bt"><span class="bn">拒马土墙</span><span class="bc" id="cost-wall">木8 石10</span><span class="bd">挡路肉盾 · 血 175</span></span>
+          <span class="bt"><span class="bn">石砌城墙</span><span class="bc" id="cost-wall">木6 石16</span><span class="bd">护罩上限 +35 · 血 260</span></span>
         </button>
         <button class="build-card" data-build="gen">
           <span class="bk">3</span>
           <span class="bi"><svg viewBox="0 0 24 24"><path d="M13 2 L5 14 H11 L9 22 L19 10 H13 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
-          <span class="bt"><span class="bn">火脉阵眼</span><span class="bc" id="cost-gen">木15 石10 诡石10</span><span class="bd">箭塔速 +20% · 伤 +15%</span></span>
+          <span class="bt"><span class="bn">诡火灯塔</span><span class="bc" id="cost-gen">木14 石10 诡石8</span><span class="bd">全塔速 +20% · 伤 +15%</span></span>
         </button>
         <button class="build-card" data-build="repair">
           <span class="bk">4</span>

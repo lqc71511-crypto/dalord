@@ -57,8 +57,8 @@ try {
   // ---- v2 古代化 + 双视角断言 ----
   const assert = require('assert');
   assert.strictEqual(DL.CONFIG.BUILD.tower.name, '箭塔');
-  assert.strictEqual(DL.CONFIG.BUILD.wall.name, '拒马土墙');
-  assert.strictEqual(DL.CONFIG.BUILD.gen.name, '火脉阵眼');
+  assert.strictEqual(DL.CONFIG.BUILD.wall.name, '石砌城墙');
+  assert.strictEqual(DL.CONFIG.BUILD.gen.name, '诡火灯塔');
   assert.strictEqual(DL.CONFIG.BUILD.repair.name, '添薪续火');
   assert.strictEqual(DL.CONFIG.NODES.scrap.name, '诡石');
   assert.strictEqual(DL.CONFIG.ENEMY.walker.name, '雾行尸');
@@ -135,7 +135,7 @@ try {
   G.startGame(); // 有存档应弹覆盖确认，不直接重开
   assert.strictEqual(G.state.wood, 77, '确认前不应覆盖');
   els['modal-primary'].onclick();
-  assert.strictEqual(G.state.day, 1); assert.strictEqual(G.state.wood, 50, '确认后新游戏');
+  assert.strictEqual(G.state.day, 1); assert.strictEqual(G.state.wood, 55, '确认后新游戏');
   console.log('存档断言通过 | 保存/继续恢复/覆盖确认');
   // 入夜转场：3D 时先转场不硬切，0.9s 切2D开波，可跳过
   var st2 = G.state;
@@ -197,17 +197,18 @@ try {
   st5.heroes = []; st5.buildSel = null; st5.dayTimer = DL.CONFIG.DAY_DURATION;
   // 每天刷新应包含四种物资
   DL.Map.spawnResources(st5);
-  ['tree','stone','scrap','crate'].forEach(function (tp) {
+  ['tree','stone','crate'].forEach(function (tp) {
     assert.ok(st5.nodes.some(n => n.type === tp), '刷新应包含物资: ' + tp);
   });
+  assert.ok(!st5.nodes.some(n => n.type === 'scrap'), '白天不刷诡石点（杀诡掉落）');
   assert.strictEqual(DL.CONFIG.NODES.crate.name, '物资箱');
   // 逐一验证：点击 → 自动赶路 → 采集 → 资源增加 + 耗时显示
   ['tree','stone','scrap','crate'].forEach(function (tp) {
-    var amount = tp === 'crate' ? 3 : 4;
-    var nd = { type: tp, x: 720, y: 420, remain: amount, max: amount, cd: 0, pulse: 0 };
+    var amount = 4;
+    var nd = { type: tp, x: 980, y: 520, remain: amount, max: amount, cd: 0, pulse: 0 };
     st5.nodes = [nd];
     st5.phase = 'day'; st5.dayTimer = DL.CONFIG.DAY_DURATION;
-    st5.player.x = 480; st5.player.y = 420;
+    st5.player.x = 700; st5.player.y = 520;
     var before = { wood: st5.wood, stone: st5.stone, scrap: st5.scrap };
     var clockB = G.clockMinutes(st5);
     G.onCanvasClick(nd.x, nd.y);
@@ -221,12 +222,12 @@ try {
     if (tp === 'stone') assert.strictEqual(st5.stone, before.stone + amount, '石料应增加');
     if (tp === 'scrap') assert.strictEqual(st5.scrap, before.scrap + amount, '诡石应增加');
     if (tp === 'crate') {
-      assert.strictEqual(st5.wood, before.wood + 1, '物资箱应开出木材');
+      assert.strictEqual(st5.wood, before.wood + 2, '物资箱应开出木材x2');
       assert.strictEqual(st5.stone, before.stone + 1, '物资箱应开出石料');
       assert.strictEqual(st5.scrap, before.scrap + 1, '物资箱应开出诡石');
     }
     assert.ok(G.clockMinutes(st5) > clockB, tp + ' 赶路采集应消耗游戏时间');
-    assert.ok(st5.player.x > 650, tp + ' 林夜应赶到物资旁 x=' + st5.player.x);
+    assert.ok(st5.player.x > 900, tp + ' 林夜应赶到物资旁 x=' + st5.player.x);
   });
   console.log('全物资断言通过 | 树/石头/诡石/物资箱 点击赶路采集耗时入账');
 
@@ -318,7 +319,7 @@ try {
   // 材料不足报还差多少
   st6.wood = 5; st6.stone = 100; st6.scrap = 100;
   G.selectBuild('tower');
-  assert.ok(els['toast'].textContent.includes('木材还差 15'), '应报缺口: ' + els['toast'].textContent);
+  assert.ok(els['toast'].textContent.includes('木材还差 13'), '应报缺口: ' + els['toast'].textContent);
   assert.strictEqual(st6.buildSel, null);
   // 建造选中后点远处取消并移动；点槽位放置
   st6.wood = 200; st6.stone = 200; st6.buildings = [];
@@ -365,6 +366,127 @@ try {
   assert.ok(campSrc.includes('computeVertexNormals'), '缺地形起伏');
   assert.strictEqual(typeof DL.Map.drawLighting, 'function', '缺 2D 光影罩层');
   console.log('v4.3画质断言通过 | 五种程序化材质/菲涅尔护罩/ACES/辉光雾效/2D光影');
+
+  // ---- v4.4 断言：相机缩放/平移、UI收起、2D无名、城墙/灯塔/升级/信息面板、昼夜UI、厚涂材质 ----
+  var fs4 = require('fs');
+  var html4 = fs4.readFileSync('index.html', 'utf8');
+  var css4 = fs4.readFileSync('css/style.css', 'utf8');
+  var mapSrc = fs4.readFileSync('js/map.js', 'utf8');
+  var baseSrc = fs4.readFileSync('js/base.js', 'utf8');
+  // UI 结构
+  assert.ok(html4.includes('id="btn-ui-toggle"') && html4.includes('id="btn-zoom-reset"'), '缺收起/全景按钮');
+  assert.ok(html4.includes('id="build-panel"') && html4.includes('id="bp-upgrade"'), '缺建筑信息面板');
+  assert.ok(html4.includes('id="hud-remain"') && html4.includes('id="hud-sun"'), '缺昼夜剩余/太阳图标');
+  assert.ok(css4.includes('backdrop-filter: blur(14px)') && css4.includes('body.ui-collapsed'), '缺毛玻璃/收起样式');
+  assert.ok(css4.includes('body.phase-night #build-bar'), '夜里底栏应收起');
+  // 2D 无 NPC 名字，3D 保留随机名
+  assert.ok(!mapSrc.includes('nameplate') && !mapSrc.includes('refugeeNames'), '2D 流民不应有名字标签');
+  var charSrc = fs4.readFileSync('js/characters.js', 'utf8');
+  assert.ok(!charSrc.includes("fillText('林夜'"), '2D 林夜不应有名字标签');
+  assert.ok(fs4.readFileSync('js/camp3d.js', 'utf8').includes('randomName'), '3D 随机名应保留');
+  // 相机：缩放钳制/锚点不变/平移钳制/复位/坐标换算
+  G.view.w = 844; G.view.h = 390; G.view.stageW = 844; G.view.stageH = 390;
+  G.view.baseCssScale = 0.54; G.view.baseCssOx = 76; G.view.baseCssOy = 0;
+  G.view.dpr = 2;
+  G.resetCamera();
+  assert.strictEqual(G.camZoom, 1);
+  var anchorWorld = G.screenToWorld(422, 195);
+  G.setCameraZoom(2, { x: 422, y: 195 });
+  var anchorAfter = G.screenToWorld(422, 195);
+  assert.ok(Math.abs(anchorWorld.x - anchorAfter.x) < 0.01 && Math.abs(anchorWorld.y - anchorAfter.y) < 0.01,
+    '缩放锚点世界点应不变');
+  G.setCameraZoom(99); assert.strictEqual(G.camZoom, G.CAM_MAX_ZOOM, '缩放上限钳制');
+  G.setCameraZoom(0.01); assert.strictEqual(G.camZoom, G.CAM_MIN_ZOOM, '缩放下限钳制');
+  G.setCameraZoom(2.2, { x: 422, y: 195 });
+  G.panCamera(-100000, -100000);
+  var br = G.screenToWorld(844, 390);
+  assert.ok(Math.abs(br.x - DL.CONFIG.WORLD_W) < 0.01 && Math.abs(br.y - DL.CONFIG.WORLD_H) < 0.01,
+    '平移钳制右下应贴世界边: ' + JSON.stringify(br));
+  G.panCamera(100000, 100000);
+  var tl = G.screenToWorld(0, 0);
+  assert.ok(Math.abs(tl.x) < 0.01 && Math.abs(tl.y) < 0.01, '平移钳制左上应贴世界边: ' + JSON.stringify(tl));
+  // 缩放下点击换算：屏幕点 -> 世界点 -> 点击建筑打开面板
+  var st7 = G.state; st7.phase = 'day'; st7.buildings = []; st7.wood = 300; st7.stone = 300; st7.scrap = 100;
+  DL.Base.build(st7, 'tower', 0);
+  var tw7 = st7.buildings[0];
+  G.resetCamera(); G.setCameraZoom(1.9, { x: 422, y: 195 });
+  var scr = { x: tw7.x * G.view.cssScale + G.view.cssOx, y: tw7.y * G.view.cssScale + G.view.cssOy };
+  var back = G.screenToWorld(scr.x, scr.y);
+  assert.ok(Math.hypot(back.x - tw7.x, back.y - tw7.y) < 0.01, '缩放坐标换算应可逆');
+  st7.buildSel = null; st7.selBuilding = null;
+  G.onCanvasClick(back.x, back.y);
+  assert.strictEqual(st7.selBuilding, tw7, '点建筑应打开信息面板');
+  DL.UI.update(st7);
+  assert.ok(els['bp-name'].textContent.includes('箭塔'), '面板应显示建筑名');
+  assert.ok(els['bp-stats'].innerHTML.includes('攻击') && els['bp-stats'].innerHTML.includes('射程'), '面板应有攻击/射程');
+  assert.ok(els['bp-upgrade'].textContent.includes('升级'), '面板应有升级按钮');
+  // 升级：属性提升 + 满级
+  var dmgBefore = DL.Base.towerStats(st7, tw7).dmg;
+  assert.ok(DL.Base.upgrade(st7, tw7) && tw7.level === 2, '箭塔应能升 Lv2');
+  assert.ok(DL.Base.towerStats(st7, tw7).dmg > dmgBefore, '升级后攻击应提升');
+  assert.ok(DL.Base.upgrade(st7, tw7) && tw7.level === 3, '箭塔应能升 Lv3');
+  assert.strictEqual(DL.Base.upgradeCost(st7, tw7), null, '满级无升级费用');
+  // 城墙：护罩上限 +35/级，灯塔加成按等级
+  st7.shieldMax = DL.CONFIG.SHIELD_MAX_HP; st7.shieldHp = st7.shieldMax;
+  var shieldBefore = st7.shieldMax;
+  DL.Base.build(st7, 'wall', 2);
+  assert.strictEqual(st7.shieldMax, shieldBefore + 35, '城墙应+35护罩上限');
+  var wall7 = DL.Base.buildingAtSlot(st7, 2);
+  DL.Base.upgrade(st7, wall7);
+  assert.strictEqual(st7.shieldMax, shieldBefore + 70, '城墙Lv2应+70护罩上限');
+  assert.strictEqual(DL.CONFIG.BUILD.wall.name, '石砌城墙');
+  assert.strictEqual(DL.CONFIG.BUILD.gen.name, '诡火灯塔');
+  assert.ok(!html4.includes('拒马'), '界面不应再出现拒马');
+  // 昼夜 UI：时段/剩余/图标
+  st7.phase = 'day'; st7.dayTimer = DL.CONFIG.DAY_DURATION * (1 - (8 * 60) / 720);
+  var sky7 = DL.Map.skyPhase(st7);
+  assert.ok(sky7.icon === '☀' && sky7.remain.includes('距入夜'), '白天应显示太阳+距入夜: ' + JSON.stringify(sky7));
+  st7.phase = 'night';
+  assert.strictEqual(DL.Map.skyPhase(st7).icon, '☾', '夜里应显示月亮');
+  st7.phase = 'day';
+  // UI 收起切换
+  assert.strictEqual(G.toggleUi(true), true);
+  assert.strictEqual(G.toggleUi(false), false);
+  // 厚涂材质源码标记
+  ['厚涂肌理层', '雪堆', '夯土磨损', '天色渐变'].forEach(k =>
+    assert.ok(mapSrc.includes(k), '地面材质缺 ' + k));
+  ['石基座', '茅草层叠', '屋脊瓦', '针叶笔触', '诡石矿簇', '立体木箱'].forEach(k =>
+    assert.ok(mapSrc.includes(k), '营地/资源材质缺 ' + k));
+  ['多舌贝塞尔', '蓝芯', '余烬床', '石砌城墙：石砖', '诡火灯塔：石砌', '菲涅尔边缘光', '能量竖纹'].forEach(k =>
+    assert.ok(baseSrc.includes(k), '建筑/火焰/护罩材质缺 ' + k));
+  // 张西号/掉落/布局/资源平衡
+  assert.strictEqual(typeof DL.Map.drawZhang, 'function', '缺张西号2D模型');
+  assert.ok(fs4.readFileSync('js/camp3d.js', 'utf8').includes('_zhang'), '缺张西号3D模型');
+  st7.day = 1; st7.phase = 'day'; G.updateZhang(0.1);
+  assert.strictEqual(st7.zhang.mode, 'rest', '第1天张西号应养伤');
+  st7.day = 3; G.updateZhang(0.1);
+  assert.strictEqual(st7.zhang.mode, 'follow', '第3天白天应跟随');
+  st7.phase = 'night'; st7.enemies = [];
+  G.updateZhang(0.1);
+  assert.strictEqual(st7.zhang.mode, 'guard', '夜里应守夜');
+  st7.phase = 'day';
+  // 诡石掉落拾取
+  st7.drops = []; var scrapBefore = st7.scrap;
+  DL.Combat.damageEnemy(st7, { type: 'brute', name: '独眼巨诡', x: st7.player.x + 10, y: st7.player.y,
+    hp: 1, maxHp: 10, r: 20, color: '#333', drop: 3 }, 99);
+  // damageEnemy 需要敌人在 enemies 里才掉落，手动放入再杀
+  var foe7 = { type: 'walker', name: '雾行尸', x: st7.player.x + 12, y: st7.player.y,
+    hp: 1, maxHp: 10, r: 11, color: '#333', drop: 1 };
+  st7.enemies = [foe7];
+  DL.Combat.damageEnemy(st7, foe7, 99);
+  assert.strictEqual(st7.drops.length, 1, '杀诡应掉诡石');
+  DL.Combat.updateDrops(st7, 0.05);
+  assert.strictEqual(st7.scrap, scrapBefore + 1, '拾取应入账');
+  // 白天不刷诡石点，资源罩外，布局半径
+  DL.Map.spawnResources(st7);
+  assert.ok(!st7.nodes.some(n => n.type === 'scrap'), '白天不应刷诡石点');
+  assert.ok(st7.nodes.every(n => Math.hypot(n.x - DL.CONFIG.CORE_X, n.y - DL.CONFIG.CORE_Y) > DL.CONFIG.SHIELD_RADIUS),
+    '资源应在罩外');
+  assert.ok(DL.CONFIG.SLOT_RADIUS > 140 && DL.CONFIG.SHIELD_RADIUS > DL.CONFIG.SLOT_RADIUS, '防御外圈/护罩更外');
+  assert.ok(DL.CONFIG.WORLD_W >= 1280, '视角应放大');
+  assert.ok(DL.CONFIG.NODES.tree.amount >= 13 && DL.CONFIG.BUILD.wall.stone > DL.CONFIG.BUILD.wall.wood, '木产出/石消耗平衡');
+  G.resetCamera();
+  console.log('v4.4断言通过 | 玻璃细栏/收起/双指缩放平移/2D无名/城墙灯塔/信息面板升级/昼夜UI/厚涂材质');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;

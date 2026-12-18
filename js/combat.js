@@ -85,6 +85,10 @@ DL.Combat = {
       if (idx >= 0) {
         state.enemies.splice(idx, 1);
         state.kills++;
+        // 诡石掉落：杀诡爆诡石，落地拾取（磁吸向林夜，黎明自动清扫）
+        state.drops = state.drops || [];
+        state.drops.push({ x: enemy.x, y: enemy.y, amount: enemy.drop || 1,
+          vx: (Math.random() - 0.5) * 46, vy: (Math.random() - 0.5) * 46, life: 999 });
         DL.Map.addSparks(state, enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 34 : 13);
         DL.Map.addSparks(state, enemy.x, enemy.y, '#9fb4c8', enemy.type === 'boss' ? 18 : 7); // 死亡消散灰雾
         if (enemy.type === 'boss' || enemy.type === 'brute') {
@@ -98,6 +102,60 @@ DL.Combat = {
     }
   },
 
+  // 诡石拾取：磁吸 + 收集入账
+  updateDrops: function (state, dt) {
+    if (!state.drops || !state.drops.length) return;
+    var p = state.player;
+    for (var i = state.drops.length - 1; i >= 0; i--) {
+      var d = state.drops[i];
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      d.vx *= 0.86; d.vy *= 0.86;
+      var dist = Math.hypot(p.x - d.x, p.y - d.y);
+      if (dist < 96 && dist > 1) {
+        var pull = 260 * dt;
+        d.x += (p.x - d.x) / dist * pull;
+        d.y += (p.y - d.y) / dist * pull;
+      }
+      if (dist < 27) {
+        state.scrap += d.amount;
+        DL.Map.addFloat(state, p.x, p.y - 30, '+' + d.amount + ' 诡石', '#ff8a7a', 'res-scrap');
+        DL.Map.addSparks(state, d.x, d.y, '#ff5a4e', 6);
+        DL.Audio.gather('scrap');
+        if (DL.UI.flashResource) DL.UI.flashResource(state, 'scrap');
+        state.drops.splice(i, 1);
+      }
+    }
+  },
+
+  drawDrops: function (ctx, state) {
+    if (!state.drops) return;
+    var t = state.time || 0;
+    for (var i = 0; i < state.drops.length; i++) {
+      var d = state.drops[i];
+      var bob = Math.sin(t * 4.2 + i * 1.7) * 2.4;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var g = ctx.createRadialGradient(d.x, d.y + bob, 0, d.x, d.y + bob, 17);
+      g.addColorStop(0, 'rgba(255,80,60,0.5)');
+      g.addColorStop(1, 'rgba(255,80,60,0)');
+      ctx.fillStyle = g; ctx.fillRect(d.x - 17, d.y + bob - 17, 34, 34);
+      ctx.restore();
+      ctx.fillStyle = '#c22a2e';
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y + bob - 8); ctx.lineTo(d.x + 5.4, d.y + bob);
+      ctx.lineTo(d.x, d.y + bob + 7); ctx.lineTo(d.x - 5.4, d.y + bob);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,200,175,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y + bob - 8); ctx.lineTo(d.x + 2.4, d.y + bob - 1);
+      ctx.lineTo(d.x, d.y + bob + 1.2); ctx.closePath(); ctx.fill();
+      if (d.amount > 1) {
+        ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd9d2';
+        ctx.fillText('×' + d.amount, d.x, d.y + bob - 12);
+      }
+    }
+  },
+
   update: function (state, dt) {
     var C = DL.CONFIG;
     // 弹道衰减（昼夜都跑，避免残留）
@@ -105,6 +163,7 @@ DL.Combat = {
       state.tracers[t].life -= dt;
       if (state.tracers[t].life <= 0) state.tracers.splice(t, 1);
     }
+    this.updateDrops(state, dt);
     if (state.phase !== 'night') return;
 
     var w = state.wave;
@@ -179,10 +238,11 @@ DL.Combat = {
         }
       }
 
-      // 罩破后进营：附近有建筑就先拆建筑（拒马挡路，箭塔和阵眼也会被啃）
+      // 罩破后进营：石砌城墙嘲讽优先（先啃城墙），其余建筑就近拆
       var ob = null, bestD = 14;
       for (var b = 0; b < state.buildings.length; b++) {
         var bd = Math.hypot(state.buildings[b].x - e.x, state.buildings[b].y - e.y) - e.r - 12;
+        if (state.buildings[b].type === 'wall') bd -= 46;   // 城墙嘲讽范围更大
         if (bd < bestD) { bestD = bd; ob = state.buildings[b]; }
       }
       if (ob) {
@@ -194,6 +254,8 @@ DL.Combat = {
           if (ob.hp <= 0) {
             var bi = state.buildings.indexOf(ob);
             if (bi >= 0) state.buildings.splice(bi, 1);
+            if (ob.type === 'wall') DL.Base.syncShieldMax(state, false);
+            if (state.selBuilding === ob) state.selBuilding = null;
             DL.Map.addFloat(state, ob.x, ob.y - 16, DL.CONFIG.BUILD[ob.type].name + '被毁', '#ff8f7a');
             state.shake = Math.max(state.shake, 0.2);
           }

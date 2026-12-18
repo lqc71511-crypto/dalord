@@ -41,6 +41,19 @@ DL.Game = {
     if (btnCancelAction) btnCancelAction.addEventListener('click', function () { DL.UI.unlockAudio(); self.cancelAction(true); });
     var nt = document.getElementById('night-transition');
     if (nt) nt.addEventListener('click', function () { self.skipNightTransition(); });
+    var btnUi = document.getElementById('btn-ui-toggle');
+    if (btnUi) btnUi.addEventListener('click', function () { DL.UI.unlockAudio(); self.toggleUi(); });
+    var bpClose = document.getElementById('bp-close');
+    if (bpClose) bpClose.addEventListener('click', function () { if (self.state) self.state.selBuilding = null; });
+    var bpUp = document.getElementById('bp-upgrade');
+    if (bpUp) bpUp.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      if (self.state && self.state.selBuilding && self.state.selBuilding !== 'core') {
+        DL.Base.upgrade(self.state, self.state.selBuilding);
+      }
+    });
+    var btnZoom = document.getElementById('btn-zoom-reset');
+    if (btnZoom) btnZoom.addEventListener('click', function () { DL.UI.unlockAudio(); self.resetCamera(); DL.Audio.click(); });
     this.refreshSaveUI();
     this.bindTitleMusic();
 
@@ -91,6 +104,63 @@ DL.Game = {
     ts.addEventListener('touchstart', kick, { passive: true });
   },
 
+  // ---------- 2D 相机：双指缩放 + 拖动平移（v4.4） ----------
+  // camZoom 相对基础适配倍率；camOx/camOy 是世界原点的 CSS 像素偏移。
+  // view.cssScale/cssOx/cssOy 始终是「有效变换」，点击换算与渲染共用，
+  // 缩放/平移后点树、点槽位坐标自动正确。
+  camZoom: 1, camOx: null, camOy: null,
+  CAM_MIN_ZOOM: 0.7, CAM_MAX_ZOOM: 2.6,
+
+  _clampCamera: function () {
+    var v = this.view, C = DL.CONFIG;
+    if (!v || !v.w) return;
+    var s = v.baseCssScale * this.camZoom;
+    var ww = C.WORLD_W * s, wh = C.WORLD_H * s;
+    // 世界比舞台小的一轴居中；大的一轴钳制不露大片黑边
+    this.camOx = ww <= v.w ? (v.w - ww) / 2 : Math.max(v.w - ww, Math.min(0, this.camOx));
+    this.camOy = wh <= v.h ? (v.h - wh) / 2 : Math.max(v.h - wh, Math.min(0, this.camOy));
+    v.cssScale = s; v.cssOx = this.camOx; v.cssOy = this.camOy;
+    v.scale = s * v.dpr; v.ox = this.camOx * v.dpr; v.oy = this.camOy * v.dpr;
+    var zb = document.getElementById('btn-zoom-reset');
+    if (zb && zb.classList) zb.classList.toggle('hidden', Math.abs(this.camZoom - 1) < 0.02);
+  },
+
+  // 以舞台本地坐标 anchor 为中心缩放（捏合中点/滚轮位置不动）
+  setCameraZoom: function (zoom, anchor) {
+    var v = this.view;
+    if (!v || !v.baseCssScale) return this.camZoom;
+    zoom = Math.max(this.CAM_MIN_ZOOM, Math.min(this.CAM_MAX_ZOOM, zoom));
+    var a = anchor || { x: v.w / 2, y: v.h / 2 };
+    var wx = (a.x - v.cssOx) / v.cssScale;
+    var wy = (a.y - v.cssOy) / v.cssScale;
+    this.camZoom = zoom;
+    var s = v.baseCssScale * zoom;
+    this.camOx = a.x - wx * s;
+    this.camOy = a.y - wy * s;
+    this._clampCamera();
+    return this.camZoom;
+  },
+
+  panCamera: function (dx, dy) {
+    if (!this.view || !this.view.baseCssScale) return;
+    this.camOx += dx; this.camOy += dy;
+    this._clampCamera();
+  },
+
+  resetCamera: function () {
+    this.camZoom = 1;
+    if (this.view && this.view.baseCssScale) {
+      this.camOx = this.view.baseCssOx; this.camOy = this.view.baseCssOy;
+      this._clampCamera();
+    }
+  },
+
+  // 舞台本地坐标 → 世界坐标（点击/测试共用）
+  screenToWorld: function (x, y) {
+    var v = this.view;
+    return { x: (x - v.cssOx) / v.cssScale, y: (y - v.cssOy) / v.cssScale };
+  },
+
   // ---------- 画布适配：横版铺满全屏（cover 裁上下），竖版完整显示（contain） ----------
   resizeCanvas: function () {
     var stage = document.getElementById('stage');
@@ -106,15 +176,27 @@ DL.Game = {
     var scale = (w / h >= C.WORLD_W / C.WORLD_H)
       ? w / C.WORLD_W
       : Math.min(w / C.WORLD_W, h / C.WORLD_H);
+    var baseOx = (w - C.WORLD_W * scale) / 2;
+    var baseOy = (h - C.WORLD_H * scale) / 2;
+    // 尺寸变化（旋转/横屏切换）时保留缩放倍率与画面中心的世界点
+    var center = null;
+    if (this.view && this.view.cssScale && this.camOx !== null) {
+      center = this.screenToWorld(this.view.w / 2, this.view.h / 2);
+    }
     this.view = {
-      scale: scale * dpr,
-      ox: (w - C.WORLD_W * scale) / 2 * dpr,
-      oy: (h - C.WORLD_H * scale) / 2 * dpr,
-      cssScale: scale,
-      cssOx: (w - C.WORLD_W * scale) / 2,
-      cssOy: (h - C.WORLD_H * scale) / 2,
+      baseCssScale: scale, baseCssOx: baseOx, baseCssOy: baseOy, dpr: dpr,
+      scale: scale * dpr, ox: baseOx * dpr, oy: baseOy * dpr,
+      cssScale: scale, cssOx: baseOx, cssOy: baseOy,
       w: w, h: h
     };
+    if (center) {
+      var s = scale * this.camZoom;
+      this.camOx = w / 2 - center.x * s;
+      this.camOy = h / 2 - center.y * s;
+    } else {
+      this.camOx = baseOx; this.camOy = baseOy;
+    }
+    this._clampCamera();
     if (DL.Camp3D && this.state && this.state.view === '3d') DL.Camp3D.resize();
   },
 
@@ -278,7 +360,7 @@ DL.Game = {
       day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap,
       coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
       shieldHp: Math.ceil(s.shieldHp || 0), shieldMax: s.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
-      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp) }; }),
+      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp), level: b.level || 1 }; }),
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
       lost: s.lost.slice(), dmgBonus: s.dmgBonus, kills: s.kills,
       victoryShown: !!s.victoryShown,
@@ -322,12 +404,15 @@ DL.Game = {
       if (!cfg || !cfg.hp || b.slot < 0 || b.slot >= C.SLOT_COUNT) return;
       if (DL.Base.buildingAtSlot(s, b.slot)) return;
       var pos = DL.Base.slotPos(b.slot);
+      var lv = Math.max(1, Math.min(3, b.level || 1));
+      var maxHp = DL.Base.maxHpFor(b.type, lv);
       s.buildings.push({
-        type: b.type, slot: b.slot, x: pos.x, y: pos.y,
-        hp: Math.max(1, Math.min(cfg.hp, b.hp || cfg.hp)), maxHp: cfg.hp,
+        type: b.type, slot: b.slot, x: pos.x, y: pos.y, level: lv,
+        hp: Math.max(1, Math.min(maxHp, b.hp || maxHp)), maxHp: maxHp,
         cd: 0, flash: 0, angle: pos.angle + Math.PI
       });
     });
+    DL.Base.syncShieldMax(s, false);
     s.phase = 'day'; s.view = '2d';
     s.dayTimer = (typeof d.dayTimer === 'number') ? Math.max(1, Math.min(C.DAY_DURATION, d.dayTimer)) : C.DAY_DURATION;
     if (typeof d.playerX === 'number') s.player.x = Math.max(22, Math.min(C.WORLD_W - 22, d.playerX));
@@ -384,17 +469,18 @@ DL.Game = {
       phase: 'day',
       day: 1,
       dayTimer: C.DAY_DURATION,
-      wood: 50, stone: 34, scrap: 14,
+      wood: 55, stone: 45, scrap: 10,
       coreHp: C.CORE_MAX_HP, coreMax: C.CORE_MAX_HP,
       shieldHp: C.SHIELD_MAX_HP, shieldMax: C.SHIELD_MAX_HP,
       shieldFx: [], shieldFlash: 0, _shieldWarned: false,
       player: DL.createPlayer(),
-      nodes: [], buildings: [], enemies: [], tracers: [],
+      nodes: [], buildings: [], enemies: [], tracers: [], drops: [],
+      zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
       wave: null,
       heroes: [], lost: [], dmgBonus: 0,
       kills: 0,
-      buildSel: null,
+      buildSel: null, selBuilding: null,   // 点选查看信息的建筑（或 'core' 祭坛）
       moveTarget: null,        // 点击移动目标 {x,y,node}；node 非空=赶去采集
       actionText: '',          // 当前行动与预计消耗时间（HUD 下方常显）
       view: '2d',               // '2d' 领主视角 / '3d' 入城视角
@@ -450,6 +536,17 @@ DL.Game = {
     return true;
   },
 
+  // 界面收起/展开：收起后只剩细顶栏 + 入夜/横屏/展开小钮，画面全露
+  toggleUi: function (force) {
+    var on = typeof force === 'boolean' ? force :
+      !(document.body && document.body.classList.contains('ui-collapsed'));
+    if (document.body) document.body.classList.toggle('ui-collapsed', on);
+    var b = document.getElementById('btn-ui-toggle');
+    if (b) b.textContent = on ? '⌃' : '⌄';
+    DL.Audio.click();
+    return on;
+  },
+
   showBuildHint: function () {
     var s = this.state;
     if (!s.buildSel) { DL.UI.buildHint(false); return; }
@@ -458,19 +555,95 @@ DL.Game = {
 
   bindCanvas: function () {
     var self = this;
+    // 手势：单指轻点=点击移动/采集/建造；单指拖动=平移画面；
+    // 双指捏合=以中点为中心缩放（同时可拖动平移）；滚轮=缩放。
+    // 坐标先换到舞台本地系（CSS 旋转横屏轴互换+缩小还原），
+    // 再经相机有效变换 screenToWorld，点击位置与画面严格对应。
+    var pointers = {};   // pointerId -> {x,y} 舞台本地坐标
+    var gesture = null;  // {kind:'tap'|'pan'|'pinch', ...}
+    function localPos(ev) {
+      var rect = self.canvas.getBoundingClientRect();
+      return self.localOffset(ev.clientX, ev.clientY, rect,
+        self.canvas.clientWidth, self.canvas.clientHeight);
+    }
+    function active() {
+      var st = self.state;
+      return st && !st.eventOpen && !st.cinematic && st.view !== '3d' && st.phase !== 'gameover';
+    }
+    function pinchInfo() {
+      var ids = Object.keys(pointers);
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      return {
+        dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      };
+    }
     this.canvas.addEventListener('pointerdown', function (ev) {
       if (ev.button !== undefined && ev.button !== 0) return;
-      var s = self.state;
-      if (!s || s.eventOpen || s.cinematic || s.view === '3d' || s.phase === 'gameover') return;
-      var rect = self.canvas.getBoundingClientRect();
-      // 先把屏幕坐标换到容器本地坐标（CSS 旋转横屏时轴互换），
-      // 再与 resizeCanvas 的 cover/contain 变换一致换算（横版 oy 为负=裁切）
-      var off = self.localOffset(ev.clientX, ev.clientY, rect, self.canvas.clientWidth, self.canvas.clientHeight);
-      var v = self.view;
-      var x = (off.x - v.cssOx) / v.cssScale;
-      var y = (off.y - v.cssOy) / v.cssScale;
+      if (!active()) return;
       DL.UI.unlockAudio();
-      self.onCanvasClick(x, y);
+      var pos = localPos(ev);
+      pointers[ev.pointerId] = pos;
+      var n = Object.keys(pointers).length;
+      if (n === 1) {
+        gesture = { kind: 'tap', id: ev.pointerId, sx: pos.x, sy: pos.y, lx: pos.x, ly: pos.y, t: Date.now() };
+      } else if (n === 2) {
+        var pi = pinchInfo();
+        gesture = { kind: 'pinch', dist: pi.dist, mid: pi.mid, zoom: self.camZoom };
+      }
+      if (self.canvas.setPointerCapture) {
+        try { self.canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+    });
+    this.canvas.addEventListener('pointermove', function (ev) {
+      if (!pointers[ev.pointerId] || !gesture) return;
+      var pos = localPos(ev);
+      pointers[ev.pointerId] = pos;
+      if (gesture.kind === 'pinch' && Object.keys(pointers).length >= 2) {
+        var pi = pinchInfo();
+        // 先按中点位移平移，再以新中点为锚缩放
+        self.panCamera(pi.mid.x - gesture.mid.x, pi.mid.y - gesture.mid.y);
+        self.setCameraZoom(gesture.zoom * pi.dist / gesture.dist, pi.mid);
+        gesture.mid = pi.mid;
+        return;
+      }
+      if (gesture.id !== ev.pointerId) return;
+      var dx = pos.x - gesture.lx, dy = pos.y - gesture.ly;
+      gesture.lx = pos.x; gesture.ly = pos.y;
+      if (gesture.kind === 'tap' &&
+          Math.hypot(pos.x - gesture.sx, pos.y - gesture.sy) > 9) {
+        gesture.kind = 'pan';   // 拖动超过阈值：改平移，不再触发点击
+      }
+      if (gesture.kind === 'pan') self.panCamera(dx, dy);
+    });
+    function endPointer(ev, cancelled) {
+      var was = pointers[ev.pointerId];
+      delete pointers[ev.pointerId];
+      if (!gesture) return;
+      if (gesture.kind === 'pinch') {
+        if (Object.keys(pointers).length < 2) gesture = null;  // 松一指结束手势，不误点
+        return;
+      }
+      if (gesture.id !== ev.pointerId) return;
+      var g = gesture; gesture = null;
+      if (cancelled || g.kind !== 'tap' || !was || !active()) return;
+      if (Date.now() - g.t > 600) return;   // 长按不算点击
+      var w = self.screenToWorld(g.sx, g.sy);
+      self.onCanvasClick(w.x, w.y);
+    }
+    this.canvas.addEventListener('pointerup', function (ev) { endPointer(ev, false); });
+    this.canvas.addEventListener('pointercancel', function (ev) { endPointer(ev, true); });
+    this.canvas.addEventListener('wheel', function (ev) {
+      if (!active()) return;
+      ev.preventDefault();
+      var pos = localPos(ev);
+      self.setCameraZoom(self.camZoom * Math.exp(-ev.deltaY * 0.0016), pos);
+    }, { passive: false });
+    this.canvas.addEventListener('dblclick', function (ev) {
+      if (!active()) return;
+      var pos = localPos(ev);
+      if (self.camZoom > 1.05) self.resetCamera();
+      else self.setCameraZoom(1.9, pos);
     });
     this.canvas.addEventListener('contextmenu', function (ev) {
       ev.preventDefault();
@@ -529,6 +702,25 @@ DL.Game = {
       this.cancelBuild();
       DL.UI.toast(s, '已取消建造');
     }
+    // 点张西号 = 看他的状态
+    if (s.zhang && Math.hypot(s.zhang.x - x, s.zhang.y - y) < 26) {
+      DL.Audio.click();
+      DL.UI.toast(s, s.zhang.mode === 'rest' ? '张西号：肩伤未愈，在火边养伤（第3天起跟随守夜）'
+        : s.zhang.mode === 'guard' ? '张西号：守夜中，替你盯着罩外'
+        : '张西号：跟随中，夜里自动守夜');
+      return;
+    }
+    // 点建筑/祭坛 = 打开信息面板（攻击/射程/血量/等级/升级），不移动
+    for (var bi = 0; bi < s.buildings.length; bi++) {
+      var bb = s.buildings[bi];
+      if (Math.hypot(bb.x - x, bb.y - y) < 30) {
+        s.selBuilding = bb; DL.Audio.click(); return;
+      }
+    }
+    if (Math.hypot(C.CORE_X - x, C.CORE_Y - y) < 40) {
+      s.selBuilding = 'core'; DL.Audio.click(); return;
+    }
+    s.selBuilding = null;
     // 点林夜本人 = 停下当前移动/采集
     if (s.moveTarget && Math.hypot(s.player.x - x, s.player.y - y) < 28) {
       this.cancelAction(true);
@@ -754,6 +946,13 @@ DL.Game = {
   endNight: function () {
     var s = this.state;
     var C = DL.CONFIG;
+    // 黎明清扫：没捡完的诡石自动入账
+    if (s.drops && s.drops.length) {
+      var swept = 0;
+      for (var di = 0; di < s.drops.length; di++) swept += s.drops[di].amount;
+      s.scrap += swept; s.drops = [];
+      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 84, '清扫战场 +' + swept + ' 诡石', '#ff8a7a');
+    }
     s.day++;
     s.phase = 'day';
     s.wave = null;
@@ -851,10 +1050,10 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 诡石 / 物资箱等全部物资都会自动赶到旁边采集（物资箱轮流开出木、石、诡石），赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。火脉阵眼为全塔供能加速；拒马土墙挡在前面替祭坛挨打。守满 7 夜通关第一章。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 物资箱都会自动赶到旁边采集；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：内圈生活建筑、中圈篝火、外圈防御工事、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；诡火灯塔为全塔供能加速。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ⌄ 可收起界面。守满 7 夜通关第一章。',
       stats: [
-        { k: '移动 / 采集', v: '点地面移动 · 点资源采集（WASD 亦可）' },
-        { k: '建造', v: '1-4 选卡 → 点槽位' },
+        { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
+        { k: '建造 / 升级', v: '1-4 选卡 → 点槽位；点建筑看信息升级' },
         { k: '入城 / 入夜', v: 'V 走营地 · 空格入夜' },
         { k: '取消', v: '右键 / Esc' }
       ],
@@ -872,7 +1071,7 @@ DL.Game = {
     if (ev.kind === 'recruit') {
       DL.UI.showEvent(info, '流民投奔', '入营后被动：' + info.t1Text, [
         {
-          label: '迎入营中', sub: '20 木 / 10 石',
+          label: '迎入营中', sub: '16 木 / 6 石',
           onClick: function () {
             if (DL.Heroes.recruit(s, info.id)) {
               DL.Audio.build();
@@ -880,7 +1079,7 @@ DL.Game = {
               DL.UI.toast(s, info.name + ' 加入了营地');
             } else {
               DL.Audio.deny();
-              DL.UI.toast(s, '材料不足：迎入营中需要 20 木 / 10 石');
+              DL.UI.toast(s, '材料不足：迎入营中需要 16 木 / 6 石');
             }
           }
         },
@@ -892,15 +1091,16 @@ DL.Game = {
     } else {
       DL.UI.showEvent(info, '命运的抉择', '当前：' + info.t1Text + ' ｜ 强化后：' + info.t2Text, [
         {
-          label: '助他精进', sub: '15 木 / 15 石',
+          label: '助他精进', sub: (s.wood >= 12 && s.stone >= 10) ? '12 木 / 10 石' : '材料不足 · 点此暂缓',
           onClick: function () {
             if (DL.Heroes.strengthen(s, info.id)) {
               DL.Audio.dawn();
               self.closeEvent();
               DL.UI.toast(s, info.name + ' 精进完成：' + info.t2Text);
             } else {
-              DL.Audio.deny();
-              DL.UI.toast(s, '材料不足：助他精进需要 15 木 / 15 石');
+              DL.Audio.click();
+              self.closeEvent();
+              DL.UI.toast(s, '材料不足，精进暂缓——先守住今夜');
             }
           }
         },
@@ -998,6 +1198,49 @@ DL.Game = {
     this._refreshActionText();
   },
 
+  // 副手张西号：养伤（第1-2天火边）→ 跟随（白天）→ 守夜（夜里迎敌射击）
+  updateZhang: function (dt) {
+    var s = this.state, C = DL.CONFIG;
+    if (!s.zhang) s.zhang = { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false };
+    var z = s.zhang, p = s.player;
+    var tx, ty;
+    if (s.day <= 2 && s.phase === 'day') {
+      z.mode = 'rest'; tx = C.CORE_X + 62; ty = C.CORE_Y + 44;
+    } else if (s.phase === 'night') {
+      z.mode = 'guard';
+      var foe = null, best = 1e9;
+      for (var i = 0; i < s.enemies.length; i++) {
+        var d = Math.hypot(s.enemies[i].x - C.CORE_X, s.enemies[i].y - C.CORE_Y);
+        if (d < best) { best = d; foe = s.enemies[i]; }
+      }
+      if (foe) {
+        var a = Math.atan2(foe.y - C.CORE_Y, foe.x - C.CORE_X);
+        var R = DL.Base.shieldRadius(s) - 52;
+        tx = C.CORE_X + Math.cos(a) * R; ty = C.CORE_Y + Math.sin(a) * R * 0.94;
+        z.faceX = Math.cos(a); z.faceY = Math.sin(a);
+        z.atkCd -= dt;
+        var fd = Math.hypot(foe.x - z.x, foe.y - z.y);
+        if (z.atkCd <= 0 && fd < 190) {
+          z.atkCd = 1.15;
+          DL.Combat.addTracer(s, z.x, z.y - 8, foe.x, foe.y, '#cfe0f2');
+          DL.Combat.damageEnemy(s, foe, 7);
+          DL.Audio.shoot();
+        }
+      } else { tx = C.CORE_X + 72; ty = C.CORE_Y + 30; }
+    } else {
+      z.mode = 'follow';
+      tx = p.x - p.faceX * 42 + 14; ty = p.y - p.faceY * 42 + 18;
+    }
+    var vx = tx - z.x, vy = ty - z.y, dist = Math.hypot(vx, vy);
+    z.moving = dist > 7;
+    if (z.moving) {
+      var sp = (z.mode === 'guard' ? 205 : 190) * dt;
+      var step = Math.min(dist, sp);
+      z.x += vx / dist * step; z.y += vy / dist * step;
+      if (z.mode !== 'guard') { z.faceX = vx / dist; z.faceY = vy / dist; }
+    }
+  },
+
   update: function (dt) {
     var s = this.state;
     s.time += dt;
@@ -1012,6 +1255,7 @@ DL.Game = {
     if (s.eventOpen || s.cinematic) return;
 
     if (s.view !== '3d') this.updatePlayer(dt);
+    this.updateZhang(dt);
     if (s.phase === 'day') {
       s.dayTimer -= dt;
       if (s.view !== '3d') DL.Map.updateGather(s, dt, s.moveTarget && s.moveTarget.node);
@@ -1047,6 +1291,8 @@ DL.Game = {
     DL.Base.drawLights(ctx, s);
     DL.Base.draw(ctx, s);
     DL.Combat.draw(ctx, s);
+    DL.Combat.drawDrops(ctx, s);
+    DL.Map.drawZhang(ctx, s);
     DL.drawPlayer(ctx, s.player, s);
     DL.Map.drawFx(ctx, s);
     DL.Map.drawLighting(ctx, s);

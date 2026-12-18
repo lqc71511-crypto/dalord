@@ -105,11 +105,11 @@ DL.Heroes = {
     return { kind: p.kind, info: info };
   },
 
-  // 招募：消耗 20 木 / 10 石
+  // 招募：消耗 16 木 / 6 石
   recruit: function (state, id) {
-    if (state.wood < 20 || state.stone < 10) return false;
-    state.wood -= 20;
-    state.stone -= 10;
+    if (state.wood < 16 || state.stone < 6) return false;
+    state.wood -= 16;
+    state.stone -= 6;
     state.heroes.push({ id: id, strengthened: false });
     return true;
   },
@@ -390,14 +390,5 @@ DL.drawPlayer = function (ctx, p, state) {
 
   ctx.restore();
 
-  // 头顶名字牌
-  ctx.font = '700 11px "PingFang SC","Microsoft YaHei",sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(6,9,15,0.66)';
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(p.x - 19, p.y - 52 - bob, 38, 15, 7);
-  else ctx.rect(p.x - 19, p.y - 52 - bob, 38, 15);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,205,130,0.75)'; ctx.lineWidth = 0.9; ctx.stroke();
-  ctx.fillStyle = '#ffe9bd'; ctx.fillText('林夜', p.x, p.y - 41 - bob);
+  // 2D 不显示名字牌（简洁原则；3D 入城保留随机名字）
 };

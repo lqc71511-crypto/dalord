@@ -53,6 +53,17 @@ function makeRecorder() {
         ]);
       }
     },
+    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {
+      if (!cur) ctx.moveTo(c1x, c1y);
+      const p0 = cur.pts[cur.pts.length - 1], pc1 = pt(c1x, c1y), pc2 = pt(c2x, c2y), p1 = pt(x, y);
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16, u = 1 - t;
+        cur.pts.push([
+          u*u*u*p0[0] + 3*u*u*t*pc1[0] + 3*u*t*t*pc2[0] + t*t*t*p1[0],
+          u*u*u*p0[1] + 3*u*u*t*pc1[1] + 3*u*t*t*pc2[1] + t*t*t*p1[1]
+        ]);
+      }
+    },
     arc(x, y, r, a0, a1, ccw) { ctx.ellipse(x, y, r, r, 0, a0, a1, ccw); },
     ellipse(x, y, rx, ry, rot, a0, a1, ccw) {
       let sweep = a1 - a0;
@@ -118,8 +129,9 @@ function makeRecorder() {
   return { ctx, ops };
 }
 
-function renderScene(state) {
+function renderScene(state, cam) {
   const { ctx, ops } = makeRecorder();
+  if (cam) ctx.setTransform(cam.z, 0, 0, cam.z, 640 - cam.cx * cam.z, 360 - cam.cy * cam.z);
   ctx.fillStyle = '#06090f';
   ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
   DL.Map.drawGround(ctx, state);
@@ -131,6 +143,8 @@ function renderScene(state) {
   DL.Base.drawLights(ctx, state);
   DL.Base.draw(ctx, state);
   DL.Combat.draw(ctx, state);
+  DL.Combat.drawDrops(ctx, state);
+  DL.Map.drawZhang(ctx, state);
   DL.drawPlayer(ctx, state.player, state);
   DL.Map.drawFx(ctx, state);
   DL.Map.drawLighting(ctx, state);
@@ -143,31 +157,40 @@ const st = G.state;
 const scenes = {};
 
 // 场景1：白天赶去采物资箱（四种物资都在画面里）
-st.time = 12.4; st.phase = 'day'; st.nightBlend = 0; st.dayTimer = C.DAY_DURATION * 0.82;
+st.day = 3; st.time = 12.4; st.phase = 'day'; st.nightBlend = 0; st.dayTimer = DL.CONFIG.DAY_DURATION * 0.78;
 st.nodes = [
-  { type: 'tree', x: 150, y: 150, remain: 14, max: 14, cd: 0, pulse: 0 },
-  { type: 'stone', x: 820, y: 140, remain: 12, max: 12, cd: 0, pulse: 0 },
-  { type: 'scrap', x: 845, y: 415, remain: 10, max: 10, cd: 0, pulse: 0 },
-  { type: 'crate', x: 735, y: 330, remain: 9, max: 9, cd: 0, pulse: 0.25 },
-  { type: 'tree', x: 120, y: 400, remain: 9, max: 14, cd: 0, pulse: 0 },
-  { type: 'crate', x: 235, y: 95, remain: 9, max: 9, cd: 0, pulse: 0 }
+  { type: 'tree', x: 190, y: 190, remain: 13, max: 13, cd: 0, pulse: 0 },
+  { type: 'stone', x: 1090, y: 170, remain: 12, max: 14, cd: 0, pulse: 0 },
+  { type: 'crate', x: 1020, y: 540, remain: 9, max: 11, cd: 0, pulse: 0.25 },
+  { type: 'tree', x: 150, y: 540, remain: 9, max: 13, cd: 0, pulse: 0 },
+  { type: 'crate', x: 330, y: 110, remain: 11, max: 11, cd: 0, pulse: 0 },
+  { type: 'stone', x: 240, y: 640, remain: 14, max: 14, cd: 0, pulse: 0 }
 ];
 st.buildings = [];
-[0, 2].forEach(s => { const p = DL.Base.slotPos(s); st.buildings.push({ type: 'tower', slot: s, x: p.x, y: p.y, hp: 85, maxHp: 85, cd: 0, flash: 0, angle: p.angle + Math.PI }); });
-{ const p = DL.Base.slotPos(4); st.buildings.push({ type: 'wall', slot: 4, x: p.x, y: p.y, hp: 96, maxHp: 175, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
-{ const p = DL.Base.slotPos(6); st.buildings.push({ type: 'gen', slot: 6, x: p.x, y: p.y, hp: 60, maxHp: 60, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
-st.player.x = 620; st.player.y = 345; st.player.faceX = 1; st.player.faceY = 0.12;
-st.moveTarget = { x: 735, y: 330, node: st.nodes[3] };
+[0, 2].forEach(s => { const p = DL.Base.slotPos(s); st.buildings.push({ type: 'tower', slot: s, x: p.x, y: p.y, hp: 107, maxHp: 132, level: 2, cd: 0, flash: 0, angle: p.angle + Math.PI }); });
+{ const p = DL.Base.slotPos(4); st.buildings.push({ type: 'wall', slot: 4, x: p.x, y: p.y, hp: 210, maxHp: 260, level: 1, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
+{ const p = DL.Base.slotPos(6); st.buildings.push({ type: 'gen', slot: 6, x: p.x, y: p.y, hp: 60, maxHp: 60, level: 1, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
+st.player.x = 880; st.player.y = 470; st.player.faceX = 1; st.player.faceY = 0.12;
+st.moveTarget = { x: 1020, y: 540, node: st.nodes[2] };
 st.actionText = '赶去采集物资箱 · 赶路约 12 分钟 · 采集约 24 分钟';
+DL.Base.syncShieldMax(st, false);
 st.shieldHp = st.shieldMax; st.enemies = []; st.tracers = [];
-st.floaters = [{ x: 735, y: 292, text: '+3 木材', color: '#e8b45a', life: 0.9, max: 1.05 }];
+st.selBuilding = st.buildings[0];
+G.updateZhang(0.1);
+st.floaters = [{ x: 1020, y: 500, text: '+3 木材', color: '#e8b45a', life: 0.9, max: 1.05 }];
 scenes.day = {
   ops: renderScene(st),
-  hud: { day: 1, phase: '伪昼 · 布防', clock: G.formatClock(G.clockMinutes(st)),
+  hud: { day: 3, phase: DL.Map.skyPhase(st).icon + ' ' + DL.Map.skyPhase(st).label, remain: DL.Map.skyPhase(st).remain, progress: DL.Map.skyPhase(st).sunPos, clock: G.formatClock(G.clockMinutes(st)),
     wood: st.wood, stone: st.stone, scrap: st.scrap,
     core: Math.ceil(st.coreHp) + ' / ' + st.coreMax,
     shield: Math.ceil(st.shieldHp) + ' / ' + st.shieldMax, shieldRatio: st.shieldHp / st.shieldMax,
     action: st.actionText }
+};
+
+// 场景1b：双指缩放特写（1.9x 看营地材质/篝火/木屋）
+scenes.zoom = {
+  ops: renderScene(st, { z: 1.9, cx: 640, cy: 362 }),
+  hud: Object.assign({}, scenes.day.hud, { action: '' }), zoomed: true, panel: true
 };
 
 // 场景2：夜晚诡物攻罩（罩外撞击、裂纹、涟漪、箭塔开火）
@@ -196,10 +219,12 @@ st.tracers = [
   { x1: st.buildings[1].x, y1: st.buildings[1].y, x2: st.enemies[2].x, y2: st.enemies[2].y, color: '#ffd58a', life: 0.09, max: 0.12 }
 ];
 st.wave = { queue: [], total: 9, spawned: 7, cd: 0, interval: 1 };
+st.drops = [{x:C.CORE_X+R+18,y:C.CORE_Y-40,amount:1,vx:0,vy:0,life:999},{x:C.CORE_X+R-6,y:C.CORE_Y+86,amount:2,vx:0,vy:0,life:999},{x:C.CORE_X-R-14,y:C.CORE_Y+30,amount:1,vx:0,vy:0,life:999}];
+G.updateZhang(0.1);
 st.floaters = [{ x: C.CORE_X + R, y: C.CORE_Y - 30, text: '护罩 -24', color: '#8fd4ff', life: 0.9, max: 1.05 }];
 scenes.night = {
   ops: renderScene(st),
-  hud: { day: 3, phase: '永夜 · 守城', clock: '诡物剩余 9 / 9',
+  hud: { day: 3, phase: '☾ 永夜 · 守城', remain: '守住诡火', progress: 1, clock: '诡物剩余 9 / 9',
     wood: st.wood, stone: st.stone, scrap: st.scrap,
     core: Math.ceil(st.coreHp) + ' / ' + st.coreMax,
     shield: Math.ceil(st.shieldHp) + ' / ' + st.shieldMax, shieldRatio: st.shieldHp / st.shieldMax,

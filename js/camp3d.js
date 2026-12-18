@@ -1,7 +1,7 @@
 // camp3d.js —— 入城视角：3D 第一人称营地走动（Three.js，本地 vendor 离线可用）
 // 双视角混合：建造/夜晚塔防 = 2D 俯视（领主视角）；白天营地走动 = 3D 第一人称（入城视角）
 // 场景：诡火篝火（粒子火焰+点光源）/ 破木屋 / 篱笆 / 石圈 / 流民 / 蓝白庇护罩穹顶 / 永夜星空雾
-// 2D 建造状态联动：建了箭塔/拒马/火脉阵眼，3D 营地里同步出现对应模型（槽位一一对应）
+// 2D 建造状态联动：建了箭塔/石砌城墙/诡火灯塔，3D 营地里同步出现对应模型（槽位一一对应）
 window.DL = window.DL || {};
 
 DL.Camp3D = {
@@ -900,6 +900,12 @@ DL.Camp3D = {
   // 按天数同步营地人口：第1天只有张西号，流民守住第一夜后逐日到来
   _syncPopulation: function (state) {
     var day = (state && state.day) || 1;
+    if (this._zhang) {
+      var mode = (state && state.zhang && state.zhang.mode) ||
+        (day <= 2 ? 'rest' : (state && state.phase === 'night' ? 'guard' : 'follow'));
+      this._zhang.userData.zmode = mode;
+      if (this._zhangLog) this._zhangLog.visible = mode === 'rest';
+    }
     for (var i = 0; i < this._villagers.length; i++) {
       var v = this._villagers[i];
       v.visible = day >= (v.userData.minDay || 1);
@@ -908,21 +914,35 @@ DL.Camp3D = {
 
   _buildVillagers: function () {
     this._villagers = [];
-    // 副手张西号：替林夜挡了一爪，肩缠绷带坐在火边养伤，开局就在71号站
-    var zhang = this._villager(0x4a4e55, 1.02, true);
-    zhang.position.set(2.6, 0.3, 2.4);
-    zhang.lookAt(0, 0.3, 0);
-    var bandage = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.22, 9), this._mat(0xe8e2d4));
-    bandage.position.y = 1.18;
-    zhang.add(bandage);
-    var blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.15, 0.16), new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.24, metalness: 0.9 }));
-    blade.position.set(-0.42, 0.62, -0.18);
-    blade.rotation.z = 0.35;
+    // 副手张西号（专属模型）：灰袍/短须/绷带斜挎/长刀，体型放大一眼认出
+    var zhang = this._villager(0x4a4e55, 1.18, false);
+    zhang.position.set(3.3, 0, 3.1);
+    zhang.lookAt(0, 0, 0);
+    var sash = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.5), this._mat(0xece4d2));
+    sash.position.set(0, 1.02, 0.1); sash.rotation.z = 0.62;
+    zhang.add(sash);
+    var beard = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 8), this._mat(0x241c14));
+    beard.position.set(0, 1.34, 0.15); beard.rotation.x = Math.PI;
+    zhang.add(beard);
+    var blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.25, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xd6dee6, roughness: 0.2, metalness: 0.92 }));
+    blade.position.set(0.48, 1.0, 0.22); blade.rotation.z = -0.5;
     zhang.add(blade);
+    var guard2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), this._mat(0x43301e));
+    guard2.position.set(0.36, 0.52, 0.22);
+    zhang.add(guard2);
+    // 养伤原木座（第1-2天坐火边）
+    var logSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.5, 9), this._texMat('wood', 0x8a6a48, 1.4, 0.6, 0.95));
+    logSeat.rotation.z = Math.PI / 2;
+    logSeat.position.set(3.3, 0.24, 3.55);
+    this.scene.add(logSeat);
+    this._zhangLog = logSeat;
     zhang.userData.minDay = 1;
-    this._attachPlate(zhang, '副手 · 养伤', 1.02, true, '张西号');
+    zhang.userData.act = 'zhang';
+    this._attachPlate(zhang, '副手', 1.18, false, '张西号');
     this.scene.add(zhang);
     this._villagers.push(zhang);
+    this._zhang = zhang;
     // 围火而坐：老妇（旧橙袍）、老者、孩子——弱者是情绪锚点
     var seated = [
       { c: 0xc96a2b, a: 0.5, s: 0.96, role: '流民 · 织补婆婆', minDay: 2 },
@@ -1121,7 +1141,7 @@ DL.Camp3D = {
   // ---------- 2D 建筑 → 3D 模型联动 ----------
   _slotPos3D: function (slot) {
     var a = slot / DL.CONFIG.SLOT_COUNT * Math.PI * 2 - Math.PI / 2;
-    return { x: Math.cos(a) * 12.6, z: Math.sin(a) * 12.6, angle: a };
+    return { x: Math.cos(a) * 13.8, z: Math.sin(a) * 13.8, angle: a };  // 外圈防御
   },
 
   syncBuildings: function (state) {
@@ -1136,7 +1156,7 @@ DL.Camp3D = {
       var b = state.buildings[i];
       var p = this._slotPos3D(b.slot);
       var model = b.type === 'tower' ? this._arrowTower()
-        : b.type === 'wall' ? this._palisade()
+        : b.type === 'wall' ? this._cityWall()
         : this._fireEye();
       model.position.set(p.x, 0, p.z);
       model.rotation.y = -p.angle + Math.PI / 2;
@@ -1195,29 +1215,38 @@ DL.Camp3D = {
     return g;
   },
 
-  // 拒马土墙：夯土墙 + 交叉尖桩
-  _palisade: function () {
+  // 石砌城墙：石砖墙体 + 垛口 + 墙顶积雪 + 两端火把
+  _cityWall: function () {
     var g = new THREE.Group();
-    var wall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.85), this._texMat('stone', 0xa89880, 3, 1, 0.97));
-    wall.position.y = 0.58;
+    var stone = this._texMat('stone', 0x9aa5b2, 3.2, 1.4, 0.97);
+    var wall = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.0, 1.05), stone);
+    wall.position.y = 1.0;
     g.add(wall);
-    var cap = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.18, 0.95), this._texMat('snow', 0xe8eef2, 3, 1, 0.88));
-    cap.position.y = 1.22;
-    g.add(cap);
-    var stakeMat = this._texMat('wood', 0x8a6a48, 0.5, 1.6, 0.95);
+    var walk = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.16, 1.25), this._texMat('stone', 0x7d8896, 3, 1, 0.97));
+    walk.position.y = 2.05;
+    g.add(walk);
     for (var i = -2; i <= 2; i++) {
-      [-1, 1].forEach(function (dir) {
-        var stake = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.07, 1.9, 5), stakeMat);
-        stake.position.set(i * 0.68, 0.75, 0.75);
-        stake.rotation.x = dir * 0.62;
-        stake.rotation.z = dir * 0.18;
-        g.add(stake);
-      });
+      var merlon = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.42), stone);
+      merlon.position.set(i * 0.86, 2.42, 0.38);
+      g.add(merlon);
+      var snowCap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.12, 0.48), this._texMat('snow', 0xe8eef2, 1, 1, 0.88));
+      snowCap.position.set(i * 0.86, 2.78, 0.38);
+      g.add(snowCap);
     }
+    [-1.95, 1.95].forEach(function (x) {
+      var post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.5, 6), this._texMat('wood', 0x8a6a48, 0.5, 1.4, 0.95));
+      post.position.set(x, 2.7, 0);
+      g.add(post);
+      var flame = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 7),
+        new THREE.MeshBasicMaterial({ color: 0xffb45e }));
+      flame.position.set(x, 3.55, 0);
+      flame.scale.y = 1.5;
+      g.add(flame);
+    }, this);
     return g;
   },
 
-  // 火脉阵眼：石柱 + 幽蓝阵晶（旋转）
+  // 诡火灯塔：石柱塔身 + 幽蓝灯焰晶（旋转）
   _fireEye: function () {
     var g = new THREE.Group();
     var base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 0.5, 9), this._texMat('stone', 0x8b939e, 3, 1, 0.95));
@@ -1247,7 +1276,7 @@ DL.Camp3D = {
     return g;
   },
 
-  // 火脉管线：祭坛到阵眼的贴地光纹
+  // 火脉管线：祭坛到灯塔的贴地光纹
   _fireVein: function (x, z) {
     var len = Math.hypot(x, z);
     var vein = new THREE.Mesh(
@@ -1420,7 +1449,21 @@ DL.Camp3D = {
     // 流民 idle：呼吸起伏；守夜人绕篝火巡逻
     for (var v = 0; v < this._villagers.length; v++) {
       var vil = this._villagers[v];
-      if (vil.userData.patrol) {
+      if (vil.userData.act === 'zhang') {
+        var zm = vil.userData.zmode || 'rest';
+        if (zm === 'rest') {
+          vil.position.set(3.3, 0.42 + Math.sin(t * 1.6) * 0.015, 3.1);
+          vil.rotation.y = Math.atan2(-3.3, -3.1);
+        } else if (zm === 'guard') {
+          var ga = t * 0.14;
+          vil.position.set(Math.cos(ga) * 7.4, Math.abs(Math.sin(t * 5.4)) * 0.05, Math.sin(ga) * 7.4);
+          vil.rotation.y = -ga + Math.PI / 2;
+        } else {
+          var fa = t * 0.07 + 2.2;
+          vil.position.set(Math.cos(fa) * 5.6, Math.abs(Math.sin(t * 4.8)) * 0.05, Math.sin(fa) * 5.6);
+          vil.rotation.y = -fa;
+        }
+      } else if (vil.userData.patrol) {
         var pa = t * 0.11;
         vil.position.set(Math.cos(pa) * 8.6, Math.abs(Math.sin(t * 5.2)) * 0.05, Math.sin(pa) * 8.6);
         vil.rotation.y = -pa;

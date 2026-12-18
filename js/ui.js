@@ -14,7 +14,7 @@ DL.UI = {
     this.els = {
       title: id('title-screen'), game: id('game-screen'),
       day: id('hud-day'), goal: id('hud-goal'),
-      phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'), actionHint: id('action-hint'),
+      phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'), remain: id('hud-remain'), sun: id('hud-sun'), actionHint: id('action-hint'),
       wood: id('hud-wood'), stone: id('hud-stone'), scrap: id('hud-scrap'),
       core: id('hud-core'), coreFill: id('hud-core-fill'),
       shield: id('hud-shield'), shieldFill: id('hud-shield-fill'), shieldChip: id('shield-chip'),
@@ -30,7 +30,9 @@ DL.UI = {
       modalTitle: id('modal-title'), modalDesc: id('modal-desc'),
       modalStats: id('modal-stats'), modalPrimary: id('modal-primary'), modalSecondary: id('modal-secondary'),
       btnNight: id('btn-night'), btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
-      btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action')
+      btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action'),
+      bp: id('build-panel'), bpName: id('bp-name'), bpLevel: id('bp-level'),
+      bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade')
     };
     var self = this;
 
@@ -72,8 +74,18 @@ DL.UI = {
     this._set('scrap', e.scrap, state.scrap);
 
     var day = state.phase === 'day';
-    e.phase.textContent = day ? '伪昼 · 布防' : '永夜 · 守城';
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle('phase-night', !day);
+      document.body.classList.toggle('phase-day', day);
+    }
+    var sky = DL.Map.skyPhase(state);
+    e.phase.textContent = sky.icon + ' ' + sky.label;
     e.phase.className = 'phase-tag ' + (day ? 'day' : 'night');
+    if (e.remain) this._set('remain', e.remain, day ? sky.remain : '守住诡火');
+    if (e.sun && e.sun.style) {
+      e.sun.textContent = sky.icon;
+      e.sun.style.left = (sky.sunPos * 100) + '%';
+    }
 
     var prog;
     if (day) {
@@ -116,6 +128,7 @@ DL.UI = {
     }
 
     this._set('goal', e.goal, '目标：守住 ' + C.VICTORY_DAY + ' 夜');
+    this._refreshPanel(state);
     this._refreshTeam(state);
     this._refreshBuild(state);
   },
@@ -124,6 +137,52 @@ DL.UI = {
     if (this._last[key] === val) return;
     this._last[key] = val;
     el.textContent = val;
+  },
+
+  // 建筑信息面板：点建筑/祭坛显示，血量实时刷新，升级按钮带费用
+  _refreshPanel: function (state) {
+    var e = this.els;
+    if (!e.bp) return;
+    var sel = state.selBuilding;
+    if (!sel || (sel !== 'core' && state.buildings.indexOf(sel) < 0)) {
+      if (sel) state.selBuilding = null;
+      e.bp.classList.add('hidden');
+      this._last.bpSig = '';
+      return;
+    }
+    e.bp.classList.remove('hidden');
+    var name, level, ratio, rows, upText, upOff;
+    if (sel === 'core') {
+      name = '诡火祭坛'; level = '核心';
+      ratio = Math.max(0, state.coreHp / state.coreMax);
+      rows = [['诡火', Math.ceil(state.coreHp) + ' / ' + state.coreMax],
+        ['庇护罩', Math.ceil(state.shieldHp || 0) + ' / ' + (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)],
+        ['作用', '火在人在；添薪续火可修复']];
+      upText = '添薪续火（建造栏）'; upOff = true;
+    } else {
+      var info = DL.Base.buildingInfo(state, sel);
+      name = info.name; level = 'Lv.' + info.level + (info.level >= 3 ? ' · 满级' : '');
+      ratio = Math.max(0, sel.hp / sel.maxHp);
+      rows = info.rows;
+      var c = DL.Base.upgradeCost(state, sel);
+      if (!c) { upText = '已满级'; upOff = true; }
+      else {
+        upText = '升级 Lv.' + (info.level + 1) + ' · 木' + c.wood + ' 石' + c.stone + ' 诡石' + c.scrap;
+        upOff = state.phase !== 'day' || !DL.Base.canAfford(state, c);
+      }
+    }
+    var sig = name + level + rows.map(function (r) { return r.join(':'); }).join('|') + upText + upOff;
+    if (this._last.bpSig !== sig) {
+      this._last.bpSig = sig;
+      e.bpName.textContent = name;
+      e.bpLevel.textContent = level;
+      e.bpStats.innerHTML = rows.map(function (r) {
+        return '<div class="bp-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>';
+      }).join('');
+      e.bpUpgrade.textContent = upText;
+      e.bpUpgrade.classList.toggle('off', !!upOff);
+    }
+    if (e.bpHpFill && e.bpHpFill.style) e.bpHpFill.style.width = (ratio * 100) + '%';
   },
 
   // 同伴头像栏（在队 + 已逝）

@@ -7,7 +7,7 @@ function mkCtx() {
     get(t, k) {
       if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => grad;
       if (k === 'measureText') return () => ({ width: 10 });
-      if (['fillRect','rect','beginPath','arc','ellipse','fill','moveTo','lineTo','closePath','stroke','strokeRect','setLineDash','clearRect','save','restore','translate','rotate','scale','roundRect','quadraticCurveTo','drawImage','fillText','strokeText','setTransform','transform'].includes(k)) return noop;
+      if (['fillRect','rect','beginPath','arc','ellipse','fill','moveTo','lineTo','closePath','stroke','strokeRect','setLineDash','clearRect','save','restore','translate','rotate','scale','roundRect','quadraticCurveTo','bezierCurveTo','drawImage','fillText','strokeText','setTransform','transform'].includes(k)) return noop;
       return t[k];
     },
     set(t, k, v) { t[k] = v; return true; }
