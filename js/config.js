@@ -53,9 +53,10 @@ DL.CONFIG = {
 
   // 敌人原型（实际血量/速度/伤害按天数在 enemyStats 里成长）
   ENEMY: {
-    walker: { name: '雾行尸', hp: 30,  speed: 52, dmg: 8,  r: 11, cd: 1.0, color: '#5a6b73', drop: 1 },
-    runner: { name: '疾行诡', hp: 22,  speed: 96, dmg: 5,  r: 8,  cd: 0.75, color: '#d8d2c4', drop: 1 },
+    walker: { name: '尸犬', hp: 30,  speed: 56, dmg: 8,  r: 12, cd: 1.0, color: '#3a3f47', drop: 1 },  // 开局诡物：四足尸犬，黑甲红眼
+    runner: { name: '猎尸犬', hp: 22,  speed: 102, dmg: 5,  r: 9,  cd: 0.75, color: '#4a4038', drop: 1 },
     brute:  { name: '独眼巨诡', hp: 175, speed: 36, dmg: 20, r: 20, cd: 1.3, color: '#3a3f4a', drop: 2 },
+    dogking:{ name: '尸犬王·獠', hp: 340, speed: 40, dmg: 22, r: 27, cd: 1.25, color: '#241f26', drop: 6 }, // 精英：扑击+召唤小犬，掉诡石+装备
     boss:   { name: '诡将·无面', hp: 500, speed: 30, dmg: 30, r: 30, cd: 1.4, color: '#241f2e', drop: 6 }
   }
 };
@@ -80,10 +81,12 @@ DL.waveForDay = function (day) {
     var runners = Math.min(6, 1 + Math.floor((day - 2) * 1.3));
     for (i = 0; i < runners; i++) list.push('runner');
   }
-  if (day >= 3) {
-    var brutes = Math.floor((day - 1) / 2);     // 第3夜1只、第5夜2只…
+  if (day >= 4) {
+    var brutes = Math.floor((day - 2) / 2);     // 第4夜1只、第6夜2只…
     for (i = 0; i < brutes; i++) list.push('brute');
   }
+  // 精英尸犬王：第3夜首秀（压轴），第6夜再来一只，第8夜起每夜一只
+  if (day === 3 || day === 6 || day >= 8) list.push('dogking');
   if (day === 5 || day === 7 || day >= 9) list.push('boss');
   return list;
 };

@@ -61,8 +61,11 @@ try {
   assert.strictEqual(DL.CONFIG.BUILD.gen.name, '诡火灯塔');
   assert.strictEqual(DL.CONFIG.BUILD.repair.name, '添薪续火');
   assert.strictEqual(DL.CONFIG.NODES.scrap.name, '诡石');
-  assert.strictEqual(DL.CONFIG.ENEMY.walker.name, '雾行尸');
-  assert.strictEqual(DL.CONFIG.ENEMY.runner.name, '疾行诡');
+  assert.strictEqual(DL.CONFIG.ENEMY.walker.name, '尸犬');
+  assert.strictEqual(DL.CONFIG.ENEMY.runner.name, '猎尸犬');
+  assert.strictEqual(DL.CONFIG.ENEMY.dogking.name, '尸犬王·獠');
+  assert.ok(DL.waveForDay(3).includes('dogking'), '第3夜应有精英尸犬王');
+  assert.ok(!DL.waveForDay(1).includes('dogking'), '第1夜不应有精英');
   assert.strictEqual(DL.CONFIG.ENEMY.brute.name, '独眼巨诡');
   assert.strictEqual(DL.CONFIG.ENEMY.boss.name, '诡将·无面');
   assert.strictEqual(DL.Heroes.def('ash').role, '铸火匠');
@@ -239,7 +242,7 @@ try {
   assert.strictEqual(DL.Audio.musicMode, 'night', '入夜应切夜晚音乐');
   st5.wave.spawned = st5.wave.total; // 不再刷怪，只测这一只
   var R5 = DL.Base.shieldRadius(st5);
-  var foe = { type: 'walker', name: '雾行尸', x: DL.CONFIG.CORE_X + R5 + 130, y: DL.CONFIG.CORE_Y,
+  var foe = { type: 'walker', name: '尸犬', x: DL.CONFIG.CORE_X + R5 + 130, y: DL.CONFIG.CORE_Y,
     hp: 9999, maxHp: 9999, speed: 60, dmg: 8, r: 11, cd: 0.5, atkCd: 0, hit: 0, angle: 0, bob: 0, color: '#5a6b73' };
   st5.enemies = [foe];
   var coreBefore = st5.coreHp;
@@ -353,7 +356,7 @@ try {
   assert.strictEqual(st6.floaters[0].text, '护罩 -16', '护罩伤害飘字应累计');
   // 波次预览构成
   var pv6 = G.wavePreview(3);
-  assert.ok(pv6.total > 5 && pv6.text.includes('雾行尸'), '波次预览应有构成: ' + pv6.text);
+  assert.ok(pv6.total > 5 && pv6.text.includes('尸犬'), '波次预览应有构成: ' + pv6.text);
   console.log('v4断言通过 | 入夜确认/剩余诡物/建造反馈/取消行动/飘字合并/波次预览');
   // v4.3 画质断言：程序化材质/菲涅尔护罩/ACES/2D光影罩层（源码级，Node 无 WebGL）
   const fsx = require('fs');
@@ -470,7 +473,7 @@ try {
   DL.Combat.damageEnemy(st7, { type: 'brute', name: '独眼巨诡', x: st7.player.x + 10, y: st7.player.y,
     hp: 1, maxHp: 10, r: 20, color: '#333', drop: 3 }, 99);
   // damageEnemy 需要敌人在 enemies 里才掉落，手动放入再杀
-  var foe7 = { type: 'walker', name: '雾行尸', x: st7.player.x + 12, y: st7.player.y,
+  var foe7 = { type: 'walker', name: '尸犬', x: st7.player.x + 12, y: st7.player.y,
     hp: 1, maxHp: 10, r: 11, color: '#333', drop: 1 };
   st7.enemies = [foe7];
   DL.Combat.damageEnemy(st7, foe7, 99);
@@ -485,6 +488,28 @@ try {
   assert.ok(DL.CONFIG.SLOT_RADIUS > 140 && DL.CONFIG.SHIELD_RADIUS > DL.CONFIG.SLOT_RADIUS, '防御外圈/护罩更外');
   assert.ok(DL.CONFIG.WORLD_W >= 1280, '视角应放大');
   assert.ok(DL.CONFIG.NODES.tree.amount >= 13 && DL.CONFIG.BUILD.wall.stone > DL.CONFIG.BUILD.wall.wood, '木产出/石消耗平衡');
+  // 精英尸犬王：召唤/扑击/装备掉落
+  st7.phase = 'night'; st7.day = 3; st7.shieldHp = st7.shieldMax;
+  st7.wave = { queue: [], total: 1, spawned: 1, cd: 0, interval: 1 };
+  var king7 = { type: 'dogking', name: '尸犬王·獠', x: DL.CONFIG.CORE_X + DL.Base.shieldRadius(st7) + 150,
+    y: DL.CONFIG.CORE_Y, hp: 300, maxHp: 300, speed: 40, dmg: 22, r: 27, cd: 1.25,
+    atkCd: 0, hit: 0, angle: Math.PI, bob: 0, lunge: 0, drop: 6, pounceCd: 0, summonCd: 0, pounceT: 0 };
+  st7.enemies = [king7]; st7.drops = [];
+  DL.Combat.update(st7, 0.05);
+  assert.ok(st7.enemies.length >= 3, '尸犬王应召唤小犬: ' + st7.enemies.length);
+  assert.ok(king7.pounceT > 0 || king7.x < DL.CONFIG.CORE_X + DL.Base.shieldRadius(st7) + 150, '尸犬王应蓄力扑击');
+  var shieldBeforePounce = st7.shieldHp;
+  for (let pi = 0; pi < 40 && king7.pounceT > 0; pi++) DL.Combat.update(st7, 0.05);
+  assert.ok(st7.shieldHp < shieldBeforePounce, '扑击应撞罩掉血');
+  var dmgBonusBefore = st7.dmgBonus || 0;
+  st7.enemies = [king7]; king7.hp = 1;
+  DL.Combat.damageEnemy(st7, king7, 99);
+  assert.ok(st7.drops.some(d => d.kind === 'equip'), '击杀尸犬王应掉装备');
+  assert.ok(st7.drops.some(d => d.kind === 'scrap' && d.amount === 6), '击杀尸犬王应掉6诡石');
+  st7.player.x = king7.x; st7.player.y = king7.y;
+  DL.Combat.updateDrops(st7, 0.05); DL.Combat.updateDrops(st7, 0.05);
+  assert.ok((st7.dmgBonus || 0) > dmgBonusBefore, '拾取装备应加攻击');
+  st7.phase = 'day'; st7.enemies = []; st7.drops = [];
   G.resetCamera();
   console.log('v4.4断言通过 | 玻璃细栏/收起/双指缩放平移/2D无名/城墙灯塔/信息面板升级/昼夜UI/厚涂材质');
 

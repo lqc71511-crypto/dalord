@@ -209,7 +209,8 @@ st.enemies = [
   foe('walker', -35, R + 7, 0.8), foe('walker', -8, R + 7, 0.55),
   foe('runner', 28, R + 6, 0.9), foe('walker', 145, R + 7, 0.7),
   foe('brute', 185, R + 12, 0.85), foe('walker', 95, R + 55, 1),
-  foe('runner', -120, R + 80, 1)
+  foe('runner', -120, R + 80, 1),
+  foe('dogking', 62, R + 64, 0.72)
 ];
 st.shieldFx = [-35, -8, 28, 185].map(d => ({ angle: d * Math.PI / 180, life: 0.3, max: 0.45 }));
 st.shieldFlash = 0.15;

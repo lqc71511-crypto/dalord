@@ -37,9 +37,15 @@ DL.Combat = {
       type: type, name: st.name, color: st.color,
       x: x, y: y, hp: st.hp, maxHp: st.hp,
       speed: st.speed, dmg: st.dmg, r: st.r, cd: st.cd,
-      atkCd: 0, hit: 0, angle: 0, bob: Math.random() * 6
+      atkCd: 0, hit: 0, angle: 0, bob: Math.random() * 6, lunge: 0,
+      drop: st.drop, pounceCd: 3.2, summonCd: 6, pounceT: 0
     });
     w.spawned++;
+    if (type === 'dogking') {
+      DL.UI.banner('尸犬王 · 獠', '精英诡物！它会扑击护罩，还会唤来小犬——集火它！', 'danger');
+      state.shake = Math.max(state.shake, 0.45);
+      DL.Audio.hero();
+    }
     if (type === 'boss') {
       DL.UI.banner('诡将 · 无面', '它骑着骨马来了。守住诡火。', 'danger');
       state.shake = 0.6;
@@ -87,11 +93,18 @@ DL.Combat = {
         state.kills++;
         // 诡石掉落：杀诡爆诡石，落地拾取（磁吸向林夜，黎明自动清扫）
         state.drops = state.drops || [];
-        state.drops.push({ x: enemy.x, y: enemy.y, amount: enemy.drop || 1,
+        state.drops.push({ x: enemy.x, y: enemy.y, amount: enemy.drop || 1, kind: 'scrap',
           vx: (Math.random() - 0.5) * 46, vy: (Math.random() - 0.5) * 46, life: 999 });
+        if (enemy.type === 'dogking') {
+          // 精英奖励：装备掉落（拾取攻击+2）+ 物资直接入账
+          state.drops.push({ x: enemy.x + 16, y: enemy.y + 8, amount: 1, kind: 'equip',
+            vx: 30, vy: 18, life: 999 });
+          state.wood += 18; state.stone += 14;
+          DL.Map.addFloat(state, enemy.x, enemy.y - 34, '物资 +18木 +14石', '#ffd58a');
+        }
         DL.Map.addSparks(state, enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 34 : 13);
         DL.Map.addSparks(state, enemy.x, enemy.y, '#9fb4c8', enemy.type === 'boss' ? 18 : 7); // 死亡消散灰雾
-        if (enemy.type === 'boss' || enemy.type === 'brute') {
+        if (enemy.type === 'boss' || enemy.type === 'brute' || enemy.type === 'dogking') {
           DL.Map.addFloat(state, enemy.x, enemy.y - 20, enemy.name + ' 倒下了', '#ffd58a');
           state.shake = Math.max(state.shake, 0.25);
         }
@@ -117,8 +130,14 @@ DL.Combat = {
         d.y += (p.y - d.y) / dist * pull;
       }
       if (dist < 27) {
-        state.scrap += d.amount;
-        DL.Map.addFloat(state, p.x, p.y - 30, '+' + d.amount + ' 诡石', '#ff8a7a', 'res-scrap');
+        if (d.kind === 'equip') {
+          state.dmgBonus = (state.dmgBonus || 0) + 2;
+          DL.Map.addFloat(state, p.x, p.y - 34, '装备·犬王獠牙 攻击+2', '#ffd58a');
+          DL.UI.toast(state, '拾取装备【犬王獠牙】：林夜攻击 +2');
+        } else {
+          state.scrap += d.amount;
+          DL.Map.addFloat(state, p.x, p.y - 30, '+' + d.amount + ' 诡石', '#ff8a7a', 'res-scrap');
+        }
         DL.Map.addSparks(state, d.x, d.y, '#ff5a4e', 6);
         DL.Audio.gather('scrap');
         if (DL.UI.flashResource) DL.UI.flashResource(state, 'scrap');
@@ -139,6 +158,16 @@ DL.Combat = {
       g.addColorStop(1, 'rgba(255,80,60,0)');
       ctx.fillStyle = g; ctx.fillRect(d.x - 17, d.y + bob - 17, 34, 34);
       ctx.restore();
+      if (d.kind === 'equip') {
+        ctx.fillStyle = '#ffd58a';
+        ctx.beginPath();
+        ctx.moveTo(d.x - 3, d.y + bob - 10); ctx.lineTo(d.x + 5, d.y + bob - 8);
+        ctx.lineTo(d.x - 1, d.y + bob + 10); ctx.closePath(); ctx.fill();
+        ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffe9bd';
+        ctx.fillText('装备', d.x, d.y + bob - 15);
+        continue;
+      }
       ctx.fillStyle = '#c22a2e';
       ctx.beginPath();
       ctx.moveTo(d.x, d.y + bob - 8); ctx.lineTo(d.x + 5.4, d.y + bob);
@@ -209,6 +238,58 @@ DL.Combat = {
       e.bob += dt * 6;
       e.atkCd -= dt;
       e.angle = Math.atan2(C.CORE_Y - e.y, C.CORE_X - e.x);
+
+      // 精英尸犬王技能：召唤小犬 + 蓄力扑击
+      if (e.type === 'dogking') {
+        e.summonCd = (e.summonCd === undefined ? 6 : e.summonCd) - dt;
+        e.pounceCd = (e.pounceCd === undefined ? 3.2 : e.pounceCd) - dt;
+        if (e.summonCd <= 0 && state.enemies.length < 26) {
+          e.summonCd = 9;
+          for (var pk = 0; pk < 2; pk++) {
+            var pst = DL.enemyStats('walker', state.day);
+            var pa2 = e.angle + (pk ? 2.4 : -2.4);
+            state.enemies.push({
+              type: 'walker', name: pst.name, color: pst.color,
+              x: e.x + Math.cos(pa2) * 34, y: e.y + Math.sin(pa2) * 34,
+              hp: pst.hp, maxHp: pst.hp, speed: pst.speed, dmg: pst.dmg, r: pst.r, cd: pst.cd,
+              atkCd: 0.4, hit: 0, angle: e.angle, bob: Math.random() * 6, lunge: 0, drop: pst.drop
+            });
+          }
+          DL.Map.addFloat(state, e.x, e.y - 44, '尸犬王唤来小犬！', '#ff9a7a');
+          DL.Map.addSparks(state, e.x, e.y, '#ff7a5a', 16);
+          DL.Audio.hero();
+        }
+        var dC0 = Math.hypot(C.CORE_X - e.x, C.CORE_Y - e.y);
+        if (e.pounceT > 0) {
+          e.pounceT -= dt;
+          e.x += Math.cos(e.angle) * 360 * dt;
+          e.y += Math.sin(e.angle) * 360 * dt;
+          e.lunge = 0.18;
+          var dC1 = Math.hypot(C.CORE_X - e.x, C.CORE_Y - e.y);
+          var stopP = DL.Base.shieldRadius(state) + e.r * 0.55;
+          if (DL.Base.shieldAlive(state) && dC1 <= stopP + 4) {
+            // 扑击撞罩：1.6倍伤害 + 大震屏
+            var keepDmg = e.dmg;
+            e.dmg = Math.round(e.dmg * 1.6);
+            this.damageShield(state, e);
+            e.dmg = keepDmg;
+            DL.Map.addFloat(state, e.x, e.y - 40, '扑击！', '#ff9a7a');
+            state.shake = Math.max(state.shake, 0.4);
+            e.pounceT = 0; e.pounceCd = 5.5; e.atkCd = e.cd;
+            var ux2 = (e.x - C.CORE_X) / (dC1 || 1), uy2 = (e.y - C.CORE_Y) / (dC1 || 1);
+            e.x = C.CORE_X + ux2 * stopP; e.y = C.CORE_Y + uy2 * stopP;
+          } else if (e.pounceT <= 0) {
+            e.pounceCd = 5.5;
+          }
+          continue;
+        }
+        if (e.pounceCd <= 0 && DL.Base.shieldAlive(state) &&
+            dC0 > DL.Base.shieldRadius(state) + 78 && dC0 < DL.Base.shieldRadius(state) + 260) {
+          e.pounceT = 0.55;
+          DL.Map.addFloat(state, e.x, e.y - 44, '尸犬王蓄力扑击…', '#ff9a7a');
+          continue;
+        }
+      }
 
       // 庇护罩未破：诡物被挡在罩外，必须先攻击护罩，进不了营。
       // （已在罩内的诡物不受此限——正常生成都在罩外。）
@@ -323,7 +404,7 @@ DL.Combat = {
       ctx.beginPath(); ctx.ellipse(e.x + 3, e.y + r * 0.75, r * 1.05, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
 
       // 眼睛辉光（幽绿为主，诡将为血红）——圈外先露眼睛
-      var eyeRgb = e.type === 'boss' ? '255,60,45' : '125,255,154';
+      var eyeRgb = (e.type === 'boss' || e.type === 'dogking' || e.type === 'walker' || e.type === 'runner') ? '255,60,45' : '125,255,154';
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       var eg = ctx.createRadialGradient(e.x, e.y - r * 0.25, 0, e.x, e.y - r * 0.25, r * 1.6);
@@ -338,50 +419,142 @@ DL.Combat = {
       ctx.translate(e.x + Math.cos(e.angle) * lungeOff, e.y + bob + Math.sin(e.angle) * lungeOff);
       ctx.rotate(e.angle);
 
-      if (e.type === 'runner') {
-        // 疾行诡：纸扎人式惨白细长身，朱砂点眼，飘移无声
-        ctx.fillStyle = 'rgba(216,210,196,0.92)';
+      if (e.type === 'walker' || e.type === 'runner' || e.type === 'dogking') {
+        // 犬诡（尸犬/猎尸犬/尸犬王）：四足犬形，黑甲背板、红眼、獠牙、摆尾奔跑
+        var king = e.type === 'dogking';
+        var lean = e.type === 'runner' ? 0.82 : 1;
+        var gait = Math.sin(e.bob * 2.2);
+        // 尾巴（上翘摆动，犬王带骨刺）
+        ctx.strokeStyle = king ? '#1d1a22' : '#2c3038';
+        ctx.lineWidth = Math.max(2.2, r * 0.2); ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(r * 1.5, 0); ctx.lineTo(-r * 0.9, r * 0.75);
-        ctx.lineTo(-r * 0.35, 0); ctx.lineTo(-r * 0.9, -r * 0.75);
+        ctx.moveTo(-r * 1.25, 0);
+        ctx.quadraticCurveTo(-r * 1.75, -r * 0.55 + gait * r * 0.16, -r * 1.95, -r * 1.0 + gait * r * 0.22);
+        ctx.stroke();
+        // 四足（前后交错奔跑步态）
+        ctx.strokeStyle = '#23262e'; ctx.lineWidth = Math.max(2.6, r * 0.27);
+        var legSwing = gait * r * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.72, -r * 0.42 * lean); ctx.lineTo(r * 0.95 + legSwing, -r * 1.02 * lean);
+        ctx.moveTo(r * 0.72, r * 0.42 * lean); ctx.lineTo(r * 0.95 - legSwing, r * 1.02 * lean);
+        ctx.moveTo(-r * 0.78, -r * 0.42 * lean); ctx.lineTo(-r * 1.05 - legSwing, -r * 1.0 * lean);
+        ctx.moveTo(-r * 0.78, r * 0.42 * lean); ctx.lineTo(-r * 1.05 + legSwing, r * 1.0 * lean);
+        ctx.stroke();
+        // 爪子
+        ctx.fillStyle = '#c9c2b2';
+        [[0.95 + legSwing / r, -1.02], [0.95 - legSwing / r, 1.02],
+         [-1.05 - legSwing / r, -1.0], [-1.05 + legSwing / r, 1.0]].forEach(function (pw) {
+          ctx.beginPath(); ctx.arc(r * pw[0], r * pw[1] * lean, Math.max(1.4, r * 0.11), 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.lineCap = 'butt';
+        // 躯干（流线犬身，胸腔厚、腰腹收）
+        var bodyG = ctx.createLinearGradient(-r * 1.3, 0, r * 1.1, 0);
+        bodyG.addColorStop(0, king ? '#2a2430' : '#343a44');
+        bodyG.addColorStop(0.55, king ? '#3a3242' : '#454e5a');
+        bodyG.addColorStop(1, '#262b33');
+        ctx.fillStyle = bodyG;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.08, 0);
+        ctx.quadraticCurveTo(r * 0.75, -r * 0.72 * lean, r * 0.05, -r * 0.66 * lean);
+        ctx.quadraticCurveTo(-r * 0.85, -r * 0.6 * lean, -r * 1.3, -r * 0.18 * lean);
+        ctx.quadraticCurveTo(-r * 1.42, 0, -r * 1.3, r * 0.18 * lean);
+        ctx.quadraticCurveTo(-r * 0.85, r * 0.6 * lean, r * 0.05, r * 0.66 * lean);
+        ctx.quadraticCurveTo(r * 0.75, r * 0.72 * lean, r * 1.08, 0);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(90,80,66,0.8)'; ctx.lineWidth = 1.2;
+        // 黑甲背板（分片甲壳 + 红裂纹）
+        for (var plate = 0; plate < 4; plate++) {
+          var px3 = r * (0.62 - plate * 0.44);
+          ctx.fillStyle = plate % 2 ? 'rgba(18,20,28,0.85)' : 'rgba(30,34,44,0.9)';
+          ctx.beginPath();
+          ctx.ellipse(px3, 0, r * 0.3, r * (0.58 - plate * 0.045) * lean, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,70,50,' + (king ? 0.8 : 0.5) + ')';
+          ctx.lineWidth = king ? 1.8 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(px3 - r * 0.16, -r * 0.3 * lean);
+          ctx.lineTo(px3 + r * 0.05, 0);
+          ctx.lineTo(px3 - r * 0.1, r * 0.32 * lean);
+          ctx.stroke();
+        }
+        // 背脊骨刺（犬王更长更密）
+        ctx.fillStyle = king ? '#17141e' : '#22262e';
+        var spikes = king ? 6 : 4;
+        for (var sk = 0; sk < spikes; sk++) {
+          var skx = r * (0.55 - sk * (king ? 0.34 : 0.42));
+          var skh = r * (king ? 0.52 : 0.34) * (1 - sk * 0.09);
+          ctx.beginPath();
+          ctx.moveTo(skx + r * 0.13, -r * 0.14);
+          ctx.lineTo(skx - r * 0.1, -r * 0.14 - skh * 0.4);
+          ctx.lineTo(skx - r * 0.16, r * 0.1);
+          ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(skx + r * 0.13, r * 0.14);
+          ctx.lineTo(skx - r * 0.1, r * 0.14 + skh * 0.4);
+          ctx.lineTo(skx - r * 0.16, -r * 0.1);
+          ctx.closePath(); ctx.fill();
+        }
+        // 犬首：长吻 + 立耳 + 獠牙 + 红眼
+        ctx.fillStyle = king ? '#332b3c' : '#3d454f';
         ctx.beginPath();
-        ctx.moveTo(r * 0.4, -r * 0.42); ctx.lineTo(r * 0.4, r * 0.42);
-        ctx.stroke();
-        // 纸飘带
-        ctx.strokeStyle = 'rgba(216,210,196,0.65)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.moveTo(r * 1.02, -r * 0.46 * lean);
+        ctx.lineTo(r * 1.78, -r * 0.2 * lean);   // 长吻上沿
+        ctx.lineTo(r * 1.86, 0);                  // 鼻尖
+        ctx.lineTo(r * 1.72, r * 0.24 * lean);   // 下颌
+        ctx.lineTo(r * 1.02, r * 0.46 * lean);
+        ctx.quadraticCurveTo(r * 0.82, 0, r * 1.02, -r * 0.46 * lean);
+        ctx.closePath(); ctx.fill();
+        // 立耳（后掠）
+        ctx.fillStyle = '#1e222b';
         ctx.beginPath();
-        ctx.moveTo(-r * 0.8, -r * 0.4);
-        ctx.quadraticCurveTo(-r * 1.5, -r * 0.7 + Math.sin(e.bob * 2) * 2, -r * 1.9, -r * 0.2);
-        ctx.moveTo(-r * 0.8, r * 0.4);
-        ctx.quadraticCurveTo(-r * 1.5, r * 0.7 + Math.cos(e.bob * 2) * 2, -r * 1.9, r * 0.2);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
-        ctx.fillStyle = '#b3232a';
-        ctx.beginPath(); ctx.arc(r * 1.05, -r * 0.24, 1.8, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(r * 1.05, r * 0.24, 1.8, 0, Math.PI * 2); ctx.fill();
-      } else if (e.type === 'walker') {
-        // 雾行尸：雾中佝偻人形，长臂垂地，幽绿双眼
-        ctx.fillStyle = 'rgba(90,107,115,0.55)';
-        ctx.beginPath(); ctx.ellipse(-r * 0.3, 0, r * 1.25, r * 1.05, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#46525b';
-        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.95, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
-        // 长臂（垂地拖行）
-        ctx.strokeStyle = '#3c474f'; ctx.lineWidth = Math.max(2.4, r * 0.3); ctx.lineCap = 'round';
-        var swing = Math.sin(e.bob) * r * 0.22;
+        ctx.moveTo(r * 1.06, -r * 0.4 * lean); ctx.lineTo(r * 0.72, -r * 0.92 * lean);
+        ctx.lineTo(r * 1.3, -r * 0.52 * lean); ctx.closePath(); ctx.fill();
         ctx.beginPath();
-        ctx.moveTo(r * 0.2, -r * 0.65); ctx.lineTo(r * 1.15, -r * 1.05 + swing);
-        ctx.moveTo(r * 0.2, r * 0.65); ctx.lineTo(r * 1.15, r * 1.05 - swing);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
-        // 佝偻头颅
-        ctx.fillStyle = '#2c343b';
-        ctx.beginPath(); ctx.arc(r * 0.62, 0, r * 0.48, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#7dff9a';
-        ctx.beginPath(); ctx.arc(r * 0.95, -r * 0.2, 1.9, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(r * 0.95, r * 0.2, 1.9, 0, Math.PI * 2); ctx.fill();
+        ctx.moveTo(r * 1.06, r * 0.4 * lean); ctx.lineTo(r * 0.72, r * 0.92 * lean);
+        ctx.lineTo(r * 1.3, r * 0.52 * lean); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,90,70,0.65)';
+        ctx.beginPath();
+        ctx.moveTo(r * 1.04, -r * 0.44 * lean); ctx.lineTo(r * 0.86, -r * 0.76 * lean);
+        ctx.lineTo(r * 1.2, -r * 0.52 * lean); ctx.closePath(); ctx.fill();
+        // 獠牙（上下交错，犬王大獠牙）
+        ctx.fillStyle = '#ece2cc';
+        var fang = king ? 0.34 : 0.22;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.66, -r * 0.16 * lean); ctx.lineTo(r * 1.52, -r * (0.16 + fang) * lean);
+        ctx.lineTo(r * 1.44, -r * 0.14 * lean); ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(r * 1.66, r * 0.16 * lean); ctx.lineTo(r * 1.52, r * (0.16 + fang) * lean);
+        ctx.lineTo(r * 1.44, r * 0.14 * lean); ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(r * 1.38, -r * 0.2 * lean); ctx.lineTo(r * 1.3, -r * (0.2 + fang * 0.6) * lean);
+        ctx.lineTo(r * 1.22, -r * 0.18 * lean); ctx.closePath(); ctx.fill();
+        // 鼻 + 红眼
+        ctx.fillStyle = '#120d12';
+        ctx.beginPath(); ctx.arc(r * 1.84, 0, Math.max(1.6, r * 0.11), 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255,50,40,0.95)';
+        ctx.beginPath(); ctx.arc(r * 1.34, -r * 0.27 * lean, Math.max(1.9, r * 0.13), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(r * 1.34, r * 0.27 * lean, Math.max(1.9, r * 0.13), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if (king) { // 犬王鬃毛 + 金红光圈
+          ctx.strokeStyle = 'rgba(255,120,70,0.75)'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.ellipse(0, 0, r * 1.55, r * 1.18, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = '#17141e'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (var mane = -3; mane <= 3; mane++) {
+            ctx.moveTo(r * 0.92, mane * r * 0.16);
+            ctx.lineTo(r * 0.55, mane * r * 0.3);
+          }
+          ctx.stroke(); ctx.lineCap = 'butt';
+        }
+        if (e.pounceT > 0) { // 扑击残影
+          ctx.strokeStyle = 'rgba(255,120,80,0.55)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * 1.5, -r * 0.4); ctx.lineTo(-r * 2.6, -r * 0.4);
+          ctx.moveTo(-r * 1.5, r * 0.4); ctx.lineTo(-r * 2.6, r * 0.4);
+          ctx.stroke(); ctx.lineCap = 'butt';
+        }
       } else if (e.type === 'brute') {
+
         // 独眼巨诡：兽首人身，头颅正中一只巨眼，黑甲壳红裂纹
         ctx.fillStyle = '#2e333d';
         ctx.beginPath(); ctx.ellipse(0, 0, r * 1.1, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
@@ -468,11 +641,11 @@ DL.Combat = {
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.ellipse(e.x, e.y + bob, r * 1.12, r * 0.98, e.angle, 0, Math.PI * 2); ctx.stroke();
       // 血条：掉血才显示小怪（满血不 clutter）；巨诡/Boss 常显带名字+数字
-      if (e.hp < e.maxHp || e.type === 'brute' || e.type === 'boss') {
-        var bw = e.type === 'boss' ? 76 : (e.type === 'brute' ? 52 : (r + 4) * 2);
-        DL.drawBar(ctx, e.x - bw / 2, e.y - r - 13, bw, e.type === 'boss' ? 5 : 3.5,
+      if (e.hp < e.maxHp || e.type === 'brute' || e.type === 'boss' || e.type === 'dogking') {
+        var bw = e.type === 'boss' ? 76 : (e.type === 'dogking' ? 68 : (e.type === 'brute' ? 52 : (r + 4) * 2));
+        DL.drawBar(ctx, e.x - bw / 2, e.y - r - 16, bw, (e.type === 'boss' || e.type === 'dogking') ? 5 : 3.5,
           e.hp / e.maxHp, '#e0604a',
-          (e.type === 'brute' || e.type === 'boss')
+          (e.type === 'brute' || e.type === 'boss' || e.type === 'dogking')
             ? e.name + ' ' + Math.max(0, Math.ceil(e.hp)) + '/' + e.maxHp : null);
       }
     }
