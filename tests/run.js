@@ -1,0 +1,64 @@
+const { sandbox: S, els, rafQ } = require('./harness.js');
+const DL = S.DL, G = DL.Game;
+let err = null;
+try {
+  G.init();
+  console.log('init 完成 | 已入队 raf:', rafQ.length, '| 素材:', Object.keys(DL.Assets.img).join(','));
+  G.startGame();
+  const st = G.state;
+  console.log('开局 | 阶段:', st.phase, '| 木/石/铁:', st.wood, st.stone, st.scrap, '| 核心:', st.coreHp + '/' + st.coreMax, '| 资源点:', st.nodes.length);
+  console.log('标题页 hidden:', els['title-screen'].classList.contains('hidden'), '| 游戏页 hidden:', els['game-screen'].classList.contains('hidden'));
+
+  // 跑主循环：手动推 rAF
+  let t = 1000, frames = 0;
+  function step(dt) { t += dt * 1000; S.__now = t; G.loop(t); frames++; }
+  step(0.016);
+
+  // 白天：直接放建筑再入夜
+  st.wood = 200; st.stone = 200; st.scrap = 100;
+  G.selectBuild('tower'); G.onSlotClick(DL.Base.slotPos(0).x + 1, DL.Base.slotPos(0).y + 1);
+  DL.Base.build(st, 'tower', 1);
+  DL.Base.build(st, 'wall', 2);
+  DL.Base.build(st, 'gen', 3);
+  console.log('建造后 | 建筑:', st.buildings.map(b => b.type).join(','), '| 剩余 木/石/铁:', st.wood, st.stone, st.scrap);
+  G.requestNight();
+  console.log('入夜 | 阶段:', st.phase, '| 本波总数:', st.wave.total, '| 名单:', st.wave.queue.join(','));
+  let maxE = 0;
+  for (let i = 0; i < 3000 && st.phase === 'night'; i++) { step(0.05); maxE = Math.max(maxE, st.enemies.length); }
+  console.log('夜战结束 | 阶段:', st.phase, '| 天数:', st.day, '| 击退:', st.kills, '| 峰值怪数:', maxE, '| 核心:', Math.ceil(st.coreHp) + '/' + st.coreMax, '| 帧数:', frames);
+  console.log('横幅文本:', els['banner-title'].textContent, '/', els['banner-sub'].textContent);
+
+  // 事件：第2天招募
+  st.day = 2; st.wood = 100; st.stone = 100;
+  G.maybeShowEvent();
+  console.log('事件弹窗 | eventOpen:', st.eventOpen, '| 名字:', els['event-name'].textContent, '| tag:', els['event-tag'].textContent);
+  console.log('选项1:', els['event-opt1'].innerHTML.replace(/<[^>]+>/g, ' '));
+  console.log('选项2:', els['event-opt2'].innerHTML.replace(/<[^>]+>/g, ' '));
+  els['event-opt1'].onclick && els['event-opt1'].onclick();
+  console.log('招募后 | 同伴:', JSON.stringify(st.heroes), '| eventOpen:', st.eventOpen);
+
+  // 第3天抉择 → 强化
+  st.day = 3; st.coreHp = 50;
+  G.maybeShowEvent();
+  console.log('抉择弹窗 | 名字:', els['event-name'].textContent, '| 选项1:', els['event-opt1'].innerHTML.replace(/<[^>]+>/g, ' '));
+  els['event-opt1'].onclick();
+  console.log('强化后 | 同伴:', JSON.stringify(st.heroes), '| 木/石:', st.wood, st.stone, '| 核心:', Math.ceil(st.coreHp) + '/' + st.coreMax);
+
+  // 第3天抉择 → 牺牲（另一个角色需在队，先手动加 lin）
+  st.heroes.push({ id: 'lin', strengthened: false });
+  G.maybeShowEvent();
+  els['event-opt2'].onclick();
+  console.log('牺牲后 | 演出中:', st.cinematic, '| 同伴:', JSON.stringify(st.heroes), '| 已逝:', st.lost, '| 伤害加成:', st.dmgBonus, '| 核心:', Math.ceil(st.coreHp) + '/' + st.coreMax);
+  DL.UI.hideCinematic();
+  console.log('演出关闭 | cinematic:', st.cinematic, '| 提示:', els['toast'].textContent);
+
+  // 失败路径：正常入夜，再把核心打到 1 血，放一只贴脸怪
+  G.beginNight();
+  st.coreHp = 1;
+  st.enemies.push({ type: 'walker', x: DL.CONFIG.CORE_X, y: DL.CONFIG.CORE_Y, hp: 9999, maxHp: 9999, speed: 0, dmg: 5, r: 11, cd: 1, atkCd: 0, hit: 0, angle: 0, bob: 0, color: '#c8503f' });
+  for (let i = 0; i < 40 && st.phase === 'night'; i++) step(0.05);
+  console.log('失败路径 | 阶段:', st.phase, '| 弹窗标题:', els['modal-title'].textContent, '| 描述:', els['modal-desc'].textContent.slice(0, 30) + '...');
+  console.log('循环累计帧数:', frames);
+} catch (e) { err = e; }
+if (err) { console.log('✗ 运行时异常:', err.stack); process.exit(1); }
+console.log('✓ 全流程冒烟通过');

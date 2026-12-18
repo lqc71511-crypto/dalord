@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>大领主 · 永夜庇护所</title>
+  <meta name="description" content="大领主：永夜庇护所——末世永夜下的庇护所基建、资源管理与守城塔防网页游戏。">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 标题界面 ================= -->
+  <section id="title-screen">
+    <div class="title-bg"></div>
+    <div class="title-vignette"></div>
+    <div class="title-content">
+      <div class="title-kicker">第 一 章 · 荒 原 小 站</div>
+      <h1 class="title-main">大领主</h1>
+      <div class="title-sub">永 夜 庇 护 所</div>
+      <p class="title-tagline">灯亮着，就还有人活着。</p>
+      <div class="title-actions">
+        <button id="btn-start" class="btn-gold">开 始 守 夜</button>
+        <button id="btn-howto" class="btn-line">守夜人手册</button>
+      </div>
+      <div id="title-best" class="title-best">尚无记录 · 灯还未点亮</div>
+    </div>
+    <div class="title-foot">WASD / 方向键 / 摇杆 移动 · 1-4 建造 · 空格 入夜</div>
+  </section>
+
+  <!-- ================= 游戏界面 ================= -->
+  <section id="game-screen" class="hidden">
+
+    <header id="hud">
+      <div class="hud-left">
+        <div class="day-box"><span>第</span><b id="hud-day">1</b><span>夜</span></div>
+        <div class="chapter-box">
+          <div class="chapter-name">第一章 · 荒原小站</div>
+          <div class="chapter-goal" id="hud-goal">目标：守住 7 夜</div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="phase-row">
+          <span id="hud-phase" class="phase-tag day">白昼 · 备战</span>
+          <span id="hud-timer" class="hud-timer">55s</span>
+        </div>
+        <div class="phase-bar"><i id="hud-bar"></i></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="res-chip wood"><i></i>木料<b id="hud-wood">0</b></div>
+        <div class="res-chip stone"><i></i>石料<b id="hud-stone">0</b></div>
+        <div class="res-chip scrap"><i></i>废铁<b id="hud-scrap">0</b></div>
+        <div class="core-chip">
+          <div class="core-head"><span>核心</span><b id="hud-core">120 / 120</b></div>
+          <div class="core-bar"><i id="hud-core-fill"></i></div>
+        </div>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="game" width="960" height="540"></canvas>
+
+      <!-- 同伴头像栏（在队 / 已逝） -->
+      <div id="team-row"></div>
+
+      <!-- 大横幅：入夜 / 黎明 / Boss -->
+      <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+      <!-- 轻提示 -->
+      <div id="toast"></div>
+      <!-- 建造模式提示 -->
+      <div id="build-hint" class="hidden"></div>
+
+      <!-- 角色事件弹窗 -->
+      <div id="event-overlay" class="overlay">
+        <div class="event-card">
+          <div class="event-portrait"><img id="event-img" alt="角色立绘"></div>
+          <div class="event-body">
+            <div id="event-tag" class="event-tag">幸存者</div>
+            <h2 id="event-name">名字 · 身份</h2>
+            <p id="event-bg" class="event-text"></p>
+            <p id="event-quote" class="event-quote"></p>
+            <div id="event-perk" class="event-perk"></div>
+            <div class="event-options">
+              <button id="event-opt1" class="opt-btn"></button>
+              <button id="event-opt2" class="opt-btn"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 牺牲高光演出 -->
+      <div id="cinematic">
+        <div class="cine-bg"></div>
+        <div class="cine-inner">
+          <div class="cine-portrait"><img id="cine-img" alt="牺牲角色"></div>
+          <div class="cine-body">
+            <div class="cine-kicker">牺 牲 高 光</div>
+            <div id="cine-name" class="cine-name"></div>
+            <p id="cine-text" class="cine-text"></p>
+            <div class="cine-rule"></div>
+            <div id="cine-after" class="cine-after"></div>
+          </div>
+        </div>
+        <div class="cine-skip">点击任意处继续</div>
+      </div>
+    </main>
+
+    <footer id="controls">
+      <div id="joy-zone" aria-label="移动摇杆"><div id="joy-knob"></div></div>
+
+      <div id="build-bar">
+        <button class="build-card" data-build="tower">
+          <span class="bk">1</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 14 L20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="14" r="2" fill="currentColor"/><path d="M5 21 H18" stroke="currentColor" stroke-width="1.6"/></svg></span>
+          <span class="bt"><span class="bn">哨戒塔</span><span class="bc" id="cost-tower">木20 石10</span></span>
+        </button>
+        <button class="build-card" data-build="wall">
+          <span class="bk">2</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M3 18 H21 M3 13.5 H21 M3 9 H21 M8 9 V13.5 M15 9 V13.5 M11.5 13.5 V18 M5.5 13.5 V18 M18 13.5 V18" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
+          <span class="bt"><span class="bn">路障</span><span class="bc" id="cost-wall">木8 石10</span></span>
+        </button>
+        <button class="build-card" data-build="gen">
+          <span class="bk">3</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M13 2 L5 14 H11 L9 22 L19 10 H13 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+          <span class="bt"><span class="bn">发电机</span><span class="bc" id="cost-gen">木15 石10 铁10</span></span>
+        </button>
+        <button class="build-card" data-build="repair">
+          <span class="bk">4</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M12 21 C6 17 3 13 3 9 a5 5 0 0 1 9 -3 a5 5 0 0 1 9 3 c0 4 -3 8 -9 12 z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9 v5 M9.5 11.5 h5" stroke="currentColor" stroke-width="1.6"/></svg></span>
+          <span class="bt"><span class="bn">修复核心</span><span class="bc" id="cost-repair">木15 石10</span></span>
+        </button>
+      </div>
+
+      <button id="btn-night" class="btn-night">入 夜<small>空格</small></button>
+      <button id="btn-mute" class="btn-mute" title="声音开关">♪</button>
+    </footer>
+  </section>
+
+  <!-- ================= 通用弹窗（结算 / 通关 / 手册） ================= -->
+  <div id="modal-overlay" class="overlay">
+    <div class="modal-card">
+      <div id="modal-kicker" class="modal-kicker"></div>
+      <h2 id="modal-title"></h2>
+      <p id="modal-desc"></p>
+      <div id="modal-stats" class="modal-stats"></div>
+      <div class="modal-actions">
+        <button id="modal-primary" class="btn-gold"></button>
+        <button id="modal-secondary" class="btn-line hidden"></button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/characters.js"></script>
+<script src="js/map.js"></script>
+<script src="js/base.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

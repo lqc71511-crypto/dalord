@@ -1,0 +1,12 @@
+# 本地工作目录（记忆、截图、临时 profile）
+.workbuddy/
+
+# 美术原始大图与预览缩略图不入库（游戏只引用压缩后的 jpg）
+assets/*.png
+assets/preview/
+*.miora
+
+# 系统文件
+Thumbs.db
+.DS_Store
+desktop.ini
