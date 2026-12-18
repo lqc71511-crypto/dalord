@@ -279,6 +279,7 @@ try {
   DL.Audio.shieldHit(); DL.Audio.shieldBreak(); DL.Audio.build(); DL.Audio.shoot();
   assert.strictEqual(DL.Audio.setMusicMode('day'), 'day');
   assert.strictEqual(DL.Audio.setMusicMode('night'), 'night');
+  assert.strictEqual(DL.Audio.setMusicMode('dawn'), 'dawn', '胜利应切黎明音乐');
   assert.strictEqual(DL.Audio.setMusicMode('off'), 'off');
   var mutedNow = DL.Audio.toggleMute();
   assert.strictEqual(DL.Audio.toggleMute(), !mutedNow, '静音开关应可切换');
