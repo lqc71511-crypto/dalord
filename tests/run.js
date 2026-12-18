@@ -105,13 +105,41 @@ try {
   var d2 = G.localDelta(10, 3); assert.strictEqual(d2.dx, 10); assert.strictEqual(d2.dy, 3);
   var o2 = G.localOffset(30, 200, { left: 0, top: 0, width: 390, height: 844 }); assert.strictEqual(o2.x, 30); assert.strictEqual(o2.y, 200);
   console.log('横屏模式断言通过 | 开关切换/坐标换算');
+  // 存档：保存/读档恢复/继续按钮/覆盖确认
+  st.day = 1; st.wood = 77; st.stone = 66; st.scrap = 55; st.coreHp = 88;
+  assert.strictEqual(G.saveGame(true), true);
+  assert.strictEqual(G.readSave().wood, 77);
+  assert.strictEqual(els['btn-continue'].classList.contains('hidden'), false);
+  st.wood = 1; st.day = 9; st.buildings = [];
+  assert.strictEqual(G.continueGame(), true);
+  assert.strictEqual(G.state.day, 1); assert.strictEqual(G.state.wood, 77);
+  assert.strictEqual(G.state.coreHp, 88); assert.ok(G.state.buildings.length > 0, '建筑应恢复');
+  G.startGame(); // 有存档应弹覆盖确认，不直接重开
+  assert.strictEqual(G.state.wood, 77, '确认前不应覆盖');
+  els['modal-primary'].onclick();
+  assert.strictEqual(G.state.day, 1); assert.strictEqual(G.state.wood, 50, '确认后新游戏');
+  console.log('存档断言通过 | 保存/继续恢复/覆盖确认');
+  // 入夜转场：3D 时先转场不硬切，0.9s 切2D开波，可跳过
+  var st2 = G.state;
+  DL.Camp3D.available = function () { return true; };
+  st2.phase = 'day'; st2.view = '3d'; st2.eventOpen = false; st2.cinematic = false;
+  G.beginNight();
+  assert.ok(G.nightTransition, '应进入转场'); assert.strictEqual(st2.phase, 'day');
+  G.update(0.5); assert.strictEqual(st2.view, '3d', '转场前半仍在3D');
+  G.update(0.5); assert.strictEqual(st2.view, '2d'); assert.strictEqual(st2.phase, 'night');
+  G.update(1.0); assert.strictEqual(G.nightTransition, null, '转场应结束');
+  st2.phase = 'day'; st2.view = '3d'; st2.enemies = []; st2.wave = null;
+  G.beginNight(); G.skipNightTransition();
+  assert.strictEqual(G.nightTransition, null); assert.strictEqual(st2.phase, 'night', '跳过应立即开波');
+  console.log('入夜转场断言通过 | 拉高转场/中途切换/跳过');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
+  var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;
   G.beginNight();
-  st.coreHp = 1;
-  st.enemies.push({ type: 'walker', x: DL.CONFIG.CORE_X, y: DL.CONFIG.CORE_Y, hp: 9999, maxHp: 9999, speed: 0, dmg: 5, r: 11, cd: 1, atkCd: 0, hit: 0, angle: 0, bob: 0, color: '#c8503f' });
-  for (let i = 0; i < 40 && st.phase === 'night'; i++) step(0.05);
-  console.log('失败路径 | 阶段:', st.phase, '| 弹窗标题:', els['modal-title'].textContent, '| 描述:', els['modal-desc'].textContent.slice(0, 30) + '...');
+  st3.coreHp = 1;
+  st3.enemies.push({ type: 'walker', x: DL.CONFIG.CORE_X, y: DL.CONFIG.CORE_Y, hp: 9999, maxHp: 9999, speed: 0, dmg: 5, r: 11, cd: 1, atkCd: 0, hit: 0, angle: 0, bob: 0, color: '#c8503f' });
+  for (let i = 0; i < 40 && st3.phase === 'night'; i++) step(0.05);
+  console.log('失败路径 | 阶段:', st3.phase, '| 弹窗标题:', els['modal-title'].textContent, '| 描述:', els['modal-desc'].textContent.slice(0, 30) + '...');
   console.log('循环累计帧数:', frames);
 } catch (e) { err = e; }
 if (err) { console.log('✗ 运行时异常:', err.stack); process.exit(1); }

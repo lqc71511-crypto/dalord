@@ -29,6 +29,7 @@
       <div class="title-sub">永 夜 庇 护 所</div>
       <p class="title-tagline">火还亮着，就还有人活着。</p>
       <div class="title-actions">
+        <button id="btn-continue" class="btn-gold hidden">继续游戏</button>
         <button id="btn-start" class="btn-gold">点 火 守 夜</button>
         <button id="btn-howto" class="btn-line">领主手册</button>
       </div>
@@ -162,9 +163,18 @@
 
       <button id="btn-camp" class="btn-camp">入城走走<small>V</small></button>
       <button id="btn-night" class="btn-night">入 夜<small>空格</small></button>
+      <button id="btn-save" class="btn-save" title="存档">存档</button>
       <button id="btn-mute" class="btn-mute" title="声音开关">♪</button>
     </footer>
   </section>
+
+  <!-- 入夜转场：3D 拉高俯瞰 + 黑雾 + 大字，淡入淡出到 2D，可点跳过 -->
+  <div id="night-transition" class="hidden">
+    <div class="nt-fog"></div>
+    <div class="nt-title">诡 潮 来 袭</div>
+    <div class="nt-sub">回领主视角 · 守住诡火</div>
+    <button id="btn-nt-skip" class="nt-skip">跳过 »</button>
+  </div>
 
   <!-- ================= 通用弹窗（结算 / 通关 / 手册） ================= -->
   <div id="modal-overlay" class="overlay">

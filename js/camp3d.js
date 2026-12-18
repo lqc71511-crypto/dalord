@@ -46,7 +46,17 @@ DL.Camp3D = {
     return true;
   },
 
-  exit: function () { this.active = false; },
+  exit: function () { this.active = false; this._transP = null; this._transFrom = null; },
+
+  // 入夜转场进度 0..1：镜头从第一人称拉高俯瞰营地；null 清除
+  setNightTransition: function (p) {
+    if (p === null || p === undefined) { this._transP = null; this._transFrom = null; return; }
+    if (!this._transFrom) {
+      var pp = this.pos || { x: 4.6, z: 15.2 };
+      this._transFrom = { x: pp.x, z: pp.z, yaw: this.yaw || 0, pitch: this.pitch || 0 };
+    }
+    this._transP = Math.max(0, Math.min(1, p));
+  },
 
   resize: function () {
     if (!this.renderer) return;
@@ -1101,6 +1111,7 @@ DL.Camp3D = {
     if (keys['d'] || keys['arrowright']) strafe += 1;
     fwd += -this.joy.dy;
     strafe += this.joy.dx;
+    if (this._transP !== null && this._transP !== undefined) { fwd = 0; strafe = 0; }
     var speed = 5.2;
     var sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     // yaw=π 时面向 -z（篝火）：forward = (-sin? ) 用标准 FPS 公式
@@ -1124,16 +1135,29 @@ DL.Camp3D = {
     }
     var moving = Math.abs(fwd) + Math.abs(strafe) > 0.08;
     var bobY = moving ? Math.sin(t * 9) * 0.045 : 0;
-    this.camera.position.set(this.pos.x, 1.68 + bobY, this.pos.z);
-    var look = new THREE.Vector3(
-      this.pos.x + fx * Math.cos(this.pitch),
-      1.68 + Math.sin(this.pitch),
-      this.pos.z + fz * Math.cos(this.pitch)
-    );
-    this.camera.lookAt(look);
+    if (this._transP !== null && this._transP !== undefined && this._transFrom) {
+      // 转场：缓动拉高到营地上空俯瞰篝火，玩家输入冻结
+      var e = this._transP * this._transP * (3 - 2 * this._transP);
+      var fx0 = this._transFrom.x, fz0 = this._transFrom.z;
+      this.camera.position.set(
+        fx0 + (fx0 * 0.25 - fx0) * e,
+        1.68 + (27 - 1.68) * e,
+        fz0 + (19 - fz0) * e
+      );
+      this.camera.lookAt(0, 1.2, 0);
+    } else {
+      this.camera.position.set(this.pos.x, 1.68 + bobY, this.pos.z);
+      var look = new THREE.Vector3(
+        this.pos.x + fx * Math.cos(this.pitch),
+        1.68 + Math.sin(this.pitch),
+        this.pos.z + fz * Math.cos(this.pitch)
+      );
+      this.camera.lookAt(look);
+    }
 
     // 火焰摇曳 + 光源闪烁
     var flick = 0.88 + 0.12 * Math.sin(t * 11) + 0.06 * Math.sin(t * 23 + 1.7);
+    if (this._transP) flick *= 1 + this._transP * 0.35 * Math.sin(t * 31);
     for (var i = 0; i < this._fire.children.length; i++) {
       var cone = this._fire.children[i];
       cone.scale.set(1, flick * (1 - i * 0.05), 1);

@@ -34,6 +34,13 @@ DL.Game = {
     // 标题界面按钮
     document.getElementById('btn-start').addEventListener('click', function () { self.startGame(); });
     document.getElementById('btn-howto').addEventListener('click', function () { self.showManual(); });
+    var btnContinue = document.getElementById('btn-continue');
+    if (btnContinue) btnContinue.addEventListener('click', function () { self.continueGame(); });
+    var btnSave = document.getElementById('btn-save');
+    if (btnSave) btnSave.addEventListener('click', function () { DL.UI.unlockAudio(); self.manualSave(); });
+    var nt = document.getElementById('night-transition');
+    if (nt) nt.addEventListener('click', function () { self.skipNightTransition(); });
+    this.refreshSaveUI();
 
     // 最佳记录
     var best = 0;
@@ -205,18 +212,130 @@ DL.Game = {
     } catch (e) {}
   },
 
-  // ---------- 开局 ----------
-  startGame: function () {
-    DL.UI.unlockAudio();
-    DL.Audio.init();
+  // ---------- 开局 / 存档 ----------
+  // localStorage 自动存档：天亮（每天结束）自动存，手动按钮随时存（白天）。
+  // 存：天数、资源、建筑、同伴、核心血量等；读档回到当天白天布防。
+  SAVE_KEY: 'dl_save_v1',
+
+  readSave: function () {
+    try {
+      var raw = localStorage.getItem(this.SAVE_KEY);
+      if (!raw) return null;
+      var d = JSON.parse(raw);
+      if (!d || d.v !== 1 || !(d.day >= 1)) return null;
+      return d;
+    } catch (e) { return null; }
+  },
+
+  refreshSaveUI: function () {
+    var btn = document.getElementById('btn-continue');
+    if (!btn) return;
+    var d = this.readSave();
+    if (d) {
+      btn.textContent = '继续游戏 · 第' + d.day + '夜';
+      btn.classList.remove('hidden');
+    } else {
+      btn.classList.add('hidden');
+    }
+  },
+
+  saveGame: function (silent) {
+    var s = this.state;
+    if (!s || s.phase === 'gameover') return false;
+    var d = {
+      v: 1, savedAt: Date.now(),
+      day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap,
+      coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
+      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp) }; }),
+      heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
+      lost: s.lost.slice(), dmgBonus: s.dmgBonus, kills: s.kills,
+      victoryShown: !!s.victoryShown,
+      playerHp: Math.ceil(s.player.hp)
+    };
+    try { localStorage.setItem(this.SAVE_KEY, JSON.stringify(d)); } catch (e) { return false; }
+    this.refreshSaveUI();
+    if (!silent) DL.UI.toast(s, '已存档 · 第 ' + s.day + ' 夜');
+    return true;
+  },
+
+  manualSave: function () {
+    var s = this.state;
+    if (!s) return;
+    if (s.phase !== 'day' || s.eventOpen || s.cinematic || this.nightTransition) {
+      DL.UI.toast(s, '夜里不能存档 · 天亮会自动存');
+      return;
+    }
+    if (this.saveGame(false)) DL.Audio.click();
+  },
+
+  applySave: function (d) {
     this.resetState();
+    var s = this.state, C = DL.CONFIG;
+    s.day = d.day; s.wood = d.wood | 0; s.stone = d.stone | 0; s.scrap = d.scrap | 0;
+    s.coreMax = d.coreMax || C.CORE_MAX_HP;
+    s.coreHp = Math.max(1, Math.min(s.coreMax, d.coreHp || s.coreMax));
+    s.heroes = (d.heroes || []).filter(function (h) { return DL.Heroes.def(h.id); })
+      .map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; });
+    s.lost = (d.lost || []).filter(function (id) { return DL.Heroes.def(id); });
+    s.dmgBonus = d.dmgBonus || 0; s.kills = d.kills || 0;
+    s.victoryShown = !!d.victoryShown;
+    if (d.playerHp) s.player.hp = Math.max(1, Math.min(s.player.maxHp, d.playerHp));
+    s.buildings = [];
+    (d.buildings || []).forEach(function (b) {
+      var cfg = C.BUILD[b.type];
+      if (!cfg || !cfg.hp || b.slot < 0 || b.slot >= C.SLOT_COUNT) return;
+      if (DL.Base.buildingAtSlot(s, b.slot)) return;
+      var pos = DL.Base.slotPos(b.slot);
+      s.buildings.push({
+        type: b.type, slot: b.slot, x: pos.x, y: pos.y,
+        hp: Math.max(1, Math.min(cfg.hp, b.hp || cfg.hp)), maxHp: cfg.hp,
+        cd: 0, flash: 0, angle: pos.angle + Math.PI
+      });
+    });
+    s.phase = 'day'; s.dayTimer = C.DAY_DURATION; s.view = '2d';
+  },
+
+  _enterGameScreen: function (title, sub) {
     document.getElementById('title-screen').classList.add('hidden');
     document.getElementById('game-screen').classList.remove('hidden');
     this.resizeCanvas();
     DL.UI.hideModal();
     this.exitCamp();
     DL.Audio.click();
-    DL.UI.banner('朔风荒原', '第一章 · 一堆诡火，护一营人', 'normal');
+    DL.UI.banner(title, sub, 'normal');
+  },
+
+  startGame: function (force) {
+    var self = this;
+    // 有存档时新游戏先确认，避免误覆盖
+    if (!force && this.readSave()) {
+      DL.UI.unlockAudio();
+      DL.UI.showModal({
+        kicker: '已有存档',
+        title: '覆盖重开？',
+        desc: '新游戏会覆盖第 ' + this.readSave().day + ' 夜的存档，旧营地就回不来了。',
+        stats: [],
+        primary: { label: '覆盖重开', fn: function () { self.startGame(true); } },
+        secondary: { label: '继续游戏', fn: function () { self.continueGame(); } }
+      });
+      return;
+    }
+    DL.UI.unlockAudio();
+    DL.Audio.init();
+    this.resetState();
+    this.saveGame(true);
+    this._enterGameScreen('朔风荒原', '第一章 · 一堆诡火，护一营人');
+  },
+
+  continueGame: function () {
+    var d = this.readSave();
+    if (!d) { this.refreshSaveUI(); return false; }
+    DL.UI.unlockAudio();
+    DL.Audio.init();
+    this.applySave(d);
+    this._enterGameScreen('火还亮着', '第 ' + d.day + ' 夜 · 继续守下去');
+    if (d.day > 1) this.maybeShowEvent();
+    return true;
   },
 
   resetState: function () {
@@ -317,7 +436,7 @@ DL.Game = {
   // ---------- 昼夜切换 ----------
   requestNight: function () {
     var s = this.state;
-    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic) return;
+    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || this.nightTransition) return;
     this.beginNight();
   },
 
@@ -325,7 +444,7 @@ DL.Game = {
   // 入城视角：白天切 3D 第一人称走营地（建造/守城仍在 2D 领主视角）
   enterCamp: function () {
     var s = this.state;
-    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || s.view === '3d') return false;
+    if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || s.view === '3d' || this.nightTransition) return false;
     if (!DL.Camp3D.available()) {
       DL.UI.toast(s, '此设备不支持 3D 入城视角，已留在领主视角');
       return false;
@@ -354,14 +473,84 @@ DL.Game = {
     if (s) s.view = '2d';
   },
 
+  // 入夜：2D 直接开波；3D 视角先播转场（镜头拉高俯瞰+黑雾+大字，
+  // 0.9s 切 2D 开波，淡出到 1.8s），点击/按键可跳过，不硬切。
+  nightTransition: null,
+
   beginNight: function () {
     var s = this.state;
-    if (s.view === '3d') this.exitCamp();   // 入夜自动切回领主视角守城
+    if (this.nightTransition) return;
+    if (s.view === '3d' && DL.Camp3D.available()) {
+      this.nightTransition = { t: 0, dur: 1.8, switched: false };
+      var el = document.getElementById('night-transition');
+      if (el) el.classList.remove('hidden');
+      DL.Audio.night();
+      this._renderNightTransition();
+      return;
+    }
+    if (s.view === '3d') this.exitCamp();
+    this._startNightNow();
+  },
+
+  _startNightNow: function () {
+    var s = this.state;
     var total = DL.Combat.startNight(s);
     s.buildSel = null;
     DL.UI.buildHint(false);
-    DL.Audio.night();
+    if (!this.nightTransition) DL.Audio.night();
     DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜', total + ' 道身影正从黑雾里靠近光圈', 'night');
+  },
+
+  _renderNightTransition: function () {
+    var tr = this.nightTransition;
+    if (!tr) return;
+    var el = document.getElementById('night-transition');
+    if (!el) return;
+    var t = tr.t;
+    var fog = t < 0.9 ? Math.min(1, t / 0.75) : Math.max(0, 1 - (t - 0.9) / 0.9);
+    el.style.opacity = fog.toFixed(3);
+    var title = el.querySelector ? el.querySelector('.nt-title') : null;
+    if (title && title.style) {
+      var tp = t < 0.25 ? 0 : (t < 0.8 ? (t - 0.25) / 0.55 : (t < 1.15 ? 1 : Math.max(0, 1 - (t - 1.15) / 0.5)));
+      title.style.opacity = tp.toFixed(3);
+      title.style.transform = 'scale(' + (1.18 - 0.18 * Math.min(1, tp)).toFixed(3) + ')';
+    }
+    if (!tr.switched && DL.Camp3D.setNightTransition) {
+      DL.Camp3D.setNightTransition(Math.min(1, t / 0.9));
+    }
+  },
+
+  _updateNightTransition: function (dt) {
+    var tr = this.nightTransition;
+    if (!tr) return;
+    tr.t += dt;
+    if (!tr.switched && tr.t >= 0.9) {
+      tr.switched = true;
+      if (DL.Camp3D.setNightTransition) DL.Camp3D.setNightTransition(null);
+      this.exitCamp();
+      this._startNightNow();
+    }
+    this._renderNightTransition();
+    if (tr.t >= tr.dur) this._endNightTransition();
+  },
+
+  _endNightTransition: function () {
+    this.nightTransition = null;
+    var el = document.getElementById('night-transition');
+    if (el) { el.classList.add('hidden'); el.style.opacity = ''; }
+    if (DL.Camp3D.setNightTransition) DL.Camp3D.setNightTransition(null);
+  },
+
+  skipNightTransition: function () {
+    var tr = this.nightTransition;
+    if (!tr) return;
+    if (!tr.switched) {
+      tr.switched = true;
+      if (DL.Camp3D.setNightTransition) DL.Camp3D.setNightTransition(null);
+      this.exitCamp();
+      this._startNightNow();
+    }
+    this._endNightTransition();
   },
 
   // 清空本波 → 黎明
@@ -382,6 +571,7 @@ DL.Game = {
     DL.Map.spawnResources(s);
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
     DL.Audio.dawn();
+    this.saveGame(true);   // 每天结束（天亮）自动存档
 
     // 第一章通关判定
     if (s.day > C.VICTORY_DAY && !s.victoryShown) {
@@ -539,6 +729,7 @@ DL.Game = {
       var k = e.key.toLowerCase();
       self.keys[k] = true;
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) >= 0) e.preventDefault();
+      if (self.nightTransition) { self.skipNightTransition(); return; }
       if (!self.state) return;
       var s = self.state;
       if (s.eventOpen || s.cinematic) return;
@@ -614,6 +805,7 @@ DL.Game = {
     s.nightBlend += (target - s.nightBlend) * Math.min(1, dt * 1.6);
     DL.Map.updateFx(s, dt);
 
+    if (this.nightTransition) { this._updateNightTransition(dt); return; }
     if (s.phase === 'gameover') return;
     if (s.eventOpen || s.cinematic) return;
 
