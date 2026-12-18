@@ -17,6 +17,7 @@ DL.UI = {
       phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'), actionHint: id('action-hint'),
       wood: id('hud-wood'), stone: id('hud-stone'), scrap: id('hud-scrap'),
       core: id('hud-core'), coreFill: id('hud-core-fill'),
+      shield: id('hud-shield'), shieldFill: id('hud-shield-fill'), shieldChip: id('shield-chip'),
       team: id('team-row'),
       banner: id('banner'), bannerTitle: id('banner-title'), bannerSub: id('banner-sub'),
       toast: id('toast'), buildHint: id('build-hint'),
@@ -99,6 +100,17 @@ DL.UI = {
     e.coreFill.style.width = (ratio * 100) + '%';
     e.coreFill.className = ratio < 0.3 ? 'low' : (ratio < 0.6 ? 'mid' : '');
 
+    // 庇护罩血条（诡物先攻罩，罩破才进营）
+    if (e.shield && e.shieldFill) {
+      var sMax = state.shieldMax || C.SHIELD_MAX_HP;
+      var sHp = Math.max(0, state.shieldHp || 0);
+      var sRatio = Math.max(0, Math.min(1, sHp / sMax));
+      this._set('shield', e.shield, sHp <= 0 ? '已破！' : Math.ceil(sHp) + ' / ' + sMax);
+      e.shieldFill.style.width = (sRatio * 100) + '%';
+      e.shieldFill.className = sRatio < 0.3 ? 'low' : (sRatio < 0.6 ? 'mid' : '');
+      if (e.shieldChip) e.shieldChip.classList.toggle('broken', sHp <= 0);
+    }
+
     this._set('goal', e.goal, '目标：守住 ' + C.VICTORY_DAY + ' 夜');
     this._refreshTeam(state);
     this._refreshBuild(state);
@@ -146,7 +158,8 @@ DL.UI = {
       }
       var afford = DL.Base.canAfford(state, c);
       var usable = day && afford;
-      if (type === 'repair' && state.coreHp >= state.coreMax) usable = false;
+      if (type === 'repair' && state.coreHp >= state.coreMax &&
+          (state.shieldHp || 0) >= (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)) usable = false;
       card.classList.toggle('sel', state.buildSel === type);
       card.classList.toggle('off', !usable);
     }

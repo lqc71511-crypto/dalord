@@ -23,11 +23,13 @@ DL.CONFIG = {
   GATHER_RANGE: 38,          // 采集距离
   GATHER_TICK: 0.20,         // 每 +1 资源的间隔（秒）
 
-  // 三种资源点：名字 / 总量 / 主色
+  // 四种资源点：名字 / 总量 / 主色 / 入账字段（物资箱轮流开出木/石/诡石）
+  // 全部资源点统一走「点击 → 自动赶路 → 到旁采集 → 耗时显示」流程。
   NODES: {
-    tree:  { name: '木材', amount: 14, color: '#6fbf7f' },
-    stone: { name: '石料', amount: 12, color: '#9fb0c6' },
-    scrap: { name: '诡石', amount: 10, color: '#ff5a4e' }
+    tree:  { name: '木材',   amount: 14, color: '#6fbf7f', res: 'wood' },
+    stone: { name: '石料',   amount: 12, color: '#9fb0c6', res: 'stone' },
+    scrap: { name: '诡石',   amount: 10, color: '#ff5a4e', res: 'scrap' },
+    crate: { name: '物资箱', amount: 9,  color: '#e8b45a', res: 'mixed' }
   },
 
   // 可建造物（cost 会被「灰烬」被动打折，计算在 base.js）
@@ -35,7 +37,8 @@ DL.CONFIG = {
     tower:  { name: '箭塔', wood: 20, stone: 10, scrap: 0,  hp: 85,  range: 152, dmg: 9, cd: 0.55 },
     wall:   { name: '拒马土墙',   wood: 8,  stone: 10, scrap: 0,  hp: 175 },
     gen:    { name: '火脉阵眼', wood: 15, stone: 10, scrap: 10, hp: 60 },
-    repair: { name: '添薪续火', wood: 15, stone: 10, scrap: 0, heal: 25 }
+    // 添薪续火：耗木/石/诡石，同时回诡火并修复庇护罩（罩破也能重撑）
+    repair: { name: '添薪续火', wood: 10, stone: 5, scrap: 2, heal: 25, shieldHeal: 70 }
   },
   GEN_RATE: 0.20,            // 每座火脉阵眼：全部箭塔射速 +20%
   GEN_DMG: 0.15,             // 每座火脉阵眼：全部箭塔伤害 +15%
@@ -45,6 +48,8 @@ DL.CONFIG = {
   BUILD_CLICK_RADIUS: 34,    // 点击放置的判定半径
   SHIELD_RADIUS: 168,        // 庇护罩光圈半径（2D 俯视，光圈边缘即生死线）
   SHIELD_RED_BUILDINGS: 5,   // 建筑数达到此值，庇护罩由蓝白小罩升为红色大罩
+  SHIELD_MAX_HP: 340,        // 庇护罩血量：诡物必须先攻破护罩才能进营
+  SHIELD_DAWN_RESTORE: 0.45, // 黎明护罩自动恢复比例（其余靠添薪续火修）
 
   // 敌人原型（实际血量/速度/伤害按天数在 enemyStats 里成长）
   ENEMY: {

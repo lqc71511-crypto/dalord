@@ -2,10 +2,11 @@
 window.DL = window.DL || {};
 
 DL.Map = {
-  // 每天黎明刷新资源点（木材/石料/诡石），避开祭坛与彼此
+  // 每天黎明刷新资源点（木材/石料/诡石/物资箱），避开祭坛与彼此。
+  // 四种物资全部在罩外荒原，点击后林夜自动赶路过去采集。
   spawnResources: function (state) {
     var C = DL.CONFIG;
-    var defs = ['tree', 'tree', 'tree', 'stone', 'stone', 'scrap', 'scrap', 'scrap'];
+    var defs = ['tree', 'tree', 'tree', 'stone', 'stone', 'stone', 'scrap', 'scrap', 'crate', 'crate'];
     state.nodes = [];
     for (var i = 0; i < defs.length; i++) {
       var type = defs[i], x = 0, y = 0, ok = false;
@@ -64,11 +65,22 @@ DL.Map = {
         if (n.cd <= 0) {
           n.cd = C.GATHER_TICK / buffs.gatherMul;
           n.remain -= 1;
+          // 入账：物资箱轮流开出木材/石料/诡石，其余按配置 res 字段
+          var resField = C.NODES[n.type].res;
           var resName = C.NODES[n.type].name;
-          state[n.type === 'tree' ? 'wood' : n.type] += 1;
-          this.addFloat(state, n.x + (Math.random() * 16 - 8), n.y - 20, '+1 ' + resName, C.NODES[n.type].color);
-          DL.UI.flashResource(state, n.type);
-          DL.Audio.gather();
+          if (resField === 'mixed') {
+            var cycle = [['wood', '木材', '#6fbf7f'], ['stone', '石料', '#9fb0c6'], ['scrap', '诡石', '#ff5a4e']];
+            var got = cycle[(n.max - n.remain - 1) % 3];
+            resField = got[0]; resName = got[1];
+            state[resField] += 1;
+            this.addFloat(state, n.x + (Math.random() * 16 - 8), n.y - 20, '+1 ' + resName, got[2]);
+            DL.UI.flashResource(state, resField === 'wood' ? 'tree' : resField);
+          } else {
+            state[resField] += 1;
+            this.addFloat(state, n.x + (Math.random() * 16 - 8), n.y - 20, '+1 ' + resName, C.NODES[n.type].color);
+            DL.UI.flashResource(state, n.type);
+          }
+          DL.Audio.gather(n.type);
           if (n.remain <= 0) {
             this.addSparks(state, n.x, n.y, C.NODES[n.type].color, 6);
             state.nodes.splice(i, 1);
@@ -219,6 +231,53 @@ DL.Map = {
       ctx.fillRect(fx - 1.6, fy - 5, 3.2, 8);
     }
 
+    // 大色块肌理：土丘/冻土的明暗斑驳（种子固定）
+    for (i = 0; i < 34; i++) {
+      var mx = this._seedRand(i * 23 + 90) * C.WORLD_W;
+      var my = this._seedRand(i * 29 + 91) * C.WORLD_H;
+      var mr = 42 + this._seedRand(i * 31 + 92) * 86;
+      var mg2 = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
+      var tone = i % 2 ? '120,96,58' : '52,44,34';
+      mg2.addColorStop(0, 'rgba(' + tone + ',' + (0.13 - nb * 0.05) + ')');
+      mg2.addColorStop(1, 'rgba(' + tone + ',0)');
+      ctx.fillStyle = mg2;
+      ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    }
+    // 远山剪影（画面上沿，雪山+残塔，压出纵深）
+    ctx.fillStyle = 'rgba(24,32,48,' + (0.55 + nb * 0.25) + ')';
+    ctx.beginPath();
+    ctx.moveTo(0, 64);
+    var peaks = [[70, 26], [150, 48], [235, 18], [330, 44], [430, 24], [540, 50], [650, 20], [760, 46], [860, 28], [960, 52]];
+    for (i = 0; i < peaks.length; i++) ctx.lineTo(peaks[i][0], peaks[i][1]);
+    ctx.lineTo(C.WORLD_W, 64); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(215,226,238,' + (0.5 - nb * 0.18) + ')';
+    [[235, 18], [650, 20], [430, 24], [860, 28]].forEach(function (pk) {
+      ctx.beginPath();
+      ctx.moveTo(pk[0] - 13, pk[1] + 12); ctx.lineTo(pk[0], pk[1]); ctx.lineTo(pk[0] + 13, pk[1] + 12);
+      ctx.lineTo(pk[0] + 4, pk[1] + 8); ctx.lineTo(pk[0], pk[1] + 12); ctx.lineTo(pk[0] - 5, pk[1] + 7);
+      ctx.closePath(); ctx.fill();
+    });
+    // 石板路：南门 → 祭坛的踏石 + 环祭坛小径
+    for (i = 0; i < 9; i++) {
+      var py2 = C.CORE_Y + 52 + i * 27;
+      var px2 = C.CORE_X + Math.sin(i * 1.15) * 9;
+      ctx.fillStyle = 'rgba(104,110,118,' + (0.75 - nb * 0.3) + ')';
+      ctx.beginPath(); ctx.ellipse(px2, py2, 15 - i * 0.5, 6.5, Math.sin(i) * 0.14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(205,216,226,' + (0.28 - nb * 0.1) + ')';
+      ctx.beginPath(); ctx.ellipse(px2 - 4, py2 - 2, 7, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(170,148,108,' + (0.20 - nb * 0.08) + ')';
+    ctx.lineWidth = 13; ctx.setLineDash([9, 7]);
+    ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, 126, 126 * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // 脚印（雪地里通向营地的小路印记）
+    ctx.fillStyle = 'rgba(30,24,18,' + (0.35 - nb * 0.14) + ')';
+    for (i = 0; i < 16; i++) {
+      var fx2 = C.CORE_X - 14 + (i % 2 ? 9 : -2) + Math.sin(i * 0.8) * 7;
+      var fy2 = C.CORE_Y + 70 + i * 13;
+      ctx.beginPath(); ctx.ellipse(fx2, fy2, 2.2, 3.6, 0.25, 0, Math.PI * 2); ctx.fill();
+    }
+
     // 昼夜色调罩
     ctx.fillStyle = 'rgba(90,107,115,' + (0.10 - nb * 0.06) + ')';   // 青灰雾光
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
@@ -264,10 +323,25 @@ DL.Map = {
       ctx.fillStyle = 'rgba(226,234,240,0.75)';
       ctx.beginPath(); ctx.ellipse(-13, -10, 11, 4.4, -0.25, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(15, 10, 9, 3.8, 0.2, 0, Math.PI * 2); ctx.fill();
-      // 暖窗
+      // 暖窗（十字窗棂）+ 木门
       ctx.fillStyle = '#ffc06a'; ctx.fillRect(9, 11, 8, 6);
-      ctx.strokeStyle = '#3a2a18'; ctx.strokeRect(9, 11, 8, 6);
+      ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1.2; ctx.strokeRect(9, 11, 8, 6);
+      ctx.beginPath(); ctx.moveTo(13, 11); ctx.lineTo(13, 17); ctx.moveTo(9, 14); ctx.lineTo(17, 14); ctx.stroke();
+      ctx.fillStyle = '#3c2a18'; ctx.fillRect(-17, 6, 9, 11);
+      ctx.strokeStyle = '#241708'; ctx.strokeRect(-17, 6, 9, 11);
+      ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(-9.6, 11.5, 1.2, 0, Math.PI * 2); ctx.fill();
+      // 石烟囱
+      ctx.fillStyle = '#5a6068'; ctx.fillRect(15, -15, 7, 9);
+      ctx.fillStyle = '#454b54'; ctx.fillRect(14, -16.5, 9, 2.6);
       ctx.restore();
+      // 炊烟（确定性上升飘散，白天更明显）
+      for (var sm = 0; sm < 4; sm++) {
+        var sp = (t * 0.16 + sm / 4 + x * 0.01) % 1;
+        ctx.fillStyle = 'rgba(205,215,226,' + ((1 - sp) * (0.30 - nb * 0.12)) + ')';
+        ctx.beginPath();
+        ctx.ellipse(x + 18 * s + Math.sin(sp * 6 + x) * 6 + sp * 14, y - 20 * s - sp * 44, 3.5 + sp * 8, 2.6 + sp * 5.5, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (nb > 0.05) { // 夜里窗光晕
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         var wg = ctx.createRadialGradient(x + 12 * s, y + 14 * s, 0, x + 12 * s, y + 14 * s, 30 * s);
@@ -292,6 +366,17 @@ DL.Map = {
       ctx.fillStyle = '#ffb45e';   // 帐口暖光
       ctx.beginPath(); ctx.moveTo(-5, 21); ctx.lineTo(0, 9); ctx.lineTo(5, 21); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#4a3421'; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+      // 帐篷风绳 + 地钉
+      ctx.strokeStyle = 'rgba(70,56,38,0.8)'; ctx.lineWidth = 1;
+      for (var ri = 0; ri < 4; ri++) {
+        var ra = ri / 4 * Math.PI * 2 + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ra) * 17, Math.sin(ra) * 17);
+        ctx.lineTo(Math.cos(ra) * 29, Math.sin(ra) * 29);
+        ctx.stroke();
+        ctx.fillStyle = '#4a3421';
+        ctx.fillRect(Math.cos(ra) * 29 - 1, Math.sin(ra) * 29 - 1, 2.4, 2.4);
+      }
       ctx.restore();
     }
     function barrels(x, y) {
@@ -332,6 +417,13 @@ DL.Map = {
       ctx.strokeStyle = '#43301e'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(x - 15, y + 4); ctx.lineTo(x - 15, y - 20); ctx.moveTo(x + 15, y + 4); ctx.lineTo(x + 15, y - 20); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x - 17, y - 20); ctx.lineTo(x + 17, y - 20); ctx.stroke();
+      // 辘轳绳 + 木桶
+      ctx.strokeStyle = 'rgba(40,30,20,0.9)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x, y - 20); ctx.lineTo(x, y - 6); ctx.stroke();
+      ctx.fillStyle = '#6b4a2f';
+      ctx.beginPath(); ctx.moveTo(x - 4.6, y - 7); ctx.lineTo(x + 4.6, y - 7); ctx.lineTo(x + 3.6, y - 1); ctx.lineTo(x - 3.6, y - 1); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(150,200,240,0.7)'; ctx.fillRect(x - 4.2, y - 7.4, 8.4, 1.6);
     }
     function cart(x, y, rot) {
       shadow(x, y, 26, 10);
@@ -524,7 +616,7 @@ DL.Map = {
         ctx.fillStyle = '#95a5bd';
         ctx.beginPath();
         ctx.moveTo(n.x - 2, n.y - 13); ctx.lineTo(n.x + 9, n.y - 8); ctx.lineTo(n.x + 1, n.y - 1); ctx.closePath(); ctx.fill();
-      } else {
+      } else if (n.type === 'scrap') {
         // 诡石矿簇：红色多面宝石，刻符纹，泛红光（击杀诡物亦掉落）
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -554,6 +646,43 @@ DL.Map = {
           ctx.closePath(); ctx.fill();
           ctx.restore();
         }
+      } else {
+        // 物资箱：木箱 + 铁箍 + 封条 + 里面露出的物资（布包/罐子）
+        ctx.fillStyle = '#6b4a2f';
+        ctx.fillRect(n.x - 15, n.y - 9, 30, 19);
+        ctx.fillStyle = '#7d5836';
+        ctx.fillRect(n.x - 15, n.y - 9, 30, 6);
+        ctx.strokeStyle = '#43301e'; ctx.lineWidth = 1.6;
+        ctx.strokeRect(n.x - 15, n.y - 9, 30, 19);
+        ctx.beginPath();
+        ctx.moveTo(n.x - 15, n.y - 3); ctx.lineTo(n.x + 15, n.y - 3);
+        ctx.moveTo(n.x - 15, n.y + 4); ctx.lineTo(n.x + 15, n.y + 4);
+        ctx.stroke();
+        // 铁箍
+        ctx.fillStyle = '#3c4149';
+        ctx.fillRect(n.x - 11, n.y - 9, 3.4, 19);
+        ctx.fillRect(n.x + 7.6, n.y - 9, 3.4, 19);
+        // 封条 + 锁扣
+        ctx.fillStyle = '#e8dcc0';
+        ctx.fillRect(n.x - 3, n.y - 9, 6, 12);
+        ctx.fillStyle = '#b3232a';
+        ctx.beginPath(); ctx.arc(n.x, n.y - 1, 2.6, 0, Math.PI * 2); ctx.fill();
+        // 箱顶物资：布包与陶罐
+        ctx.fillStyle = '#8a7a52';
+        ctx.beginPath(); ctx.ellipse(n.x - 8, n.y - 12, 6, 4.6, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#9a5f3c';
+        ctx.beginPath(); ctx.ellipse(n.x + 8, n.y - 12, 4.6, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#6e4026';
+        ctx.fillRect(n.x + 6.2, n.y - 19, 3.6, 3);
+        // 金色微光提示可拾取
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var cg = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, 30);
+        cg.addColorStop(0, 'rgba(232,180,90,0.20)');
+        cg.addColorStop(1, 'rgba(232,180,90,0)');
+        ctx.fillStyle = cg;
+        ctx.fillRect(n.x - 30, n.y - 30, 60, 60);
+        ctx.restore();
       }
 
       // 采集进度环（剩余量）
@@ -570,6 +699,19 @@ DL.Map = {
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(n.x, n.y, 25 + (0.3 - n.pulse) * 20, 0, Math.PI * 2); ctx.stroke();
       }
+
+      // 物资名称 + 剩余量标签（点之前就知道采什么、还剩多少）
+      ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      var label = C.NODES[n.type].name + ' ×' + n.remain;
+      var tw = ctx.measureText ? ctx.measureText(label).width : 44;
+      ctx.fillStyle = 'rgba(5,8,14,0.62)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(n.x - tw / 2 - 6, n.y + 22, tw + 12, 16, 8);
+      else ctx.rect(n.x - tw / 2 - 6, n.y + 22, tw + 12, 16);
+      ctx.fill();
+      ctx.fillStyle = col;
+      ctx.fillText(label, n.x, n.y + 34);
     }
   },
 

@@ -249,6 +249,7 @@ DL.Game = {
       v: 1, savedAt: Date.now(),
       day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap,
       coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
+      shieldHp: Math.ceil(s.shieldHp || 0), shieldMax: s.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
       buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp) }; }),
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
       lost: s.lost.slice(), dmgBonus: s.dmgBonus, kills: s.kills,
@@ -278,6 +279,9 @@ DL.Game = {
     s.day = d.day; s.wood = d.wood | 0; s.stone = d.stone | 0; s.scrap = d.scrap | 0;
     s.coreMax = d.coreMax || C.CORE_MAX_HP;
     s.coreHp = Math.max(1, Math.min(s.coreMax, d.coreHp || s.coreMax));
+    s.shieldMax = d.shieldMax || C.SHIELD_MAX_HP;
+    s.shieldHp = Math.max(0, Math.min(s.shieldMax,
+      typeof d.shieldHp === 'number' ? d.shieldHp : s.shieldMax));
     s.heroes = (d.heroes || []).filter(function (h) { return DL.Heroes.def(h.id); })
       .map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; });
     s.lost = (d.lost || []).filter(function (id) { return DL.Heroes.def(id); });
@@ -309,6 +313,7 @@ DL.Game = {
     DL.UI.hideModal();
     this.exitCamp();
     DL.Audio.click();
+    DL.Audio.setMusicMode('day');
     DL.UI.banner(title, sub, 'normal');
   },
 
@@ -353,6 +358,8 @@ DL.Game = {
       dayTimer: C.DAY_DURATION,
       wood: 50, stone: 34, scrap: 14,
       coreHp: C.CORE_MAX_HP, coreMax: C.CORE_MAX_HP,
+      shieldHp: C.SHIELD_MAX_HP, shieldMax: C.SHIELD_MAX_HP,
+      shieldFx: [], shieldFlash: 0, _shieldWarned: false,
       player: DL.createPlayer(),
       nodes: [], buildings: [], enemies: [], tracers: [],
       floaters: [], particles: [],
@@ -598,7 +605,7 @@ DL.Game = {
     s.buildSel = null;
     DL.UI.buildHint(false);
     if (!this.nightTransition) DL.Audio.night();
-    DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜', total + ' 道身影正从黑雾里靠近光圈', 'night');
+    DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜', total + ' 道身影扑向庇护罩——罩不破，它们进不来', 'night');
   },
 
   _renderNightTransition: function () {
@@ -668,9 +675,15 @@ DL.Game = {
     var buffs = DL.Heroes.buffs(s);
     var heal = C.DAWN_HEAL + buffs.dawnHeal;
     s.coreHp = Math.min(s.coreMax, s.coreHp + heal);
+    // 黎明护罩自动恢复一部分（破罩也能重新撑起一部分，其余靠添薪修）
+    s.shieldMax = s.shieldMax || C.SHIELD_MAX_HP;
+    var shieldRestore = Math.round(s.shieldMax * C.SHIELD_DAWN_RESTORE);
+    s.shieldHp = Math.min(s.shieldMax, (s.shieldHp || 0) + shieldRestore);
+    s.shieldFx = []; s._shieldWarned = false;
     s.player.hp = s.player.maxHp;
     DL.Map.spawnResources(s);
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
+    DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#8fd4ff');
     DL.Audio.dawn();
     this.saveGame(true);   // 每天结束（天亮）自动存档
 
@@ -706,6 +719,7 @@ DL.Game = {
     s.buildSel = null;
     DL.UI.buildHint(false);
     DL.UI.hideEvent();
+    DL.Audio.setMusicMode('off');
     DL.Audio.hero();
     this.recordBest(s.day);
     var self = this;
@@ -747,7 +761,7 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 诡石资源点会自动赶到旁边采集，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，箭塔与你自动迎敌，誓死守住诡火——光圈边缘即生死线。火脉阵眼为全塔供能加速；拒马土墙挡在前面替祭坛挨打。守满 7 夜通关第一章。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 诡石 / 物资箱等全部物资都会自动赶到旁边采集（物资箱轮流开出木、石、诡石），赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：诡潮从黑雾涌来，先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。火脉阵眼为全塔供能加速；拒马土墙挡在前面替祭坛挨打。守满 7 夜通关第一章。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集（WASD 亦可）' },
         { k: '建造', v: '1-4 选卡 → 点槽位' },

@@ -176,6 +176,110 @@ try {
   assert.strictEqual(G.formatClock(G.clockMinutes(st4)), '18:00');
   console.log('点击移动/时钟断言通过 | 点地面/点资源采集耗时/06:00-18:00自动入夜/无2D摇杆');
 
+
+  // ---- v3.9 全物资赶路采集 + 诡物攻罩 + 音乐音效 ----
+  var st5 = G.state;
+  st5.phase = 'day'; st5.view = '2d'; st5.eventOpen = false; st5.cinematic = false;
+  st5.heroes = []; st5.buildSel = null; st5.dayTimer = DL.CONFIG.DAY_DURATION;
+  // 每天刷新应包含四种物资
+  DL.Map.spawnResources(st5);
+  ['tree','stone','scrap','crate'].forEach(function (tp) {
+    assert.ok(st5.nodes.some(n => n.type === tp), '刷新应包含物资: ' + tp);
+  });
+  assert.strictEqual(DL.CONFIG.NODES.crate.name, '物资箱');
+  // 逐一验证：点击 → 自动赶路 → 采集 → 资源增加 + 耗时显示
+  ['tree','stone','scrap','crate'].forEach(function (tp) {
+    var amount = tp === 'crate' ? 3 : 4;
+    var nd = { type: tp, x: 720, y: 420, remain: amount, max: amount, cd: 0, pulse: 0 };
+    st5.nodes = [nd];
+    st5.phase = 'day'; st5.dayTimer = DL.CONFIG.DAY_DURATION;
+    st5.player.x = 480; st5.player.y = 420;
+    var before = { wood: st5.wood, stone: st5.stone, scrap: st5.scrap };
+    var clockB = G.clockMinutes(st5);
+    G.onCanvasClick(nd.x, nd.y);
+    assert.ok(st5.moveTarget && st5.moveTarget.node === nd, tp + ' 点击应锁定赶路目标');
+    assert.ok(els['toast'].textContent.includes(DL.CONFIG.NODES[tp].name), tp + ' 应提示物资名');
+    assert.ok(els['toast'].textContent.includes('赶路约'), tp + ' 应提示赶路耗时');
+    assert.ok(st5.actionText.includes('赶去采集'), tp + ' 应常显赶路状态: ' + st5.actionText);
+    for (let i = 0; i < 200 && st5.nodes.indexOf(nd) >= 0 && st5.phase === 'day'; i++) G.update(0.05);
+    assert.strictEqual(st5.nodes.indexOf(nd), -1, tp + ' 应采完');
+    if (tp === 'tree') assert.strictEqual(st5.wood, before.wood + amount, '木材应增加');
+    if (tp === 'stone') assert.strictEqual(st5.stone, before.stone + amount, '石料应增加');
+    if (tp === 'scrap') assert.strictEqual(st5.scrap, before.scrap + amount, '诡石应增加');
+    if (tp === 'crate') {
+      assert.strictEqual(st5.wood, before.wood + 1, '物资箱应开出木材');
+      assert.strictEqual(st5.stone, before.stone + 1, '物资箱应开出石料');
+      assert.strictEqual(st5.scrap, before.scrap + 1, '物资箱应开出诡石');
+    }
+    assert.ok(G.clockMinutes(st5) > clockB, tp + ' 赶路采集应消耗游戏时间');
+    assert.ok(st5.player.x > 650, tp + ' 林夜应赶到物资旁 x=' + st5.player.x);
+  });
+  console.log('全物资断言通过 | 树/石头/诡石/物资箱 点击赶路采集耗时入账');
+
+  // 护罩：诡物被挡在罩外攻罩，罩不破不伤建筑/诡火；破罩后才进营
+  st5.phase = 'day'; st5.view = '2d'; st5.buildings = []; st5.enemies = []; st5.wave = null;
+  st5.coreHp = st5.coreMax; st5.shieldMax = DL.CONFIG.SHIELD_MAX_HP; st5.shieldHp = 120;
+  st5.player.x = DL.CONFIG.CORE_X; st5.player.y = DL.CONFIG.CORE_Y + 40;
+  G.beginNight();
+  assert.strictEqual(DL.Audio.musicMode, 'night', '入夜应切夜晚音乐');
+  st5.wave.spawned = st5.wave.total; // 不再刷怪，只测这一只
+  var R5 = DL.Base.shieldRadius(st5);
+  var foe = { type: 'walker', name: '雾行尸', x: DL.CONFIG.CORE_X + R5 + 130, y: DL.CONFIG.CORE_Y,
+    hp: 9999, maxHp: 9999, speed: 60, dmg: 8, r: 11, cd: 0.5, atkCd: 0, hit: 0, angle: 0, bob: 0, color: '#5a6b73' };
+  st5.enemies = [foe];
+  var coreBefore = st5.coreHp;
+  for (let i = 0; i < 160; i++) {
+    G.update(0.05);
+    var dc = Math.hypot(foe.x - DL.CONFIG.CORE_X, foe.y - DL.CONFIG.CORE_Y);
+    assert.ok(dc >= R5 - 1, '罩未破诡物不应进罩 dist=' + dc + ' R=' + R5);
+  }
+  assert.ok(st5.shieldHp < 120, '诡物应攻击护罩 shieldHp=' + st5.shieldHp);
+  assert.strictEqual(st5.coreHp, coreBefore, '罩未破诡火不应受伤');
+  DL.UI.update(st5);
+  assert.ok(els['hud-shield'].textContent.includes('/'), 'HUD应显示护罩血量: ' + els['hud-shield'].textContent);
+  assert.ok(fs2.readFileSync('index.html', 'utf8').includes('id="hud-shield"'), '护罩HUD应在index.html');
+  // 打破护罩 → 警示 + 诡物进营
+  st5.shieldHp = 4; foe.atkCd = 0;
+  for (let i = 0; i < 20 && st5.shieldHp > 0; i++) G.update(0.05);
+  assert.strictEqual(st5.shieldHp, 0, '护罩应被攻破');
+  assert.ok(els['banner-title'].textContent.includes('庇护罩碎了'), '破罩应有横幅警示');
+  DL.UI.update(st5);
+  assert.strictEqual(els['hud-shield'].textContent, '已破！');
+  var entered = false;
+  for (let i = 0; i < 120; i++) {
+    G.update(0.05);
+    if (Math.hypot(foe.x - DL.CONFIG.CORE_X, foe.y - DL.CONFIG.CORE_Y) < R5 - 20) { entered = true; break; }
+  }
+  assert.ok(entered, '罩破后诡物应能进营');
+  console.log('攻罩断言通过 | 罩外攻罩/不伤诡火/HUD血量/破罩警示/破后进营');
+
+  // 添薪续火修复护罩（耗诡石）+ 黎明自动恢复
+  st5.phase = 'day'; st5.enemies = []; st5.wave = null;
+  st5.coreHp = st5.coreMax; st5.shieldHp = 0;
+  st5.wood = 50; st5.stone = 50; st5.scrap = 10;
+  assert.strictEqual(DL.Base.repairCore(st5), true, '破罩后添薪应可重撑');
+  assert.strictEqual(st5.shieldHp, DL.CONFIG.BUILD.repair.shieldHeal);
+  assert.strictEqual(st5.scrap, 8, '添薪应消耗诡石');
+  var shieldBeforeDawn = st5.shieldHp;
+  st5.day = 1; st5.phase = 'night';
+  G.endNight();
+  assert.ok(st5.shieldHp > shieldBeforeDawn, '黎明护罩应自动恢复');
+  assert.strictEqual(DL.Audio.musicMode, 'day', '黎明应切白天音乐');
+  if (st5.eventOpen) G.closeEvent();
+  console.log('护罩修复断言通过 | 添薪耗诡石重撑/黎明恢复/昼夜音乐切换');
+
+  // 音效齐全且无音频环境不崩；静音开关保留
+  ['gather','build','shoot','shieldHit','shieldBreak','shieldRepair','night','dawn','victory','coreHurt','death']
+    .forEach(function (fn) { assert.strictEqual(typeof DL.Audio[fn], 'function', '音效缺失: ' + fn); });
+  DL.Audio.gather('tree'); DL.Audio.gather('stone'); DL.Audio.gather('scrap'); DL.Audio.gather('crate');
+  DL.Audio.shieldHit(); DL.Audio.shieldBreak(); DL.Audio.build(); DL.Audio.shoot();
+  assert.strictEqual(DL.Audio.setMusicMode('day'), 'day');
+  assert.strictEqual(DL.Audio.setMusicMode('night'), 'night');
+  assert.strictEqual(DL.Audio.setMusicMode('off'), 'off');
+  var mutedNow = DL.Audio.toggleMute();
+  assert.strictEqual(DL.Audio.toggleMute(), !mutedNow, '静音开关应可切换');
+  console.log('音乐音效断言通过 | 昼夜BGM模式/分物资采集音/撞罩破罩音/静音开关');
+
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;
   G.beginNight();

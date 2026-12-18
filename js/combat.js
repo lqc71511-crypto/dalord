@@ -13,6 +13,7 @@ DL.Combat = {
       interval: Math.max(0.55, 1.5 - state.day * 0.1)
     };
     state.enemies = [];
+    state._shieldWarned = false;
     state.phase = 'night';
     return list.length;
   },
@@ -40,9 +41,39 @@ DL.Combat = {
     });
     w.spawned++;
     if (type === 'boss') {
-      DL.Game.banner('诡将 · 无面', '它骑着骨马来了。守住诡火。', 'danger');
+      DL.UI.banner('诡将 · 无面', '它骑着骨马来了。守住诡火。', 'danger');
       state.shake = 0.6;
       DL.Audio.hero();
+    }
+  },
+
+  // 诡物撞罩：护罩掉血 + 涟漪/火花/音效；罩破瞬间全营警示
+  damageShield: function (state, enemy) {
+    var C = DL.CONFIG;
+    if (!DL.Base.shieldAlive(state)) return;
+    state.shieldHp = Math.max(0, state.shieldHp - enemy.dmg);
+    state.shieldFlash = 0.22;
+    var ang = Math.atan2(enemy.y - C.CORE_Y, enemy.x - C.CORE_X);
+    var R = DL.Base.shieldRadius(state);
+    var hx = C.CORE_X + Math.cos(ang) * R;
+    var hy = C.CORE_Y + Math.sin(ang) * R * 0.94;
+    state.shieldFx = state.shieldFx || [];
+    state.shieldFx.push({ angle: ang, life: 0.45, max: 0.45 });
+    if (state.shieldFx.length > 24) state.shieldFx.shift();
+    DL.Map.addSparks(state, hx, hy, '#bfe6ff', 5);
+    DL.Map.addFloat(state, hx, hy - 14, '护罩 -' + enemy.dmg, '#8fd4ff');
+    state.shake = Math.max(state.shake, 0.12);
+    DL.Audio.shieldHit();
+    if (state.shieldHp <= 0) {
+      state.shake = Math.max(state.shake, 0.55);
+      DL.Map.addSparks(state, hx, hy, '#dff2ff', 30);
+      DL.Audio.shieldBreak();
+      DL.UI.banner('庇护罩碎了！', '诡物冲进来了——守住建筑与诡火！', 'danger');
+      DL.UI.toast(state, '庇护罩已破 · 白天添薪续火可重撑');
+    } else if (state.shieldHp <= (state.shieldMax || C.SHIELD_MAX_HP) * 0.25 && !state._shieldWarned) {
+      state._shieldWarned = true;
+      DL.UI.toast(state, '护罩快撑不住了！');
+      DL.Audio.coreHurt();
     }
   },
 
@@ -115,11 +146,40 @@ DL.Combat = {
     for (var k = 0; k < state.enemies.length; k++) {
       var e = state.enemies[k];
       if (e.hit > 0) e.hit -= dt;
+      if (e.lunge > 0) e.lunge -= dt;
       e.bob += dt * 6;
       e.atkCd -= dt;
       e.angle = Math.atan2(C.CORE_Y - e.y, C.CORE_X - e.x);
 
-      // 附近有建筑就先拆建筑（拒马挡路，箭塔和阵眼也会被啃）
+      // 庇护罩未破：诡物被挡在罩外，必须先攻击护罩，进不了营。
+      // （已在罩内的诡物不受此限——正常生成都在罩外。）
+      var dCenter = Math.hypot(C.CORE_X - e.x, C.CORE_Y - e.y);
+      if (DL.Base.shieldAlive(state)) {
+        var R = DL.Base.shieldRadius(state);
+        var stopD = R + e.r * 0.55;
+        if (dCenter > R - e.r) {
+          if (dCenter > stopD + 2) {
+            // 还没到罩边：逼近，但绝不穿罩（钳制在罩外）
+            var nx = e.x + Math.cos(e.angle) * e.speed * dt;
+            var ny = e.y + Math.sin(e.angle) * e.speed * dt;
+            var nd = Math.hypot(C.CORE_X - nx, C.CORE_Y - ny);
+            if (nd < stopD) {
+              var ux = (nx - C.CORE_X) / (nd || 1), uy = (ny - C.CORE_Y) / (nd || 1);
+              nx = C.CORE_X + ux * stopD;
+              ny = C.CORE_Y + uy * stopD;
+            }
+            e.x = nx; e.y = ny;
+          } else if (e.atkCd <= 0) {
+            // 贴罩攻击：撞罩掉血，涟漪+音效在 damageShield 里
+            e.atkCd = e.cd;
+            e.lunge = 0.18;
+            this.damageShield(state, e);
+          }
+          continue;
+        }
+      }
+
+      // 罩破后进营：附近有建筑就先拆建筑（拒马挡路，箭塔和阵眼也会被啃）
       var ob = null, bestD = 14;
       for (var b = 0; b < state.buildings.length; b++) {
         var bd = Math.hypot(state.buildings[b].x - e.x, state.buildings[b].y - e.y) - e.r - 12;
@@ -204,14 +264,15 @@ DL.Combat = {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       var eg = ctx.createRadialGradient(e.x, e.y - r * 0.25, 0, e.x, e.y - r * 0.25, r * 1.6);
-      eg.addColorStop(0, 'rgba(' + eyeRgb + ',0.20)');
+      eg.addColorStop(0, 'rgba(' + eyeRgb + ',0.34)');
       eg.addColorStop(1, 'rgba(' + eyeRgb + ',0)');
       ctx.fillStyle = eg;
       ctx.fillRect(e.x - r * 2, e.y - r * 2, r * 4, r * 4);
       ctx.restore();
 
       ctx.save();
-      ctx.translate(e.x, e.y + bob);
+      var lungeOff = e.lunge > 0 ? Math.sin((0.18 - e.lunge) / 0.18 * Math.PI) * 7 : 0;
+      ctx.translate(e.x + Math.cos(e.angle) * lungeOff, e.y + bob + Math.sin(e.angle) * lungeOff);
       ctx.rotate(e.angle);
 
       if (e.type === 'runner') {
@@ -339,6 +400,10 @@ DL.Combat = {
       }
       ctx.restore();
 
+      // 轮廓冷光：夜里也能一眼看清诡物贴在罩外
+      ctx.strokeStyle = 'rgba(170,215,255,0.4)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + bob, r * 1.12, r * 0.98, e.angle, 0, Math.PI * 2); ctx.stroke();
       DL.drawBar(ctx, e.x - r - 4, e.y - r - 13, (r + 4) * 2, e.type === 'boss' ? 5 : 3, e.hp / e.maxHp, '#e0604a');
     }
   }

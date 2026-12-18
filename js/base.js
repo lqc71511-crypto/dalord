@@ -73,27 +73,42 @@ DL.Base = {
     return true;
   },
 
-  // 添薪续火：白天可用，消耗木石为诡火续命
+  // 添薪续火：白天可用，耗木/石/诡石，同时回诡火 + 修复庇护罩
   repairCore: function (state) {
     if (state.phase !== 'day') return false;
     var cfg = DL.CONFIG.BUILD.repair;
-    if (state.coreHp >= state.coreMax) {
+    var shieldMax = state.shieldMax || DL.CONFIG.SHIELD_MAX_HP;
+    if (state.coreHp >= state.coreMax && (state.shieldHp || 0) >= shieldMax) {
       DL.Audio.deny();
-      DL.UI.toast(state, '诡火正旺，无需添薪');
+      DL.UI.toast(state, '诡火正旺、护罩完好，无需添薪');
       return false;
     }
     var c = this.cost(state, 'repair');
     if (!this.canAfford(state, c)) {
       DL.Audio.deny();
-      DL.UI.toast(state, '材料不足：添薪续火需要 ' + c.wood + ' 木 / ' + c.stone + ' 石');
+      DL.UI.toast(state, '材料不足：添薪续火需要 ' + c.wood + ' 木 / ' + c.stone + ' 石 / ' + c.scrap + ' 诡石');
       return false;
     }
     this.pay(state, c);
+    var wasBroken = (state.shieldHp || 0) <= 0;
     state.coreHp = Math.min(state.coreMax, state.coreHp + cfg.heal);
+    state.shieldMax = shieldMax;
+    state.shieldHp = Math.min(shieldMax, (state.shieldHp || 0) + cfg.shieldHeal);
     DL.Audio.build();
+    DL.Audio.shieldRepair();
     DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 46, '+' + cfg.heal + ' 诡火', '#ffb45e');
-    DL.UI.toast(state, '添薪完成，诡火 +' + cfg.heal);
+    DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 64,
+      (wasBroken ? '护罩重撑 +' : '护罩 +') + cfg.shieldHeal, '#8fd4ff');
+    DL.UI.toast(state, '添薪完成，诡火 +' + cfg.heal + ' · 护罩 +' + cfg.shieldHeal);
     return true;
+  },
+
+  // 庇护罩当前半径（大罩更大，诡物攻罩判定与绘制共用）
+  shieldRadius: function (state) {
+    return DL.CONFIG.SHIELD_RADIUS * (this.shieldTier(state) === 2 ? 1.14 : 1);
+  },
+  shieldAlive: function (state) {
+    return (state.shieldHp || 0) > 0;
   },
 
   // 箭塔当前有效属性（火脉阵眼加成 + 灰烬被动 + 燃命全局加成）
@@ -116,6 +131,14 @@ DL.Base = {
       var b = state.buildings[i];
       if (b.flash > 0) b.flash -= dt;
     }
+    // 护罩受击涟漪衰减
+    if (state.shieldFx) {
+      for (i = state.shieldFx.length - 1; i >= 0; i--) {
+        state.shieldFx[i].life -= dt;
+        if (state.shieldFx[i].life <= 0) state.shieldFx.splice(i, 1);
+      }
+    }
+    if (state.shieldFlash > 0) state.shieldFlash = Math.max(0, state.shieldFlash - dt);
     if (state.phase !== 'night') return;
     var ts = this.towerStats(state);
     for (i = 0; i < state.buildings.length; i++) {
@@ -158,9 +181,15 @@ DL.Base = {
   drawShield: function (ctx, state) {
     var C = DL.CONFIG, t = state.time, nb = state.nightBlend || 0;
     var tier = this.shieldTier(state);
-    var R = C.SHIELD_RADIUS * (tier === 2 ? 1.14 : 1);
+    var R = this.shieldRadius(state);
     var rgb = tier === 2 ? '255,72,58' : '120,200,255';
-    var pulse = 0.85 + 0.15 * Math.sin(t * 2.2);
+    var shieldMax = state.shieldMax || C.SHIELD_MAX_HP;
+    var hpRatio = Math.max(0, Math.min(1, (state.shieldHp || 0) / shieldMax));
+    var broken = hpRatio <= 0;
+    // 血量越低罩越暗、闪烁越不稳；受击瞬间整罩一闪
+    var flicker = hpRatio < 0.3 && !broken ? (0.55 + 0.45 * Math.abs(Math.sin(t * 13))) : 1;
+    var pulse = (0.85 + 0.15 * Math.sin(t * 2.2)) * (0.35 + 0.65 * hpRatio) * flicker
+      + (state.shieldFlash > 0 ? state.shieldFlash * 1.6 : 0);
     // 罩外压暗（夜里诡物在圈外先露眼睛）
     if (nb > 0.03) {
       ctx.save();
@@ -195,16 +224,71 @@ DL.Base = {
     ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, t * 0.55, t * 0.55 + 0.85);
     ctx.stroke();
     ctx.restore();
-    // 流转符文刻度
-    ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.5 + nb * 0.4) + ')';
+    // 流转符文刻度（罩破后只剩残缺刻度）
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + ((0.5 + nb * 0.4) * (broken ? 0.25 : 1)) + ')';
     ctx.lineWidth = 2;
     var n = tier === 2 ? 36 : 24, i, a;
     for (i = 0; i < n; i++) {
+      if (broken && i % 3 !== 0) continue;
       a = i / n * Math.PI * 2 + t * 0.12;
       ctx.beginPath();
       ctx.moveTo(C.CORE_X + Math.cos(a) * (R - 5), C.CORE_Y + Math.sin(a) * (R - 5) * 0.94);
       ctx.lineTo(C.CORE_X + Math.cos(a) * (R + 4), C.CORE_Y + Math.sin(a) * (R + 4) * 0.94);
       ctx.stroke();
+    }
+    // 裂纹：血量 <70% 开始出现，越低越多越长（确定性角度，不闪烁）
+    if (!broken && hpRatio < 0.7) {
+      var crackN = hpRatio < 0.25 ? 14 : (hpRatio < 0.45 ? 9 : 5);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(230,245,255,' + (0.35 + (0.7 - hpRatio) * 0.8) + ')';
+      ctx.lineWidth = 1.4;
+      for (i = 0; i < crackN; i++) {
+        a = i * 2.39996 + 0.7;                       // 黄金角散布
+        var len = 14 + ((i * 37) % 22) + (0.7 - hpRatio) * 36;
+        var x0 = C.CORE_X + Math.cos(a) * R, y0 = C.CORE_Y + Math.sin(a) * R * 0.94;
+        var x1 = C.CORE_X + Math.cos(a + 0.05) * (R - len), y1 = C.CORE_Y + Math.sin(a + 0.05) * (R - len) * 0.94;
+        var x2 = C.CORE_X + Math.cos(a - 0.04) * (R - len * 0.55), y2 = C.CORE_Y + Math.sin(a - 0.04) * (R - len * 0.55) * 0.94;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0); ctx.lineTo(x2, y2); ctx.lineTo(x1, y1);
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(C.CORE_X + Math.cos(a + 0.16) * (R - len * 0.8), C.CORE_Y + Math.sin(a + 0.16) * (R - len * 0.8) * 0.94);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 撞罩涟漪：撞击点扩散的亮弧
+    if (state.shieldFx && state.shieldFx.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (i = 0; i < state.shieldFx.length; i++) {
+        var fx = state.shieldFx[i];
+        var p = 1 - Math.max(0, fx.life) / fx.max;
+        ctx.strokeStyle = 'rgba(190,230,255,' + ((1 - p) * 0.85) + ')';
+        ctx.lineWidth = 3.5 * (1 - p) + 1;
+        var spread = 0.12 + p * 0.55;
+        ctx.beginPath();
+        ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, fx.angle - spread, fx.angle + spread);
+        ctx.stroke();
+        var hx = C.CORE_X + Math.cos(fx.angle) * R, hy = C.CORE_Y + Math.sin(fx.angle) * R * 0.94;
+        ctx.fillStyle = 'rgba(255,240,200,' + ((1 - p) * 0.9) + ')';
+        ctx.beginPath(); ctx.arc(hx, hy, 4 + p * 10, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      ctx.lineCap = 'butt';
+    }
+    // 罩破：残片弧段 + 警示字
+    if (broken && nb > 0.05) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(' + rgb + ',0.28)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([26, 34]);
+      ctx.lineDashOffset = t * 18;
+      ctx.beginPath();
+      ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
   },
 
@@ -326,6 +410,19 @@ DL.Base = {
           this._glow(ctx, b.x + Math.cos(b.angle) * 20, b.y + Math.sin(b.angle) * 20, 16, '255,200,120', b.flash * 3);
           ctx.restore();
         }
+        // 塔顶红旗（迎风）+ 檐下灯笼
+        ctx.strokeStyle = '#33261a'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(b.x, b.y - 15); ctx.lineTo(b.x, b.y - 27); ctx.stroke();
+        var tw2 = Math.sin(t * 4 + b.slot * 1.7) * 2;
+        ctx.fillStyle = '#8e2a24';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y - 27);
+        ctx.quadraticCurveTo(b.x + 8, b.y - 28 + tw2, b.x + 15, b.y - 24.5 + tw2);
+        ctx.quadraticCurveTo(b.x + 8, b.y - 21.5 + tw2, b.x, b.y - 20);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffb45e';
+        ctx.beginPath(); ctx.ellipse(b.x - 13, b.y + 13, 3, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#7e2320'; ctx.fillRect(b.x - 15.6, b.y + 8.6, 5.2, 1.8);
       } else if (b.type === 'wall') {
         // 拒马土墙：夯土墙体 + 交叉木桩尖刺朝外
         ctx.save();
@@ -345,8 +442,25 @@ DL.Base = {
           ctx.moveTo(sp * 8 + 4, 3); ctx.lineTo(sp * 8 - 3, -13);
           ctx.stroke();
         }
+        // 墙顶积雪
+        ctx.fillStyle = 'rgba(226,234,240,0.65)';
+        ctx.beginPath(); ctx.ellipse(-9, -5, 8, 2.6, 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(10, -5, 6.5, 2.2, -0.1, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         ctx.lineCap = 'butt';
+        // 两端火把（夜里照亮墙外）
+        var outA = b.angle;
+        [-1, 1].forEach(function (sd) {
+          var tx3 = b.x + Math.cos(outA + Math.PI / 2) * 19 * sd + Math.cos(outA) * 4;
+          var ty3 = b.y + Math.sin(outA + Math.PI / 2) * 19 * sd + Math.sin(outA) * 4;
+          ctx.strokeStyle = '#4a3018'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(tx3, ty3 + 5); ctx.lineTo(tx3, ty3 - 4); ctx.stroke();
+          var fl3 = 1 + Math.sin(t * 12 + sd * 2 + b.slot) * 0.2;
+          ctx.fillStyle = '#ff8a3d';
+          ctx.beginPath(); ctx.ellipse(tx3, ty3 - 7 * fl3, 2.6, 4.2 * fl3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffe1a0';
+          ctx.beginPath(); ctx.ellipse(tx3, ty3 - 6 * fl3, 1.3, 2.4 * fl3, 0, 0, Math.PI * 2); ctx.fill();
+        });
       } else if (b.type === 'gen') {
         // 火脉阵眼：石圈 + 幽蓝阵晶 + 流转阵纹
         ctx.fillStyle = '#3c4149';
@@ -373,6 +487,15 @@ DL.Base = {
         ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#eaf6ff';
         ctx.beginPath(); ctx.arc(b.x, b.y, 2, 0, Math.PI * 2); ctx.fill();
+        // 三枚浮空小晶绕阵眼旋转
+        for (var oc = 0; oc < 3; oc++) {
+          var oa = t * 1.7 + oc / 3 * Math.PI * 2 + b.slot;
+          var ox = b.x + Math.cos(oa) * 17, oy = b.y + Math.sin(oa) * 12 - 3 + Math.sin(t * 3 + oc) * 1.6;
+          ctx.fillStyle = '#7ec3ff';
+          ctx.beginPath();
+          ctx.moveTo(ox, oy - 4); ctx.lineTo(ox + 2.4, oy); ctx.lineTo(ox, oy + 4); ctx.lineTo(ox - 2.4, oy);
+          ctx.closePath(); ctx.fill();
+        }
       }
       if (b.hp < b.maxHp) {
         DL.drawBar(ctx, b.x - 14, b.y - 25, 28, 3, b.hp / b.maxHp, '#a8c686');
