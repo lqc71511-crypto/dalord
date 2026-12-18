@@ -133,6 +133,7 @@ function renderScene(state) {
   DL.Combat.draw(ctx, state);
   DL.drawPlayer(ctx, state.player, state);
   DL.Map.drawFx(ctx, state);
+  DL.Map.drawLighting(ctx, state);
   return ops;
 }
 

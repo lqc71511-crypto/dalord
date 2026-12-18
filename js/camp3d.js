@@ -74,6 +74,131 @@ DL.Camp3D = {
     return new THREE.MeshStandardMaterial(o);
   },
 
+  // 程序化材质纹理（木纹/石墙/茅草/帆布/雪地）：256px canvas，带 bump 凹凸感
+  _texCache: {},
+  _procTex: function (kind) {
+    if (this._texCache[kind]) return this._texCache[kind];
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var x = c.getContext('2d'), i, j;
+    function rnd(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+    if (kind === 'wood') {
+      x.fillStyle = '#7a5636'; x.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 4; i++) { // 横板
+        var y0 = i * 64;
+        x.fillStyle = 'rgba(' + (96 + rnd(i) * 40 | 0) + ',' + (64 + rnd(i + 9) * 26 | 0) + ',36,0.55)';
+        x.fillRect(0, y0, 256, 64);
+        for (j = 0; j < 26; j++) { // 木纹丝
+          x.strokeStyle = 'rgba(52,34,18,' + (0.12 + rnd(i * 31 + j) * 0.25) + ')';
+          x.lineWidth = 1 + rnd(j + i) * 1.6;
+          x.beginPath();
+          var gy = y0 + 4 + rnd(j * 3 + i) * 56;
+          x.moveTo(0, gy);
+          x.bezierCurveTo(80, gy + (rnd(j) - 0.5) * 7, 170, gy + (rnd(j + 4) - 0.5) * 7, 256, gy + (rnd(j + 8) - 0.5) * 5);
+          x.stroke();
+        }
+        x.fillStyle = 'rgba(28,18,10,0.9)'; x.fillRect(0, y0 + 61, 256, 3); // 板缝
+        x.fillStyle = 'rgba(255,220,170,0.16)'; x.fillRect(0, y0, 256, 2); // 板沿高光
+        var kx = 30 + rnd(i * 7) * 190, ky = y0 + 16 + rnd(i * 13) * 32; // 木结
+        x.strokeStyle = 'rgba(44,28,14,0.75)'; x.lineWidth = 2;
+        x.beginPath(); x.ellipse(kx, ky, 7, 4.5, 0.3, 0, 6.29); x.stroke();
+        x.beginPath(); x.ellipse(kx, ky, 3.4, 2.2, 0.3, 0, 6.29); x.stroke();
+      }
+    } else if (kind === 'stone') {
+      x.fillStyle = '#4c525a'; x.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 5; i++) for (j = 0; j < 4; j++) { // 砌石错缝
+        var sx = j * 64 + (i % 2) * 32 - 32, sy = i * 52;
+        var tone = 74 + rnd(i * 17 + j * 5) * 34;
+        x.fillStyle = 'rgb(' + (tone | 0) + ',' + (tone + 5 | 0) + ',' + (tone + 12 | 0) + ')';
+        x.beginPath();
+        x.moveTo(sx + 4, sy + 6); x.lineTo(sx + 58, sy + 3); x.lineTo(sx + 61, sy + 44);
+        x.lineTo(sx + 30, sy + 49); x.lineTo(sx + 3, sy + 42); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(230,238,246,0.20)'; x.fillRect(sx + 6, sy + 4, 50, 3); // 雪沿
+        for (var q = 0; q < 22; q++) {
+          x.fillStyle = 'rgba(20,24,30,' + (0.1 + rnd(q + i * 40 + j) * 0.22) + ')';
+          x.fillRect(sx + 6 + rnd(q * 3 + j) * 50, sy + 6 + rnd(q * 7 + i) * 38, 2.4, 2);
+        }
+      }
+    } else if (kind === 'roof') {
+      x.fillStyle = '#8a6d3f'; x.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 900; i++) { // 茅草丝
+        var gx = rnd(i * 3) * 256, gy2 = rnd(i * 5) * 256, gl = 16 + rnd(i * 7) * 30;
+        x.strokeStyle = 'rgba(' + (104 + rnd(i) * 70 | 0) + ',' + (78 + rnd(i + 2) * 46 | 0) + ',34,' + (0.35 + rnd(i + 4) * 0.4) + ')';
+        x.lineWidth = 1.4;
+        x.beginPath(); x.moveTo(gx, gy2); x.lineTo(gx + (rnd(i + 6) - 0.5) * 6, gy2 + gl); x.stroke();
+      }
+      for (i = 0; i < 4; i++) { x.fillStyle = 'rgba(52,38,18,0.5)'; x.fillRect(0, i * 64 + 56, 256, 8); } // 草层影
+      for (i = 0; i < 12; i++) { // 残雪
+        x.fillStyle = 'rgba(226,234,240,' + (0.25 + rnd(i) * 0.35) + ')';
+        x.beginPath(); x.ellipse(rnd(i * 11) * 256, rnd(i * 13) * 256, 16 + rnd(i) * 30, 6 + rnd(i + 3) * 10, rnd(i) * 3, 0, 6.29); x.fill();
+      }
+    } else if (kind === 'cloth') {
+      x.fillStyle = '#a08c6e'; x.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 256; i += 4) {
+        x.fillStyle = i % 8 ? 'rgba(70,58,40,0.16)' : 'rgba(255,244,220,0.13)';
+        x.fillRect(i, 0, 2, 256); x.fillRect(0, i, 256, 2);
+      }
+      for (i = 0; i < 14; i++) { // 补丁
+        x.fillStyle = 'rgba(' + (110 + rnd(i) * 50 | 0) + ',' + (88 + rnd(i + 2) * 36 | 0) + ',58,0.5)';
+        x.fillRect(rnd(i * 7) * 210, rnd(i * 11) * 210, 26 + rnd(i) * 30, 20 + rnd(i + 5) * 26);
+      }
+    } else { // snow
+      x.fillStyle = '#c7d2da'; x.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 40; i++) {
+        var g2 = x.createRadialGradient(rnd(i * 3) * 256, rnd(i * 5) * 256, 0, rnd(i * 3) * 256, rnd(i * 5) * 256, 30 + rnd(i) * 60);
+        g2.addColorStop(0, i % 2 ? 'rgba(255,255,255,0.35)' : 'rgba(150,168,188,0.30)');
+        g2.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g2; x.fillRect(0, 0, 256, 256);
+      }
+      for (i = 0; i < 500; i++) { // 雪晶闪点
+        x.fillStyle = 'rgba(255,255,255,' + (0.35 + rnd(i * 9) * 0.6) + ')';
+        x.fillRect(rnd(i * 13) * 256, rnd(i * 17) * 256, 1.6, 1.6);
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+    this._texCache[kind] = tex;
+    return tex;
+  },
+  // 带纹理+bump 的 PBR 材质（同纹理克隆设 repeat，避免互相污染）
+  _matCache: {},
+  _texMat: function (kind, color, rx, ry, rough, metal) {
+    var key = kind + '|' + color + '|' + rx + '|' + ry + '|' + rough + '|' + metal;
+    if (this._matCache[key]) return this._matCache[key];
+    var tex = this._procTex(kind).clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(rx || 1, ry || 1);
+    var mat = new THREE.MeshStandardMaterial({
+      map: tex, bumpMap: tex, bumpScale: 0.55,
+      color: color === undefined ? 0xffffff : color,
+      roughness: rough === undefined ? 0.92 : rough,
+      metalness: metal || 0.02
+    });
+    this._matCache[key] = mat;
+    return mat;
+  },
+  // 径向辉光精灵（灯笼/火焰/窗光的空气感）
+  _glowSprite: function (color, scale, opacity) {
+    if (!this._glowTex) {
+      var c = document.createElement('canvas'); c.width = c.height = 128;
+      var x = c.getContext('2d');
+      var g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.28, 'rgba(255,255,255,0.42)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      this._glowTex = new THREE.CanvasTexture(c);
+    }
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: this._glowTex, color: color, transparent: true,
+      opacity: opacity === undefined ? 0.5 : opacity,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    sp.scale.set(scale, scale, 1);
+    return sp;
+  },
+
   _build: function () {
     var self = this;
     var canvas = document.getElementById('camp3d');
@@ -81,14 +206,21 @@ DL.Camp3D = {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 电影级色调：sRGB 输出 + ACES 胶片曲线，火光高光不死白、暗部有层次
+    if (THREE.sRGBEncoding !== undefined) this.renderer.outputEncoding = THREE.sRGBEncoding;
+    if (THREE.ACESFilmicToneMapping !== undefined) {
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.18;
+    }
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1220);          // 墨夜蓝
     this.scene.fog = new THREE.FogExp2(0x141c2a, 0.016);
     this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 300);
 
     // 灯光：冷月光 + 篝火暖光（唯一暖光源）
-    this.scene.add(new THREE.AmbientLight(0x46587a, 1.05));
-    var moon = new THREE.DirectionalLight(0x9db8dd, 0.65);
+    this.scene.add(new THREE.HemisphereLight(0x8fa8c8, 0x2a2118, 0.85)); // 天光蓝/地光褐
+    this.scene.add(new THREE.AmbientLight(0x46587a, 0.42));
+    var moon = new THREE.DirectionalLight(0xaac4e8, 0.95);
     moon.position.set(-30, 42, -18);
     moon.castShadow = true;
     moon.shadow.mapSize.set(1024, 1024);
@@ -96,7 +228,7 @@ DL.Camp3D = {
     moon.shadow.camera.top = 26; moon.shadow.camera.bottom = -26;
     moon.shadow.camera.far = 110; moon.shadow.bias = -0.0008;
     this.scene.add(moon);
-    this._fireLight = new THREE.PointLight(0xff8a3d, 2.1, 46, 1.6);
+    this._fireLight = new THREE.PointLight(0xff8a3d, 2.6, 52, 1.55);
     this._fireLight.position.set(0, 1.6, 0);
     this.scene.add(this._fireLight);
     var domeLight = new THREE.PointLight(0x3fa7ff, 0.5, 60, 1.8);
@@ -115,9 +247,11 @@ DL.Camp3D = {
     this._buildProps();
     // 阴影：营地内实体投射、地面接收（名牌/粒子/穹顶不参与）
     this.scene.traverse(function (o) {
-      if (o.isMesh && o.material && !o.material.transparent) {
+      if (o.isMesh && o.material && !o.material.transparent && !o.material.isShaderMaterial) {
         var wp = new THREE.Vector3(); o.getWorldPosition(wp);
-        if (Math.hypot(wp.x, wp.z) < 30) { o.castShadow = true; o.receiveShadow = true; }
+        var br = o.geometry && o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 0;
+        if (!br && o.geometry && o.geometry.computeBoundingSphere) { o.geometry.computeBoundingSphere(); br = o.geometry.boundingSphere.radius; }
+        if (Math.hypot(wp.x, wp.z) < 30 && br < 30) { o.castShadow = true; o.receiveShadow = true; }
       }
     });
     this._buildGroup = new THREE.Group();
@@ -127,6 +261,19 @@ DL.Camp3D = {
   },
 
   _buildSky: function () {
+    // 天空渐变穹（墨夜蓝→地平线青灰雾光，shader 无贴图感）
+    var sky = new THREE.Mesh(
+      new THREE.SphereGeometry(220, 24, 14),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        uniforms: { top: { value: new THREE.Color(0x060b18) }, mid: { value: new THREE.Color(0x14203a) }, low: { value: new THREE.Color(0x3a4a5e) } },
+        vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 vP;' +
+          'void main(){ float h=normalize(vP).y; vec3 c=h>0.25?mix(mid,top,smoothstep(0.25,0.85,h)):mix(low,mid,smoothstep(-0.05,0.25,h));' +
+          ' gl_FragColor=vec4(c,1.0); }'
+      })
+    );
+    this.scene.add(sky);
     // 星空
     var n = 900, pos = new Float32Array(n * 3);
     for (var i = 0; i < n; i++) {
@@ -137,9 +284,10 @@ DL.Camp3D = {
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({
-      color: 0xc9d6e8, size: 1.1, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85
-    })));
+    this._stars = new THREE.Points(geo, new THREE.PointsMaterial({
+      color: 0xd8e4f2, size: 1.25, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9
+    }));
+    this.scene.add(this._stars);
     // 惨白月亮
     var moonMesh = new THREE.Mesh(
       new THREE.CircleGeometry(9, 32),
@@ -155,16 +303,25 @@ DL.Camp3D = {
     halo.position.copy(moonMesh.position).multiplyScalar(0.99);
     halo.lookAt(0, 4, 0);
     this.scene.add(halo);
+    var moonGlow = this._glowSprite(0xbdd2ea, 52, 0.32);
+    moonGlow.position.copy(moonMesh.position);
+    this.scene.add(moonGlow);
     // 远山剪影
     for (var m = 0; m < 9; m++) {
       var ma = m / 9 * Math.PI * 2 + 0.3;
       var mh = 16 + (m * 37 % 13);
       var mtn = new THREE.Mesh(
-        new THREE.ConeGeometry(34 + (m * 23 % 18), mh, 5),
-        new THREE.MeshBasicMaterial({ color: 0x111a2a })
+        new THREE.ConeGeometry(34 + (m * 23 % 18), mh, 6),
+        new THREE.MeshStandardMaterial({ color: 0x2a3648, roughness: 1, flatShading: true })
       );
       mtn.position.set(Math.cos(ma) * 130, mh / 2 - 2, Math.sin(ma) * 130);
       this.scene.add(mtn);
+      var cap2 = new THREE.Mesh(
+        new THREE.ConeGeometry((34 + (m * 23 % 18)) * 0.38, mh * 0.38, 6),
+        this._texMat('snow', 0xdfe8f0, 2, 1, 0.9)
+      );
+      cap2.position.set(mtn.position.x, mh - 2 - mh * 0.19, mtn.position.z);
+      this.scene.add(cap2);
     }
   },
 
@@ -208,9 +365,20 @@ DL.Camp3D = {
   },
 
   _buildGround: function () {
+    var groundGeo = new THREE.CircleGeometry(150, 96);
+    // 地形起伏：罩外荒原隆起雪丘，营地内保持平整（顶点位移+重算法线）
+    var gp = groundGeo.attributes.position;
+    for (var gi = 0; gi < gp.count; gi++) {
+      var gx = gp.getX(gi), gy = gp.getY(gi), gr = Math.hypot(gx, gy);
+      if (gr > 26) {
+        var lift = Math.min(1, (gr - 26) / 34);
+        gp.setZ(gi, lift * (Math.sin(gx * 0.11) * Math.cos(gy * 0.09) * 1.6 + Math.sin(gr * 0.16) * 0.9));
+      }
+    }
+    groundGeo.computeVertexNormals();
     var ground = new THREE.Mesh(
-      new THREE.CircleGeometry(150, 48),
-      new THREE.MeshStandardMaterial({ map: this._groundTexture(), roughness: 1 })
+      groundGeo,
+      new THREE.MeshStandardMaterial({ map: this._groundTexture(), bumpMap: this._procTex('snow'), bumpScale: 0.35, roughness: 0.96 })
     );
     ground.rotation.x = -Math.PI / 2;
     this.scene.add(ground);
@@ -219,7 +387,7 @@ DL.Camp3D = {
     yardTex.repeat.set(3.2, 3.2);
     var yard = new THREE.Mesh(
       new THREE.CircleGeometry(19.5, 40),
-      new THREE.MeshStandardMaterial({ map: yardTex, color: 0xd8c8a8, roughness: 1 })
+      new THREE.MeshStandardMaterial({ map: yardTex, bumpMap: yardTex, bumpScale: 0.3, color: 0xd8c8a8, roughness: 1 })
     );
     yard.rotation.x = -Math.PI / 2;
     yard.position.y = 0.02;
@@ -231,7 +399,7 @@ DL.Camp3D = {
       d = 24 + Math.random() * 70;
       var rock = new THREE.Mesh(
         new THREE.DodecahedronGeometry(0.4 + Math.random() * 1.3, 0),
-        this._mat(0x4a4f55)
+        this._texMat('stone', 0x9aa2ac, 1, 1, 0.95)
       );
       rock.position.set(Math.cos(a) * d, 0.25, Math.sin(a) * d);
       rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
@@ -266,19 +434,19 @@ DL.Camp3D = {
   _buildAltar: function () {
     var g = new THREE.Group();
     // 祭坛台
-    var platform = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.9, 0.42, 24), this._mat(0x4c3d2a));
+    var platform = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.9, 0.42, 24), this._texMat('stone', 0x8a7a66, 3, 1, 0.95));
     platform.position.y = 0.21;
     g.add(platform);
     // 石圈
     for (var i = 0; i < 12; i++) {
       var a = i / 12 * Math.PI * 2;
-      var stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 0), this._mat(i % 2 ? 0x565d66 : 0x454b54));
+      var stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 0), this._texMat('stone', i % 2 ? 0xaab2bc : 0x8b939e, 1, 1, 0.95));
       stone.position.set(Math.cos(a) * 1.55, 0.55, Math.sin(a) * 1.55);
       stone.rotation.set(i, i * 2.1, 0);
       g.add(stone);
     }
     // 柴堆
-    var logMat = this._mat(0x4a3018);
+    var logMat = this._texMat('wood', 0x9a7a58, 2, 1, 0.95);
     for (var l = 0; l < 7; l++) {
       var log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.7, 6), logMat);
       var la = l / 7 * Math.PI;
@@ -308,6 +476,9 @@ DL.Camp3D = {
       this._fire.add(cone);
     }
     g.add(this._fire);
+    this._fireGlow = this._glowSprite(0xff9a4a, 7.5, 0.5);
+    this._fireGlow.position.y = 1.5;
+    g.add(this._fireGlow);
     // 火星粒子
     var en = 130, epos = new Float32Array(en * 3);
     for (var e = 0; e < en; e++) {
@@ -329,7 +500,7 @@ DL.Camp3D = {
       var ca = ci / 4 * Math.PI * 2 + Math.PI / 4;
       var cry = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.3, 0),
-        new THREE.MeshStandardMaterial({ color: 0xc9332e, emissive: 0x7e1410, roughness: 0.3 })
+        new THREE.MeshStandardMaterial({ color: 0xd83a30, emissive: 0x9e1a12, emissiveIntensity: 0.9, roughness: 0.16, metalness: 0.15, flatShading: true })
       );
       cry.position.set(Math.cos(ca) * 2.35, 0.62, Math.sin(ca) * 2.35);
       cry.scale.y = 1.7;
@@ -350,18 +521,18 @@ DL.Camp3D = {
 
   _hut: function (x, z, rotY, scale) {
     var g = new THREE.Group();
-    var wallMat = this._mat(0x6b4a2f);
+    var wallMat = this._texMat('wood', 0xb08a62, 2, 1.2, 0.94);
     var walls = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.1, 2.8), wallMat);
     walls.position.y = 1.05;
     g.add(walls);
     // 木板纹（横梁）
     for (var i = 0; i < 3; i++) {
-      var beam = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.12, 2.9), this._mat(0x4a3421));
+      var beam = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.12, 2.9), this._texMat('wood', 0x7a5c3c, 2, 0.4, 0.95));
       beam.position.y = 0.5 + i * 0.7;
       g.add(beam);
     }
     // 茅草尖顶
-    var roof = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.5, 4), this._mat(0x8a6d3f));
+    var roof = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.5, 4), this._texMat('roof', 0xcbb083, 3, 1.6, 1));
     roof.position.y = 2.85;
     roof.rotation.y = Math.PI / 4;
     roof.scale.z = 0.82;
@@ -372,9 +543,30 @@ DL.Camp3D = {
     door.position.set(-0.7, 0.82, 1.41);
     g.add(door);
     var win = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.55),
-      new THREE.MeshBasicMaterial({ color: 0xffc06a }));
+      new THREE.MeshStandardMaterial({ color: 0xffc06a, emissive: 0xff9a3c, emissiveIntensity: 1.6, roughness: 0.4 }));
     win.position.set(0.85, 1.3, 1.41);
     g.add(win);
+    // 窗棂十字 + 门框 + 屋顶积雪 + 石基座 + 门口灯笼辉光
+    var frameMat = this._texMat('wood', 0x6e5236, 1, 0.3, 0.95);
+    [[0.85, 1.3, 0.66, 0.06], [0.85, 1.3, 0.06, 0.59]].forEach(function (f) {
+      var bar2 = new THREE.Mesh(new THREE.BoxGeometry(f[2], f[3], 0.05), frameMat);
+      bar2.position.set(f[0], f[1], 1.43); g.add(bar2);
+    });
+    var lintel2 = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.14, 0.1), frameMat);
+    lintel2.position.set(-0.7, 1.68, 1.43); g.add(lintel2);
+    var snowCap = new THREE.Mesh(new THREE.ConeGeometry(1.35, 0.72, 4), this._texMat('snow', 0xffffff, 2, 1, 0.85));
+    snowCap.position.y = 3.28; snowCap.rotation.y = Math.PI / 4; snowCap.scale.z = 0.82; g.add(snowCap);
+    var baseStone = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.34, 3.0), this._texMat('stone', 0x9aa2ac, 3, 0.5, 0.95));
+    baseStone.position.y = 0.17; g.add(baseStone);
+    var chimney = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.9, 0.42), this._texMat('stone', 0xa8b0ba, 1, 1, 0.95));
+    chimney.position.set(1.05, 3.15, -0.5); g.add(chimney);
+    var doorLan = new THREE.Mesh(new THREE.SphereGeometry(0.13, 9, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffb45e, emissive: 0xff8a3c, emissiveIntensity: 2.0, roughness: 0.5 }));
+    doorLan.position.set(-1.35, 1.75, 1.5); doorLan.scale.y = 1.18; g.add(doorLan);
+    var doorGlow = this._glowSprite(0xffa050, 1.7, 0.42);
+    doorGlow.position.copy(doorLan.position); g.add(doorGlow);
+    var winGlow = this._glowSprite(0xffb45e, 1.9, 0.3);
+    winGlow.position.set(0.85, 1.3, 1.55); g.add(winGlow);
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     g.scale.setScalar(scale || 1);
@@ -405,10 +597,10 @@ DL.Camp3D = {
 
   _tent: function (x, z, rotY, scale) {
     var g = new THREE.Group();
-    var canvasMat = this._mat(0x9a8a72);
+    var canvasMat = this._texMat('cloth', 0xcbbda2, 3, 1.6, 1);
     var body = new THREE.Mesh(new THREE.ConeGeometry(1.9, 2.2, 8), canvasMat);
     body.position.y = 1.1; g.add(body);
-    var skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.92, 2.0, 0.35, 8), this._mat(0x7d6f58));
+    var skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.92, 2.0, 0.35, 8), this._texMat('cloth', 0xa08c6e, 3, 0.5, 1));
     skirt.position.y = 0.18; g.add(skirt);
     var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 5), this._mat(0x4a3421));
     pole.position.y = 2.55; g.add(pole);
@@ -430,9 +622,9 @@ DL.Camp3D = {
   // 营地生活道具：石板路/水井/推车/木桶/柴堆/晾晒架/旗帜/灯笼串/篝火烟
   _buildProps: function () {
     var self = this, i;
-    var wood = this._mat(0x5c4028), darkWood = this._mat(0x43301e);
+    var wood = this._texMat('wood', 0xa87f56, 1.6, 1, 0.94), darkWood = this._texMat('wood', 0x7c5c3a, 1.6, 1, 0.95);
     // 石板路：南门→篝火 + 环火小径
-    var stoneMat = this._mat(0x6a7078);
+    var stoneMat = this._texMat('stone', 0xb2bac4, 1, 1, 0.92);
     for (i = 0; i < 13; i++) {
       var slab = new THREE.Mesh(new THREE.CylinderGeometry(0.62 + (i % 3) * 0.1, 0.7, 0.09, 7), stoneMat);
       slab.position.set(Math.sin(i * 1.7) * 0.35, 0.05, 16.5 - i * 1.05);
@@ -447,10 +639,10 @@ DL.Camp3D = {
     }
     // 水井（石圈+木架+吊桶）
     var well = new THREE.Group();
-    var wellRing = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.8, 12, 1, true), this._mat(0x5a6068));
+    var wellRing = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.8, 12, 1, true), this._texMat('stone', 0xaab2bc, 4, 1, 0.95));
     wellRing.position.y = 0.4; well.add(wellRing);
     var wellWater = new THREE.Mesh(new THREE.CircleGeometry(0.88, 12),
-      new THREE.MeshBasicMaterial({ color: 0x1c3049 }));
+      new THREE.MeshStandardMaterial({ color: 0x24425e, roughness: 0.08, metalness: 0.55, emissive: 0x0a1a2c }));
     wellWater.rotation.x = -Math.PI / 2; wellWater.position.y = 0.55; well.add(wellWater);
     [-0.95, 0.95].forEach(function (px) {
       var post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.1, 6), darkWood);
@@ -490,7 +682,7 @@ DL.Camp3D = {
     barrels.forEach(function (bp) {
       var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.78, 10), wood);
       barrel.position.set(bp[0], 0.39, bp[1]); self.scene.add(barrel);
-      var hoop = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.025, 4, 14), darkWood);
+      var hoop = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.025, 4, 14), new THREE.MeshStandardMaterial({ color: 0x8a929c, roughness: 0.34, metalness: 0.85 }));
       hoop.rotation.x = Math.PI / 2; hoop.position.set(bp[0], 0.55, bp[1]); self.scene.add(hoop);
     });
     [[5.1, 6.9], [-9.2, -3.6], [2.8, 11.2]].forEach(function (sp) {
@@ -551,7 +743,7 @@ DL.Camp3D = {
         var ly = sg[0][1] + (sg[1][1] - sg[0][1]) * tt - Math.sin(tt * Math.PI) * 0.55;
         var lz = sg[0][2] + (sg[1][2] - sg[0][2]) * tt;
         var lan = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 7),
-          new THREE.MeshBasicMaterial({ color: li % 2 ? 0xffb45e : 0xff8a4a }));
+          new THREE.MeshStandardMaterial({ color: li % 2 ? 0xffb45e : 0xff8a4a, emissive: 0xff8a3c, emissiveIntensity: 1.9, roughness: 0.5 }));
         lan.scale.y = 1.15; lan.position.set(lx, ly, lz);
         lan.userData.phase = li * 0.7 + lx;
         self.scene.add(lan); self._lanterns.push(lan);
@@ -570,7 +762,7 @@ DL.Camp3D = {
       var ha = i / 26 * Math.PI * 2 + 0.12;
       var hd = 34 + (i * 37 % 46);
       var hill = new THREE.Mesh(new THREE.SphereGeometry(6 + (i % 5) * 2.2, 10, 7),
-        this._mat(i % 2 ? 0x39434f : 0x424c58));
+        this._texMat('snow', i % 2 ? 0x8fa2b4 : 0xa4b6c6, 3, 2, 0.9));
       hill.scale.y = 0.22 + (i % 4) * 0.05;
       hill.position.set(Math.cos(ha) * hd, -0.4, Math.sin(ha) * hd);
       this.scene.add(hill);
@@ -578,7 +770,7 @@ DL.Camp3D = {
   },
 
   _buildFence: function () {
-    var postMat = this._mat(0x54402c);
+    var postMat = this._texMat('wood', 0x8a6a48, 0.6, 1.4, 0.95);
     var R = 17.5, i, a;
     for (i = 0; i < 64; i++) {
       a = i / 64 * Math.PI * 2;
@@ -599,7 +791,7 @@ DL.Camp3D = {
       this.scene.add(rail);
     }
     // 南门牌楼（两柱一梁，挂灯笼）
-    var gateMat = this._mat(0x43301e);
+    var gateMat = this._texMat('wood', 0x7c5c3a, 1.4, 1.4, 0.94);
     [-1.5, 1.5].forEach(function (gx) {
       var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 3.1, 7), gateMat);
       pillar.position.set(gx, 1.55, R);
@@ -609,13 +801,16 @@ DL.Camp3D = {
     lintel.position.set(0, 3.05, R);
     this.scene.add(lintel);
     var lantern = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffb45e }));
+      new THREE.MeshStandardMaterial({ color: 0xffb45e, emissive: 0xff8a3c, emissiveIntensity: 2.1, roughness: 0.5 }));
     lantern.position.set(0, 2.55, R);
     lantern.scale.y = 1.15;
     this.scene.add(lantern);
     var gateLight = new THREE.PointLight(0xffa050, 0.7, 12, 1.8);
     gateLight.position.set(0, 2.55, R);
     this.scene.add(gateLight);
+    var gateGlow = this._glowSprite(0xffa050, 3.2, 0.45);
+    gateGlow.position.set(0, 2.55, R);
+    this.scene.add(gateGlow);
   },
 
   // 随机古代名字池（姓+名，组合不重样优先）
@@ -665,7 +860,7 @@ DL.Camp3D = {
     var robeH = seated ? 0.85 : 1.25;
     var robe = new THREE.Mesh(
       new THREE.CylinderGeometry(0.21, 0.42, robeH, 9),
-      this._mat(robeColor)
+      this._texMat('cloth', robeColor, 2, 1.4, 1)
     );
     robe.position.y = robeH / 2 + (seated ? 0.28 : 0);
     g.add(robe);
@@ -673,7 +868,7 @@ DL.Camp3D = {
     belt.position.y = robeH * 0.62 + (seated ? 0.28 : 0);
     g.add(belt);
     var headY = robeH + (seated ? 0.28 : 0) + 0.24;
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), this._mat(0xe0b48c));
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), this._mat(0xe8bc94, { roughness: 0.62 }));
     head.position.y = headY;
     g.add(head);
     var bun = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 7), this._mat(0x1c1611));
@@ -720,7 +915,7 @@ DL.Camp3D = {
     var bandage = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.22, 9), this._mat(0xe8e2d4));
     bandage.position.y = 1.18;
     zhang.add(bandage);
-    var blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.15, 0.16), this._mat(0x8a929c));
+    var blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.15, 0.16), new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.24, metalness: 0.9 }));
     blade.position.set(-0.42, 0.62, -0.18);
     blade.rotation.z = 0.35;
     zhang.add(blade);
@@ -750,7 +945,7 @@ DL.Camp3D = {
     var spear = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), this._mat(0x4a3421));
     spear.position.set(0.42, 1.15, 0.1);
     guard.add(spear);
-    var tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 6), this._mat(0xc9d2d6));
+    var tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 6), new THREE.MeshStandardMaterial({ color: 0xd2dce4, roughness: 0.2, metalness: 0.92 }));
     tip.position.set(0.42, 2.45, 0.1);
     guard.add(tip);
     guard.userData.patrol = true;
@@ -797,11 +992,26 @@ DL.Camp3D = {
 
   _buildDome: function () {
     // 庇护罩穹顶：半透明蓝白（小罩），建筑够多升红色大罩
+    // 菲涅尔护罩：边缘亮、正面透，带缓慢流光带——能量罩质感
     this._dome = new THREE.Mesh(
-      new THREE.SphereGeometry(24, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: 0x9fd4ff, transparent: true, opacity: 0.10,
-        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+      new THREE.SphereGeometry(24, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true, side: THREE.DoubleSide, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uColor: { value: new THREE.Color(0x6fc4ff) },
+          uTime: { value: 0 }, uStrength: { value: 1 }
+        },
+        vertexShader: 'varying vec3 vN; varying vec3 vW; void main(){ vN=normalize(mat3(modelMatrix)*normal);' +
+          ' vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz;' +
+          ' gl_Position=projectionMatrix*viewMatrix*wp; }',
+        fragmentShader: 'uniform vec3 uColor; uniform float uTime; uniform float uStrength;' +
+          ' varying vec3 vN; varying vec3 vW;' +
+          'void main(){ vec3 V=normalize(cameraPosition-vW);' +
+          ' float fr=pow(1.0-abs(dot(V,normalize(vN))),2.4);' +
+          ' float band=0.5+0.5*sin(vW.y*1.4-uTime*1.6);' +
+          ' float a=(0.035+fr*0.5+band*fr*0.16)*uStrength;' +
+          ' gl_FragColor=vec4(uColor*(0.75+fr*1.15),a); }'
       })
     );
     this.scene.add(this._dome);
@@ -830,13 +1040,15 @@ DL.Camp3D = {
     if (!this._dome) return;
     var tier = DL.Base.shieldTier(state);
     if (tier === 2) {
-      this._dome.material.color.setHex(0xff6a55);
+      if (this._dome.material.uniforms) this._dome.material.uniforms.uColor.value.setHex(0xff5a44);
+      else this._dome.material.color.setHex(0xff6a55);
       this._domeWire.material.color.setHex(0xff483a);
       this._dome.scale.setScalar(1.14);
       if (this._runeRing) this._runeRing.children.forEach(function (tk) { tk.material.color.setHex(0xff6a55); });
       this._domeWire.scale.setScalar(1.14);
     } else {
-      this._dome.material.color.setHex(0x9fd4ff);
+      if (this._dome.material.uniforms) this._dome.material.uniforms.uColor.value.setHex(0x6fc4ff);
+      else this._dome.material.color.setHex(0x9fd4ff);
       this._domeWire.material.color.setHex(0x3fa7ff);
       this._dome.scale.setScalar(1);
       this._domeWire.scale.setScalar(1);
@@ -856,11 +1068,25 @@ DL.Camp3D = {
       color: 0xdfe8ee, size: 0.09, transparent: true, opacity: 0.75, depthWrite: false
     }));
     this.scene.add(this._snow);
+    // 地面雾：大面积柔边精灵贴地漂移（罩外更浓，营地内薄雾）
+    this._mist = [];
+    for (var mi2 = 0; mi2 < 16; mi2++) {
+      var ma2 = mi2 / 16 * Math.PI * 2 + 0.2;
+      var md = mi2 < 5 ? 9 + mi2 * 2.2 : 27 + (mi2 * 13 % 26);
+      var mist = this._glowSprite(mi2 < 5 ? 0x9db4cc : 0x5a6c84, 15 + (mi2 % 4) * 5, 0.07);
+      mist.material.blending = THREE.NormalBlending;
+      mist.position.set(Math.cos(ma2) * md, 0.9 + (mi2 % 3) * 0.5, Math.sin(ma2) * md);
+      mist.scale.y = mist.scale.x * 0.32;
+      mist.userData.phase = mi2 * 1.7;
+      mist.userData.baseO = mi2 < 5 ? 0.05 : 0.11;
+      this.scene.add(mist);
+      this._mist.push(mist);
+    }
   },
 
   // 远山剪影 + 雾中诡兽影（主视觉同款氛围，低成本）
   _buildMountains: function () {
-    var mat = new THREE.MeshBasicMaterial({ color: 0x101a2a, fog: true });
+    var mat = new THREE.MeshStandardMaterial({ color: 0x243146, roughness: 1, flatShading: true });
     for (var i = 0; i < 14; i++) {
       var a = i / 14 * Math.PI * 2 + 0.2;
       var h = 16 + (i % 5) * 5;
@@ -868,6 +1094,11 @@ DL.Camp3D = {
       m.position.set(Math.cos(a) * 105, h / 2 - 2, Math.sin(a) * 105);
       m.rotation.y = a;
       this.scene.add(m);
+      var mcap = new THREE.Mesh(new THREE.ConeGeometry((22 + (i % 4) * 7) * 0.36, h * 0.36, 5),
+        this._texMat('snow', 0xe2ebf2, 2, 1, 0.9));
+      mcap.position.set(m.position.x, h - 2 - h * 0.18, m.position.z);
+      mcap.rotation.y = a;
+      this.scene.add(mcap);
     }
     // 雾中诡兽剪影（罩外游荡，只露轮廓与红眼）
     this._beasts = [];
@@ -918,7 +1149,7 @@ DL.Camp3D = {
   // 箭塔：四腿木架 + 平台 + 茅草尖顶 + 床弩
   _arrowTower: function () {
     var g = new THREE.Group();
-    var wood = this._mat(0x6b4a2f), dark = this._mat(0x43301e);
+    var wood = this._texMat('wood', 0xb08a62, 1.8, 1, 0.94), dark = this._texMat('wood', 0x7c5c3a, 1.2, 1.4, 0.95);
     [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]].forEach(function (c) {
       var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.4, 6), dark);
       leg.position.set(c[0], 1.7, c[1]);
@@ -942,7 +1173,7 @@ DL.Camp3D = {
       post.position.set(c[0], 4.4, c[1]);
       g.add(post);
     });
-    var roof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 1.25, 4), this._mat(0x8a6d3f));
+    var roof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 1.25, 4), this._texMat('roof', 0xcbb083, 2.4, 1.4, 1));
     roof.position.y = 5.85;
     roof.rotation.y = Math.PI / 4;
     g.add(roof);
@@ -967,13 +1198,13 @@ DL.Camp3D = {
   // 拒马土墙：夯土墙 + 交叉尖桩
   _palisade: function () {
     var g = new THREE.Group();
-    var wall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.85), this._mat(0x5d4a33));
+    var wall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.85), this._texMat('stone', 0xa89880, 3, 1, 0.97));
     wall.position.y = 0.58;
     g.add(wall);
-    var cap = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.18, 0.95), this._mat(0x71603f));
+    var cap = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.18, 0.95), this._texMat('snow', 0xe8eef2, 3, 1, 0.88));
     cap.position.y = 1.22;
     g.add(cap);
-    var stakeMat = this._mat(0x4a3421);
+    var stakeMat = this._texMat('wood', 0x8a6a48, 0.5, 1.6, 0.95);
     for (var i = -2; i <= 2; i++) {
       [-1, 1].forEach(function (dir) {
         var stake = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.07, 1.9, 5), stakeMat);
@@ -989,15 +1220,15 @@ DL.Camp3D = {
   // 火脉阵眼：石柱 + 幽蓝阵晶（旋转）
   _fireEye: function () {
     var g = new THREE.Group();
-    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 0.5, 9), this._mat(0x3c4149));
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 0.5, 9), this._texMat('stone', 0x8b939e, 3, 1, 0.95));
     base.position.y = 0.25;
     g.add(base);
-    var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.48, 1.5, 8), this._mat(0x4a4f55));
+    var pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.48, 1.5, 8), this._texMat('stone', 0x9aa2ac, 2, 1.6, 0.95));
     pillar.position.y = 1.2;
     g.add(pillar);
     var cry = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.42, 0),
-      new THREE.MeshStandardMaterial({ color: 0x9fd4ff, emissive: 0x1d5f9e, roughness: 0.25 })
+      new THREE.MeshStandardMaterial({ color: 0xaadcff, emissive: 0x2a7ac8, emissiveIntensity: 1.1, roughness: 0.14, metalness: 0.12, flatShading: true })
     );
     cry.position.y = 2.35;
     cry.scale.y = 1.8;
@@ -1167,7 +1398,7 @@ DL.Camp3D = {
       cone.rotation.y = t * (0.7 + i * 0.35);
       cone.position.x = Math.sin(t * 3.1 + i) * 0.05;
     }
-    this._fireLight.intensity = 2.1 * flick;
+    this._fireLight.intensity = 2.6 * flick;
     // 火星上飘
     var ep = this._embers.geometry.attributes.position;
     for (var e = 0; e < ep.count; e++) {
@@ -1248,8 +1479,26 @@ DL.Camp3D = {
       puff2.scale.set(ps, ps * 0.75, ps);
       puff2.material.opacity = 0.15 * (1 - prog);
     }
-    // 穹顶呼吸
-    this._dome.material.opacity = 0.09 + 0.025 * Math.sin(t * 1.8);
+    // 穹顶呼吸 + 菲涅尔流光计时
+    if (this._dome.material.uniforms) {
+      this._dome.material.uniforms.uTime.value = t;
+      this._dome.material.uniforms.uStrength.value = 0.92 + 0.16 * Math.sin(t * 1.8);
+    } else {
+      this._dome.material.opacity = 0.09 + 0.025 * Math.sin(t * 1.8);
+    }
+    if (this._fireGlow) {
+      var gs = 7.5 * (0.92 + 0.14 * flick);
+      this._fireGlow.scale.set(gs, gs, 1);
+      this._fireGlow.material.opacity = 0.42 + 0.16 * flick;
+    }
+    if (this._stars) this._stars.material.opacity = 0.78 + 0.18 * Math.sin(t * 1.3);
+    // 地面雾漂移（罩外黑雾贴地流动）
+    if (this._mist) for (var mi = 0; mi < this._mist.length; mi++) {
+      var mp = this._mist[mi];
+      mp.position.x += Math.sin(t * 0.07 + mp.userData.phase) * dt * 0.55;
+      mp.position.z += Math.cos(t * 0.05 + mp.userData.phase) * dt * 0.4;
+      mp.material.opacity = mp.userData.baseO * (0.75 + 0.25 * Math.sin(t * 0.24 + mp.userData.phase));
+    }
     this._domeWire.rotation.y = t * 0.014;
     if (this._runeRing) this._runeRing.rotation.y = t * 0.05;
 

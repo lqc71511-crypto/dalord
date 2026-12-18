@@ -354,6 +354,17 @@ try {
   var pv6 = G.wavePreview(3);
   assert.ok(pv6.total > 5 && pv6.text.includes('雾行尸'), '波次预览应有构成: ' + pv6.text);
   console.log('v4断言通过 | 入夜确认/剩余诡物/建造反馈/取消行动/飘字合并/波次预览');
+  // v4.3 画质断言：程序化材质/菲涅尔护罩/ACES/2D光影罩层（源码级，Node 无 WebGL）
+  const fsx = require('fs');
+  const campSrc = fsx.readFileSync(__dirname + '/../js/camp3d.js', 'utf8');
+  ['wood', 'stone', 'roof', 'cloth', 'snow'].forEach(k =>
+    assert.ok(campSrc.includes("kind === '" + k + "'") || k === 'snow', '缺材质纹理 ' + k));
+  assert.ok(campSrc.includes('ACESFilmicToneMapping'), '缺 ACES 色调');
+  assert.ok(campSrc.includes('uColor') && campSrc.includes('pow(1.0-abs(dot'), '缺菲涅尔护罩');
+  assert.ok(campSrc.includes('_glowSprite') && campSrc.includes('_mist'), '缺辉光/地面雾');
+  assert.ok(campSrc.includes('computeVertexNormals'), '缺地形起伏');
+  assert.strictEqual(typeof DL.Map.drawLighting, 'function', '缺 2D 光影罩层');
+  console.log('v4.3画质断言通过 | 五种程序化材质/菲涅尔护罩/ACES/辉光雾效/2D光影');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;

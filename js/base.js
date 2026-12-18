@@ -223,6 +223,17 @@ DL.Base = {
     ctx.beginPath();
     ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, t * 0.55, t * 0.55 + 0.85);
     ctx.stroke();
+    // 第二道反向流光 + 外圈辉光晕
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.28 + nb * 0.3) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(C.CORE_X, C.CORE_Y, R + 3, (R + 3) * 0.94, 0, -t * 0.38 + 2.4, -t * 0.38 + 3.0);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.10 + nb * 0.14) * pulse + ')';
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
     // 流转符文刻度（罩破后只剩残缺刻度）
     ctx.strokeStyle = 'rgba(' + rgb + ',' + ((0.5 + nb * 0.4) * (broken ? 0.25 : 1)) + ')';
@@ -306,10 +317,12 @@ DL.Base = {
 
   // 地面光池：诡火/火脉阵眼/提灯的暖光（夜里唯一暖光源）
   drawLights: function (ctx, state) {
-    var C = DL.CONFIG, nb = state.nightBlend || 0, i;
+    var C = DL.CONFIG, nb = state.nightBlend || 0, i, t = state.time || 0;
+    var flick = 0.9 + 0.1 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23 + 1.7);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    this._glow(ctx, C.CORE_X, C.CORE_Y, 190, '255,150,70', 0.12 + nb * 0.34);
+    this._glow(ctx, C.CORE_X, C.CORE_Y, 195 * flick, '255,150,70', (0.12 + nb * 0.34) * flick);
+    this._glow(ctx, C.CORE_X, C.CORE_Y, 86 * flick, '255,205,130', (0.14 + nb * 0.3) * flick);
     for (i = 0; i < state.buildings.length; i++) {
       var b = state.buildings[i];
       if (b.type === 'gen') {

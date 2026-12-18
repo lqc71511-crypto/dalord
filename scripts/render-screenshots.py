@@ -321,22 +321,22 @@ def title_shot(W, H, name, landscape=False):
 
 def main():
     scenes = json.load(open('/tmp/dalord-scenes.json'))
-    day = game_shot(scenes['day'], 'v40-day-gather.png')
-    night = game_shot(scenes['night'], 'v40-night-shield.png')
+    day = game_shot(scenes['day'], 'v43-day-gather.png')
+    night = game_shot(scenes['night'], 'v43-night-shield.png')
     # HUD 特写：夜晚顶栏（剩余诡物/诡火/护罩）+ 白天底栏（建造卡说明）拼一张
     hud_img = Image.new('RGB', (1280, 272), (5, 8, 14))
     hud_img.paste(night.crop((0, 0, 1280, 132)), (0, 0))
     hud_img.paste(day.crop((0, 580, 1280, 720)), (0, 132))
-    hud_img.save(os.path.join(OUT, 'v40-hud-closeup.png'))
+    hud_img.save(os.path.join(OUT, 'v43-hud-closeup.png'))
     print('saved hud closeup')
     # 林夜特写：从白天画面裁玩家周围放大
     # 玩家世界坐标 (620,345) → 画面 (620/960*1280, 345/540*720)
     px, py = int(620 / 960 * 1280), int(345 / 540 * 720)
     crop = day.crop((px - 150, py - 150, px + 190, py + 110)).resize((1020, 780), Image.LANCZOS)
-    crop.convert('RGB').save(os.path.join(OUT, 'v40-linye-closeup.png'), quality=92)
+    crop.convert('RGB').save(os.path.join(OUT, 'v43-linye-closeup.png'), quality=92)
     print('saved closeup')
-    title_shot(390, 844, 'v40-title-portrait.png')
-    title_shot(844, 390, 'v40-title-landscape.png', landscape=True)
+    title_shot(390, 844, 'v43-title-portrait.png')
+    title_shot(844, 390, 'v43-title-landscape.png', landscape=True)
 
 if __name__ == '__main__':
     main()

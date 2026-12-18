@@ -1049,6 +1049,7 @@ DL.Game = {
     DL.Combat.draw(ctx, s);
     DL.drawPlayer(ctx, s.player, s);
     DL.Map.drawFx(ctx, s);
+    DL.Map.drawLighting(ctx, s);
     ctx.restore();
     DL.UI.update(s);
   },

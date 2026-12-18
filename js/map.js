@@ -315,6 +315,51 @@ DL.Map = {
     mg.addColorStop(1, 'rgba(190,205,225,0)');
     ctx.fillStyle = mg;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
+    // 雪地反光闪点（月光下雪晶 twinkle，种子位置+时间相位）
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < 90; i++) {
+      var tw = Math.sin(state.time * 2.4 + i * 2.39);
+      if (tw < 0.55) continue;
+      var spx = this._seedRand(i * 23 + 7) * C.WORLD_W;
+      var spy = this._seedRand(i * 29 + 11) * C.WORLD_H;
+      ctx.fillStyle = 'rgba(235,244,252,' + ((tw - 0.55) * (0.5 + nb * 0.7)) + ')';
+      ctx.fillRect(spx - 2.4, spy, 4.8, 1.1);
+      ctx.fillRect(spx, spy - 2.4, 1.1, 4.8);
+    }
+    ctx.restore();
+  },
+
+  // 全屏光影罩层（最后叠加）：篝火辉光呼吸 + 冷暖对比 + 暗角纵深
+  drawLighting: function (ctx, state) {
+    var C = DL.CONFIG, t = state.time, nb = state.nightBlend || 0;
+    var flick = 0.9 + 0.1 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23 + 1.7);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // 篝火大辉光（半径随火势/闪烁呼吸）
+    var coreRatio = Math.max(0.25, (state.coreHp || 100) / (state.coreMax || 120));
+    var fr = (210 + nb * 130) * flick * (0.7 + coreRatio * 0.45);
+    var fg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, 0, C.CORE_X, C.CORE_Y, fr);
+    fg.addColorStop(0, 'rgba(255,170,80,' + (0.16 + nb * 0.22) + ')');
+    fg.addColorStop(0.45, 'rgba(255,130,55,' + (0.07 + nb * 0.10) + ')');
+    fg.addColorStop(1, 'rgba(255,110,40,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(C.CORE_X - fr, C.CORE_Y - fr, fr * 2, fr * 2);
+    // 林夜提灯小辉光
+    if (state.player) {
+      var pg = ctx.createRadialGradient(state.player.x, state.player.y - 8, 0, state.player.x, state.player.y - 8, 66);
+      pg.addColorStop(0, 'rgba(255,190,100,' + (0.13 + nb * 0.17) * flick + ')');
+      pg.addColorStop(1, 'rgba(255,160,70,0)');
+      ctx.fillStyle = pg;
+      ctx.fillRect(state.player.x - 66, state.player.y - 74, 132, 132);
+    }
+    ctx.restore();
+    // 暗角：四角压暗，视线收束到营地（夜里更重）
+    var vg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, C.WORLD_H * 0.42, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.66);
+    vg.addColorStop(0, 'rgba(2,4,10,0)');
+    vg.addColorStop(1, 'rgba(2,4,10,' + (0.34 + nb * 0.3) + ')');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
   },
 
 
@@ -331,13 +376,19 @@ DL.Map = {
       shadow(x, y, 30 * s, 11 * s);
       ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
       // 墙体
-      ctx.fillStyle = '#5c4028'; ctx.fillRect(-26, -14, 52, 30);
+      var wallG = ctx.createLinearGradient(-26, 0, 26, 0);
+      wallG.addColorStop(0, '#4e3520'); wallG.addColorStop(0.5, '#6b4a2f'); wallG.addColorStop(1, '#42301e');
+      ctx.fillStyle = wallG; ctx.fillRect(-26, -14, 52, 30);
       ctx.strokeStyle = 'rgba(30,20,12,0.8)'; ctx.lineWidth = 1.4;
       for (var i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(-26, i * 7); ctx.lineTo(26, i * 7); ctx.stroke(); }
       // 茅草屋顶（俯视两坡面+屋脊+残雪）
-      ctx.fillStyle = '#8a6d3f';
+      var roofG = ctx.createLinearGradient(0, -16, 0, 0);
+      roofG.addColorStop(0, '#a07c46'); roofG.addColorStop(1, '#7d5f33');
+      ctx.fillStyle = roofG;
       ctx.beginPath(); ctx.moveTo(-31, -16); ctx.lineTo(31, -16); ctx.lineTo(24, 0); ctx.lineTo(-24, 0); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#75582f';
+      var roofG2 = ctx.createLinearGradient(0, 0, 0, 17);
+      roofG2.addColorStop(0, '#86683a'); roofG2.addColorStop(1, '#5f4826');
+      ctx.fillStyle = roofG2;
       ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(24, 0); ctx.lineTo(31, 17); ctx.lineTo(-31, 17); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(60,44,20,0.55)'; ctx.lineWidth = 1;
       for (var j = -4; j <= 4; j++) {
