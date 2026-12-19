@@ -190,6 +190,13 @@ DL.UI = {
       else {
         upText = '升级 Lv.' + (info.level + 1) + ' · 木' + c.wood + ' 石' + c.stone + ' 诡石' + c.scrap;
         upOff = state.phase !== 'day' || !DL.Base.canAfford(state, c);
+        if (state.phase === 'day' && !DL.Base.canAfford(state, c)) {
+          var lk = [];
+          if (state.wood < c.wood) lk.push('木' + (c.wood - state.wood));
+          if (state.stone < c.stone) lk.push('石' + (c.stone - state.stone));
+          if (state.scrap < c.scrap) lk.push('诡石' + (c.scrap - state.scrap));
+          upText += ' · 还差 ' + lk.join(' ');
+        }
       }
     }
     var sig = name + level + rows.map(function (r) { return r.join(':'); }).join('|') + upText + upOff;
@@ -396,7 +403,8 @@ DL.UI = {
       (function (btn, opt) {
         if (!opt) { btn.style.display = 'none'; return; }
         btn.style.display = '';
-        btn.className = 'opt-btn' + (opt.cls ? ' ' + opt.cls : '');
+        btn.className = 'opt-btn' + (opt.cls ? ' ' + opt.cls : '') + (opt.lack ? ' lack' : '');
+        if (btn.setAttribute) btn.setAttribute('aria-disabled', opt.lack ? 'true' : 'false');
         btn.innerHTML = '<b>' + opt.label + '</b><span>' + (opt.sub || '') + '</span>';
         btn.onclick = opt.onClick;
       })(btns[i], options[i]);

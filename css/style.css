@@ -450,7 +450,7 @@ img { display: block; }
   position: absolute;
   left: 50%;
   bottom: 18px;
-  z-index: 9;
+  z-index: 80; /* 高于事件弹窗(30)，弹窗内点击的资源不足提示也要看得见 */
   transform: translate(-50%, 10px);
   padding: 8px 18px;
   border-radius: 3px;
@@ -634,6 +634,20 @@ img { display: block; }
   color: #c3cedb;
 }
 .opt-btn.ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.3); }
+.opt-btn.lack {
+  opacity: 0.55; filter: saturate(0.35);
+  border-color: rgba(255, 110, 90, 0.4);
+  background: rgba(120, 40, 30, 0.12);
+}
+.opt-btn.lack:hover { background: rgba(140, 45, 32, 0.2); border-color: rgba(255, 130, 105, 0.65); }
+.opt-btn span em.lack { font-style: normal; font-weight: 700; color: #ff8a70; }
+.opt-btn.shake { animation: optShake 0.35s ease; }
+@keyframes optShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  55% { transform: translateX(5px); }
+  80% { transform: translateX(-3px); }
+}
 
 /* ---------- 牺牲高光演出 ---------- */
 #cinematic {

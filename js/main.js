@@ -1322,17 +1322,27 @@ DL.Game = {
     var info = ev.info;
     s.eventOpen = true;
     if (ev.kind === 'recruit') {
+      var rLack = [];
+      if (s.wood < 16) rLack.push('木' + (16 - s.wood));
+      if (s.stone < 6) rLack.push('石' + (6 - s.stone));
       DL.UI.showEvent(info, '流民投奔', '入营后被动：' + info.t1Text, [
         {
-          label: '迎入营中', sub: '16 木 / 6 石',
-          onClick: function () {
+          label: '迎入营中', lack: rLack.length > 0,
+          sub: '16 木 / 6 石（现有 木' + s.wood + ' 石' + s.stone + '）' +
+            (rLack.length ? ' · <em class="lack">资源不足，还差 ' + rLack.join(' ') + '</em>' : ''),
+          onClick: function (e) {
             if (DL.Heroes.recruit(s, info.id)) {
               DL.Audio.build();
               self.closeEvent();
               DL.UI.toast(s, info.name + ' 加入了营地');
             } else {
               DL.Audio.deny();
-              DL.UI.toast(s, '材料不足：迎入营中需要 16 木 / 6 石');
+              var lk = [];
+              if (s.wood < 16) lk.push('木' + (16 - s.wood));
+              if (s.stone < 6) lk.push('石' + (6 - s.stone));
+              DL.UI.toast(s, '资源不足，无法招募：还差 ' + lk.join(' ') + '（需要 16 木 / 6 石）');
+              var btn = e && e.currentTarget;
+              if (btn && btn.classList) { btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); }
             }
           }
         },
@@ -1344,7 +1354,12 @@ DL.Game = {
     } else {
       DL.UI.showEvent(info, '命运的抉择', '当前：' + info.t1Text + ' ｜ 强化后：' + info.t2Text, [
         {
-          label: '助他精进', sub: (s.wood >= 12 && s.stone >= 10) ? '12 木 / 10 石' : '材料不足 · 点此暂缓',
+          label: '助他精进', lack: !(s.wood >= 12 && s.stone >= 10),
+          sub: '12 木 / 10 石（现有 木' + s.wood + ' 石' + s.stone + '）' +
+            ((s.wood >= 12 && s.stone >= 10) ? '' :
+              ' · <em class="lack">资源不足，还差 ' +
+              [s.wood < 12 ? '木' + (12 - s.wood) : '', s.stone < 10 ? '石' + (10 - s.stone) : ''].filter(Boolean).join(' ') +
+              ' · 点此暂缓</em>'),
           onClick: function () {
             if (DL.Heroes.strengthen(s, info.id)) {
               DL.Audio.dawn();

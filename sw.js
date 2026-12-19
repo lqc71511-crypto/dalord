@@ -1,5 +1,5 @@
 // sw.js —— PWA 离线缓存（添加到主屏幕后全屏、断网也能玩）
-var CACHE = 'dalingzhu-v5-0';
+var CACHE = 'dalingzhu-v5-1';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/characters.js',
