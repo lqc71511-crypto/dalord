@@ -78,14 +78,18 @@
     <main id="stage">
       <div id="rotate-hint">点右下「横屏游玩」· 不用转手机 ↻</div>
       <button id="btn-landscape-game" class="btn-landscape-game" title="横屏游玩">↻ 横屏游玩</button>
-      <button id="btn-ui-toggle" class="btn-ui-toggle" title="收起 / 展开界面" aria-label="收起或展开界面">⌄</button>
-      <button id="btn-zoom-reset" class="btn-zoom-reset hidden" title="回到全景">⌂ 全景</button>
+      <button id="btn-ui-toggle" class="btn-ui-toggle" title="收起 / 展开界面" aria-label="收起或展开界面">∨</button>
+      <button id="btn-zoom-reset" class="btn-zoom-reset hidden" title="回到全景">◎ 全景</button>
+      <button id="btn-skill" class="btn-skill hidden" title="燃火斩 (Q)">燃火斩<small id="skill-cd">Q</small></button>
+      <button id="btn-codex" class="btn-codex" title="诡物图鉴">图鉴</button>
+      <div id="weather-chip" class="weather-chip hidden"></div>
       <!-- 建筑信息面板：点建筑/祭坛查看，含升级 -->
       <div id="build-panel" class="build-panel hidden">
-        <button id="bp-close" class="bp-close" title="关闭">✕</button>
+        <button id="bp-close" class="bp-close" title="关闭">×</button>
         <div class="bp-head"><span id="bp-name">箭塔</span><span id="bp-level" class="bp-level">Lv.1</span></div>
         <div class="bp-hpbar"><i id="bp-hpfill"></i></div>
         <div id="bp-stats" class="bp-stats"></div>
+        <button id="bp-target" class="bp-target hidden">索敌：最近</button>
         <button id="bp-upgrade" class="bp-upgrade">升级</button>
       </div>
       <canvas id="game" width="960" height="540"></canvas>
@@ -114,8 +118,17 @@
       <!-- 建造模式提示 -->
       <div id="build-hint" class="hidden"></div>
       <div id="action-hint" class="hidden"></div>
-      <button id="btn-cancel-action" class="btn-cancel-action hidden" title="停下当前行动">✕ 停下</button>
+      <button id="btn-cancel-action" class="btn-cancel-action hidden" title="停下当前行动">× 停下</button>
 
+      <!-- 诡物图鉴 -->
+      <div id="codex-overlay" class="codex-overlay hidden">
+        <div class="codex-panel">
+          <div class="codex-head"><span>诡 物 图 鉴</span><small id="codex-progress"></small>
+            <button id="codex-close" class="bp-close">×</button></div>
+          <div id="codex-grid" class="codex-grid"></div>
+          <div id="codex-detail" class="codex-detail"></div>
+        </div>
+      </div>
       <!-- 角色事件弹窗 -->
       <div id="event-overlay" class="overlay">
         <div class="event-card">
@@ -173,6 +186,31 @@
           <span class="bk">4</span>
           <span class="bi"><svg viewBox="0 0 24 24"><path d="M12 21 C6 17 3 13 3 9 a5 5 0 0 1 9 -3 a5 5 0 0 1 9 3 c0 4 -3 8 -9 12 z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9 v5 M9.5 11.5 h5" stroke="currentColor" stroke-width="1.6"/></svg></span>
           <span class="bt"><span class="bn">添薪续火</span><span class="bc" id="cost-repair">木10 石5 诡石2</span><span class="bd">诡火 +25 · 护罩 +70</span></span>
+        </button>
+        <button class="build-card" data-build="cannon">
+          <span class="bk">5</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 12 L21 5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M3 21 H15" stroke="currentColor" stroke-width="1.6"/></svg></span>
+          <span class="bt"><span class="bn">玄武炮塔</span><span class="bc" id="cost-cannon">木22 石26 诡石6</span><span class="bd">溅射 · 营地解锁</span></span>
+        </button>
+        <button class="build-card" data-build="frost">
+          <span class="bk">6</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M12 2 V22 M4 6 L20 18 M20 6 L4 18 M12 2 L9 5 M12 2 L15 5 M12 22 L9 19 M12 22 L15 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+          <span class="bt"><span class="bn">寒霜塔</span><span class="bc" id="cost-frost">木16 石14 诡石10</span><span class="bd">减速45% · 村落解锁</span></span>
+        </button>
+        <button class="build-card" data-build="medic">
+          <span class="bk">7</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M12 4 V20 M5 11 H19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M4 21 H20" stroke="currentColor" stroke-width="1.6"/></svg></span>
+          <span class="bt"><span class="bn">药棚</span><span class="bc" id="cost-medic">木20 石8 诡石4</span><span class="bd">夜里回罩 · 营地解锁</span></span>
+        </button>
+        <button class="build-card" data-build="warehouse">
+          <span class="bk">8</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M4 10 L12 4 L20 10 V20 H4 Z M9 20 V14 H15 V20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+          <span class="bt"><span class="bn">仓库</span><span class="bc" id="cost-warehouse">木26 石18</span><span class="bd">采集+黎明入账 · 营地</span></span>
+        </button>
+        <button class="build-card expand-card" data-build="expand">
+          <span class="bk">9</span>
+          <span class="bi"><svg viewBox="0 0 24 24"><path d="M12 21 V9 M12 9 L5 15 M12 9 L19 15 M5 21 V15 M19 21 V15 M3 21 H21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+          <span class="bt"><span class="bn" id="expand-name">扩建营地</span><span class="bc" id="cost-expand">木60 石45 诡石8</span><span class="bd" id="expand-desc">槽位+2 · 罩扩大</span></span>
         </button>
       </div>
 

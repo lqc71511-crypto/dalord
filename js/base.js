@@ -3,9 +3,10 @@ window.DL = window.DL || {};
 
 DL.Base = {
   // 槽位坐标（围绕核心的 8 个点位）
-  slotPos: function (index) {
+  slotPos: function (index, state) {
     var C = DL.CONFIG;
-    var a = (index / C.SLOT_COUNT) * Math.PI * 2 - Math.PI / 2;
+    var count = state ? DL.slotCount(state) : C.SLOT_COUNT;
+    var a = (index / count) * Math.PI * 2 - Math.PI / 2;
     return {
       x: C.CORE_X + Math.cos(a) * C.SLOT_RADIUS,
       y: C.CORE_Y + Math.sin(a) * C.SLOT_RADIUS,
@@ -54,6 +55,11 @@ DL.Base = {
     if (state.phase !== 'day') return false;
     var cfg = DL.CONFIG.BUILD[type];
     if (!cfg || !cfg.hp) return false;                 // repair 走 repairCore
+    if (cfg.unlockTier && (state.campTier || 1) < cfg.unlockTier) {
+      DL.Audio.deny();
+      DL.UI.toast(state, cfg.name + ' 需要营地扩建到「' + DL.CAMP_TIERS[cfg.unlockTier].name + '」');
+      return false;
+    }
     if (this.buildingAtSlot(state, slotIndex)) return false;
     var c = this.cost(state, type);
     if (!this.canAfford(state, c)) {
@@ -62,10 +68,10 @@ DL.Base = {
       return false;
     }
     this.pay(state, c);
-    var pos = this.slotPos(slotIndex);
+    var pos = this.slotPos(slotIndex, state);
     state.buildings.push({
       type: type, slot: slotIndex, x: pos.x, y: pos.y, level: 1,
-      hp: cfg.hp, maxHp: cfg.hp, cd: 0, flash: 0, angle: pos.angle + Math.PI
+      hp: cfg.hp, maxHp: cfg.hp, cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: 'near'
     });
     if (type === 'wall') this.syncShieldMax(state, true);
     DL.Audio.build();
@@ -101,6 +107,31 @@ DL.Base = {
     DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 64,
       (wasBroken ? '护罩重撑 +' : '护罩 +') + cfg.shieldHeal, '#8fd4ff');
     DL.UI.toast(state, '添薪完成，诡火 +' + cfg.heal + ' · 护罩 +' + cfg.shieldHeal);
+    return true;
+  },
+
+  // 营地扩建：孤站→营地→村落→城镇→巨城（槽位/罩半径/诡火上限/新建筑）
+  expandCamp: function (state) {
+    if (state.phase !== 'day') return false;
+    var tier = state.campTier || 1;
+    if (tier >= 5) { DL.UI.toast(state, '已是巨城，荒原再无更大的人间'); return false; }
+    var next = DL.CAMP_TIERS[tier + 1], c = next.cost;
+    if (!this.canAfford(state, c)) {
+      DL.Audio.deny();
+      DL.UI.toast(state, '扩建到「' + next.name + '」需要 木' + c.wood + ' 石' + c.stone + ' 诡石' + c.scrap);
+      return false;
+    }
+    this.pay(state, c);
+    state.campTier = tier + 1;
+    state.coreMax += next.coreBonus - DL.CAMP_TIERS[tier].coreBonus;
+    state.coreHp = Math.min(state.coreMax, state.coreHp + 20);
+    for (var i = 0; i < state.buildings.length; i++) {
+      var b = state.buildings[i], pos = this.slotPos(b.slot, state);
+      b.x = pos.x; b.y = pos.y; b.angle = pos.angle + Math.PI;
+    }
+    DL.Audio.build(); DL.Audio.dawn();
+    DL.Map.addSparks(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 30, '#ffd58a', 26);
+    DL.UI.toast(state, '营地扩建为「' + next.name + '」：槽位 ' + next.slots + ' · 庇护罩扩大');
     return true;
   },
 
@@ -165,10 +196,22 @@ DL.Base = {
       rows.push(['攻击', Math.round(ts.dmg * 10) / 10]);
       rows.push(['射程', Math.round(ts.range)]);
       rows.push(['攻速', (Math.round(10 / ts.cd) / 10) + ' 次/秒']);
-      rows.push(['作用', '罩内迎敌，自动射击最近诡物']);
+      rows.push(['索敌', { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode || 'near']]);
+      rows.push(['作用', '罩内迎敌，自动射击']);
     } else if (b.type === 'wall') {
       rows.push(['护罩上限', '+' + cfg.shieldBonus * lv]);
       rows.push(['作用', '撑起庇护罩；罩破后诡物优先啃城墙']);
+    } else if (b.type === 'cannon' || b.type === 'frost') {
+      var ts2 = this.towerStats(state, b);
+      rows.push(['攻击', Math.round(ts2.dmg * 10) / 10]);
+      rows.push(['射程', Math.round(ts2.range)]);
+      rows.push(['索敌', { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode || 'near']]);
+      rows.push(['作用', b.type === 'cannon' ? '炮弹溅射，成群诡物克星' : '寒霜减速诡物 45%']);
+    } else if (b.type === 'medic') {
+      rows.push(['作用', '夜里缓慢修复庇护罩，黎明回诡火']);
+      rows.push(['回罩', (2.2 * lv) + ' /秒']);
+    } else if (b.type === 'warehouse') {
+      rows.push(['作用', '采集提速 8%，黎明清点物资入账']);
     } else if (b.type === 'gen') {
       rows.push(['全塔射速', '+' + Math.round(DL.CONFIG.GEN_RATE * lv * 100) + '%']);
       rows.push(['全塔伤害', '+' + Math.round(DL.CONFIG.GEN_DMG * lv * 100) + '%']);
@@ -179,7 +222,7 @@ DL.Base = {
 
   // 庇护罩当前半径（大罩更大，诡物攻罩判定与绘制共用）
   shieldRadius: function (state) {
-    return DL.CONFIG.SHIELD_RADIUS * (this.shieldTier(state) === 2 ? 1.14 : 1);
+    return (DL.CONFIG.SHIELD_RADIUS + DL.CAMP_TIERS[Math.max(1, Math.min(5, state.campTier || 1))].shieldR) * (this.shieldTier(state) === 2 ? 1.1 : 1);
   },
   shieldAlive: function (state) {
     return (state.shieldHp || 0) > 0;
@@ -195,10 +238,14 @@ DL.Base = {
     var buffs = DL.Heroes.buffs(state);
     var cfg = C.BUILD.tower;
     var lv = building ? (building.level || 1) : 1;
+    var wm = DL.weatherMods(state);
+    var baseCfg = building && DL.CONFIG.BUILD[building.type] ? DL.CONFIG.BUILD[building.type] : cfg;
     return {
-      dmg: cfg.dmg * (1 + 0.45 * (lv - 1)) * (1 + buffs.towerDmg + genLv * C.GEN_DMG) + state.dmgBonus,
-      cd: cfg.cd / (1 + genLv * C.GEN_RATE) / (1 + 0.12 * (lv - 1)),
-      range: cfg.range + 14 * (lv - 1)
+      dmg: baseCfg.dmg * (1 + 0.45 * (lv - 1)) * (1 + buffs.towerDmg + genLv * C.GEN_DMG) + state.dmgBonus,
+      cd: baseCfg.cd / (1 + genLv * C.GEN_RATE) / (1 + 0.12 * (lv - 1)) * wm.towerCd,
+      range: (baseCfg.range + 14 * (lv - 1)) * wm.towerRange,
+      splash: baseCfg.splash ? baseCfg.splash * (1 + 0.18 * (lv - 1)) : 0,
+      slow: baseCfg.slow || 0, slowDur: baseCfg.slowDur || 0
     };
   },
 
@@ -217,26 +264,63 @@ DL.Base = {
       }
     }
     if (state.shieldFlash > 0) state.shieldFlash = Math.max(0, state.shieldFlash - dt);
+    // 药棚：夜里缓慢回罩
+    if (state.phase === 'night' && (state.shieldHp || 0) > 0) {
+      var medicLv = 0;
+      for (i = 0; i < state.buildings.length; i++) {
+        if (state.buildings[i].type === 'medic') medicLv += state.buildings[i].level || 1;
+      }
+      if (medicLv) {
+        state.shieldHp = Math.min(state.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
+          state.shieldHp + 2.2 * medicLv * dt);
+      }
+    }
     if (state.phase !== 'night') return;
     for (i = 0; i < state.buildings.length; i++) {
       var tw = state.buildings[i];
-      if (tw.type !== 'tower') continue;
+      if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'frost') continue;
       var ts = this.towerStats(state, tw);
       tw.cd -= dt;
       if (tw.cd > 0) continue;
-      var target = null, best = ts.range;
+      var target = null, bestScore = -1e9;
       for (var j = 0; j < state.enemies.length; j++) {
         var e = state.enemies[j];
         var d = Math.hypot(e.x - tw.x, e.y - tw.y) - e.r;
-        if (d < best) { best = d; target = e; }
+        if (d > ts.range) continue;
+        var score;
+        if (tw.targetMode === 'elite') score = (e.elite ? 10000 : 0) + e.maxHp - d;
+        else if (tw.targetMode === 'low') score = -e.hp * 10 - d * 0.1;
+        else score = -d;
+        if (score > bestScore) { bestScore = score; target = e; }
       }
       if (!target) continue;
       tw.cd = ts.cd;
       tw.flash = 0.12;
       tw.angle = Math.atan2(target.y - tw.y, target.x - tw.x);
-      DL.Combat.damageEnemy(state, target, ts.dmg);
-      DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#ffd58a');
-      DL.Audio.shoot();
+      if (tw.type === 'cannon') {
+        DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#ffb45e');
+        DL.Map.addSparks(state, target.x, target.y, '#ffb45e', 14);
+        state.shake = Math.max(state.shake || 0, 0.18);
+        var victims = state.enemies.slice();
+        for (var vi = 0; vi < victims.length; vi++) {
+          var ve = victims[vi];
+          var vd = Math.hypot(ve.x - target.x, ve.y - target.y);
+          if (vd <= ts.splash + ve.r) {
+            DL.Combat.damageEnemy(state, ve, ts.dmg * (vd < 20 ? 1 : 0.62));
+          }
+        }
+        DL.Audio.shoot();
+      } else if (tw.type === 'frost') {
+        target.slowT = Math.max(target.slowT || 0, ts.slowDur);
+        target.slowMul = 1 - ts.slow;
+        DL.Combat.damageEnemy(state, target, ts.dmg);
+        DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#a8dcff');
+        DL.Map.addSparks(state, target.x, target.y, '#a8dcff', 6);
+      } else {
+        DL.Combat.damageEnemy(state, target, ts.dmg);
+        DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#ffd58a');
+        DL.Audio.shoot();
+      }
     }
   },
 
@@ -458,9 +542,9 @@ DL.Base = {
   drawSlots: function (ctx, state) {
     if (state.phase !== 'day') return;
     var C = DL.CONFIG, t = state.time;
-    for (var s = 0; s < C.SLOT_COUNT; s++) {
+    for (var s = 0; s < DL.slotCount(state); s++) {
       if (this.buildingAtSlot(state, s)) continue;
-      var p = this.slotPos(s);
+      var p = this.slotPos(s, state);
       if (state.buildSel) {
         var pulse = 0.55 + 0.35 * Math.sin(t * 5 + s);
         ctx.fillStyle = 'rgba(255,200,110,0.08)';
@@ -685,6 +769,162 @@ DL.Base = {
           ctx.fillStyle = '#ffe1a0';
           ctx.beginPath(); ctx.ellipse(tx3, ty3 - 6.4 * fl3, 1.4, 2.6 * fl3, 0, 0, Math.PI * 2); ctx.fill();
         });
+      } else if (b.type === 'cannon') {
+        // 玄武炮塔：石砌炮台 + 铁炮管 + 炮弹堆 + 红绸
+        ctx.fillStyle = '#39424f';
+        ctx.beginPath(); ctx.ellipse(b.x, b.y + 10, 19, 7, 0, 0, Math.PI * 2); ctx.fill();
+        var cg = ctx.createLinearGradient(b.x - 16, b.y, b.x + 16, b.y);
+        cg.addColorStop(0, '#7d8ca0'); cg.addColorStop(0.55, '#5d6a7a'); cg.addColorStop(1, '#39424f');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.arc(b.x, b.y, 16.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(22,28,38,0.65)'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(b.x, b.y, 12.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, Math.PI * 2); ctx.stroke();
+        for (var cbr = 0; cbr < 8; cbr++) {
+          var cba = cbr / 8 * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(b.x + Math.cos(cba) * 8, b.y + Math.sin(cba) * 8);
+          ctx.lineTo(b.x + Math.cos(cba) * 16.5, b.y + Math.sin(cba) * 16.5);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(238,246,252,0.75)';
+        ctx.beginPath(); ctx.ellipse(b.x - 7, b.y - 12, 8, 3.4, -0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.angle);
+        var barrelG = ctx.createLinearGradient(0, -5, 0, 5);
+        barrelG.addColorStop(0, '#4a4f58'); barrelG.addColorStop(0.45, '#22262e'); barrelG.addColorStop(1, '#11141a');
+        ctx.fillStyle = barrelG;
+        ctx.beginPath();
+        ctx.moveTo(-6, -4.6); ctx.lineTo(19, -3.4); ctx.lineTo(19, 3.4); ctx.lineTo(-6, 4.6);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#333943'; ctx.fillRect(15.5, -4.6, 4.5, 9.2);
+        ctx.fillStyle = '#0a0c10';
+        ctx.beginPath(); ctx.ellipse(20.2, 0, 2.2, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(220,232,244,0.5)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-4, -3.4); ctx.lineTo(17, -2.4); ctx.stroke();
+        ctx.fillStyle = '#8a6a34';
+        ctx.beginPath(); ctx.arc(-2, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if (b.flash > 0) {
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          this._glow(ctx, b.x + Math.cos(b.angle) * 24, b.y + Math.sin(b.angle) * 24, 26, '255,170,80', b.flash * 4);
+          ctx.restore();
+        }
+        [[-15, 12], [-9, 14], [-12, 8]].forEach(function (cb) {
+          ctx.fillStyle = '#1c2027';
+          ctx.beginPath(); ctx.arc(b.x + cb[0], b.y + cb[1], 3.6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(220,232,244,0.55)';
+          ctx.beginPath(); ctx.arc(b.x + cb[0] - 1.2, b.y + cb[1] - 1.4, 1.2, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.fillStyle = '#a8322a';
+        ctx.beginPath();
+        ctx.moveTo(b.x + 12, b.y - 14);
+        ctx.quadraticCurveTo(b.x + 20, b.y - 16 + Math.sin(t * 4 + b.slot) * 2, b.x + 23, b.y - 10);
+        ctx.quadraticCurveTo(b.x + 16, b.y - 9, b.x + 12, b.y - 8);
+        ctx.closePath(); ctx.fill();
+      } else if (b.type === 'frost') {
+        // 寒霜塔：冰晶簇 + 悬浮霜核 + 寒气环
+        ctx.fillStyle = 'rgba(140,190,230,0.35)';
+        ctx.beginPath(); ctx.ellipse(b.x, b.y + 10, 18, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+        var crystals = [[0, -26, 7], [-10, -16, 5.5], [10, -18, 6], [-5, -11, 4.5], [6, -10, 4]];
+        for (var ci = 0; ci < crystals.length; ci++) {
+          var cx2 = b.x + crystals[ci][0], cy2 = b.y + 8, ch = crystals[ci][1], cw = crystals[ci][2];
+          var iceG = ctx.createLinearGradient(cx2 - cw, cy2, cx2 + cw, cy2);
+          iceG.addColorStop(0, '#7fb8dc'); iceG.addColorStop(0.5, '#cfeaff'); iceG.addColorStop(1, '#5d94bc');
+          ctx.fillStyle = iceG;
+          ctx.beginPath();
+          ctx.moveTo(cx2 - cw, cy2); ctx.lineTo(cx2, cy2 + ch); ctx.lineTo(cx2 + cw, cy2);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(240,250,255,0.8)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(cx2, cy2 + ch); ctx.lineTo(cx2 - cw * 0.3, cy2); ctx.stroke();
+        }
+        var bob = Math.sin(t * 2.4 + b.slot * 1.9) * 2.2;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        this._glow(ctx, b.x, b.y - 24 + bob, 30, '140,210,255', 0.22 + nb * 0.4);
+        ctx.restore();
+        ctx.fillStyle = '#dff4ff';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y - 33 + bob); ctx.lineTo(b.x + 5.5, b.y - 24 + bob);
+        ctx.lineTo(b.x, b.y - 15 + bob); ctx.lineTo(b.x - 5.5, b.y - 24 + bob);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#8fd4ff';
+        ctx.beginPath(); ctx.arc(b.x, b.y - 24 + bob, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(168,220,255,' + (0.5 + nb * 0.4) + ')'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y + 6, 17 + Math.sin(t * 3 + b.slot) * 2, 7.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (b.type === 'medic') {
+        // 药棚：布棚 + 红十字旗 + 药罐
+        ctx.fillStyle = '#5d4a33'; ctx.fillRect(b.x - 15, b.y - 4, 30, 16);
+        ctx.strokeStyle = 'rgba(40,28,16,0.7)'; ctx.lineWidth = 1;
+        for (var mg = 0; mg < 4; mg++) {
+          ctx.beginPath(); ctx.moveTo(b.x - 15, b.y + mg * 4.4); ctx.lineTo(b.x + 15, b.y + mg * 4.4); ctx.stroke();
+        }
+        ctx.fillStyle = '#b3a184';
+        ctx.beginPath();
+        ctx.moveTo(b.x - 19, b.y - 3); ctx.lineTo(b.x, b.y - 20); ctx.lineTo(b.x + 19, b.y - 3);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(90,76,54,0.4)';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y - 20); ctx.lineTo(b.x + 19, b.y - 3); ctx.lineTo(b.x, b.y - 3);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(238,246,252,0.8)';
+        ctx.beginPath(); ctx.ellipse(b.x - 6, b.y - 14, 8, 3, -0.55, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ece4d2'; ctx.fillRect(b.x - 6, b.y - 27, 12, 9);
+        ctx.fillStyle = '#b03a30';
+        ctx.fillRect(b.x - 1.6, b.y - 26, 3.2, 7); ctx.fillRect(b.x - 4.6, b.y - 24.2, 9.2, 3.2);
+        [[-12, 13, '#7a4a3a'], [-5, 14.5, '#5d6a4a'], [11, 13, '#8a6a34']].forEach(function (pot) {
+          ctx.fillStyle = pot[2];
+          ctx.beginPath(); ctx.ellipse(b.x + pot[0], b.y + pot[1], 4.2, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,240,210,0.5)';
+          ctx.beginPath(); ctx.ellipse(b.x + pot[0] - 1.4, b.y + pot[1] - 1.6, 1.4, 1, -0.4, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        this._glow(ctx, b.x + 15, b.y + 6, 15, '255,190,120', 0.10 + nb * 0.3);
+        ctx.restore();
+        ctx.fillStyle = '#ffb45e';
+        ctx.beginPath(); ctx.ellipse(b.x + 15, b.y + 6, 3, 4, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (b.type === 'warehouse') {
+        // 仓库：大木屋 + 双开门 + 麻袋木箱
+        var whCols = ['#6b4a2f', '#755334', '#604226', '#7d5836', '#6b4a2f'];
+        for (var wp = 0; wp < 5; wp++) {
+          ctx.fillStyle = whCols[wp];
+          ctx.fillRect(b.x - 17 + wp * 6.8, b.y - 8, 6.8, 20);
+        }
+        ctx.strokeStyle = 'rgba(28,18,10,0.75)'; ctx.lineWidth = 1;
+        ctx.strokeRect(b.x - 17, b.y - 8, 34, 20);
+        var whRoof = ctx.createLinearGradient(b.x, b.y - 22, b.x, b.y - 6);
+        whRoof.addColorStop(0, '#93794a'); whRoof.addColorStop(1, '#66502c');
+        ctx.fillStyle = whRoof;
+        ctx.beginPath();
+        ctx.moveTo(b.x - 21, b.y - 7); ctx.lineTo(b.x, b.y - 22); ctx.lineTo(b.x + 21, b.y - 7);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(52,38,18,0.55)'; ctx.lineWidth = 1;
+        for (var wr = -3; wr <= 3; wr++) {
+          ctx.beginPath();
+          ctx.moveTo(b.x + wr * 5.6, b.y - 8.4);
+          ctx.lineTo(b.x + wr * 1.6, b.y - 20.4);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(238,246,252,0.85)';
+        ctx.beginPath(); ctx.ellipse(b.x - 5, b.y - 17, 10, 3.6, -0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#33241a'; ctx.fillRect(b.x - 7, b.y - 2, 14, 14);
+        ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(b.x, b.y - 2); ctx.lineTo(b.x, b.y + 12); ctx.stroke();
+        ctx.fillStyle = '#c9973f';
+        ctx.beginPath(); ctx.arc(b.x - 2.2, b.y + 5, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(b.x + 2.2, b.y + 5, 1.5, 0, Math.PI * 2); ctx.fill();
+        [[-20, 12], [18, 13]].forEach(function (sack) {
+          ctx.fillStyle = '#9a8a72';
+          ctx.beginPath(); ctx.ellipse(b.x + sack[0], b.y + sack[1], 5.6, 4.6, 0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(70,58,40,0.7)'; ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.ellipse(b.x + sack[0], b.y + sack[1] - 3.4, 2.6, 1.4, 0, 0, Math.PI * 2); ctx.stroke();
+        });
+        ctx.fillStyle = '#755334'; ctx.fillRect(b.x + 12, b.y + 4, 9, 8);
+        ctx.strokeStyle = '#43301e'; ctx.strokeRect(b.x + 12, b.y + 4, 9, 8);
+        ctx.beginPath();
+        ctx.moveTo(b.x + 12, b.y + 4); ctx.lineTo(b.x + 21, b.y + 12);
+        ctx.moveTo(b.x + 21, b.y + 4); ctx.lineTo(b.x + 12, b.y + 12);
+        ctx.stroke();
       } else if (b.type === 'gen') {
         // 诡火灯塔：石砌塔身 + 灯室蓝焰 + 塔顶 + 阵纹光环
         ctx.fillStyle = '#39424f';

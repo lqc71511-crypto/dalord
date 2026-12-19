@@ -52,6 +52,26 @@ DL.Game = {
         DL.Base.upgrade(self.state, self.state.selBuilding);
       }
     });
+    var bpTarget = document.getElementById('bp-target');
+    if (bpTarget) bpTarget.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var b = self.state && self.state.selBuilding;
+      if (b && b !== 'core') {
+        var modes = ['near', 'elite', 'low'];
+        b.targetMode = modes[(modes.indexOf(b.targetMode || 'near') + 1) % 3];
+        DL.Audio.click();
+        DL.UI.toast(self.state, '索敌切换：' + { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode]);
+      }
+    });
+    var btnSkill = document.getElementById('btn-skill');
+    if (btnSkill) btnSkill.addEventListener('click', function () { DL.UI.unlockAudio(); self.castSkill(); });
+    var btnCodex = document.getElementById('btn-codex');
+    if (btnCodex) btnCodex.addEventListener('click', function () {
+      DL.UI.unlockAudio(); DL.Audio.click();
+      if (self.state) DL.UI.showCodex(self.state);
+    });
+    var codexClose = document.getElementById('codex-close');
+    if (codexClose) codexClose.addEventListener('click', function () { DL.UI.hideCodex(); });
     var btnZoom = document.getElementById('btn-zoom-reset');
     if (btnZoom) btnZoom.addEventListener('click', function () { DL.UI.unlockAudio(); self.resetCamera(); DL.Audio.click(); });
     this.refreshSaveUI();
@@ -360,7 +380,9 @@ DL.Game = {
       day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap,
       coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
       shieldHp: Math.ceil(s.shieldHp || 0), shieldMax: s.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
-      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp), level: b.level || 1 }; }),
+      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near' }; }),
+      worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
+      weatherKind: s.weather ? s.weather.kind : 'clear',
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
       lost: s.lost.slice(), dmgBonus: s.dmgBonus, kills: s.kills,
       victoryShown: !!s.victoryShown,
@@ -396,20 +418,27 @@ DL.Game = {
       .map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; });
     s.lost = (d.lost || []).filter(function (id) { return DL.Heroes.def(id); });
     s.dmgBonus = d.dmgBonus || 0; s.kills = d.kills || 0;
+    if (d.worldSeed) s.worldSeed = d.worldSeed;
+    s.campTier = Math.max(1, Math.min(5, d.campTier || 1));
+    s.codex = d.codex || {};
+    if (d.weatherKind && DL.WEATHERS[d.weatherKind]) {
+      var wk = DL.WEATHERS[d.weatherKind];
+      s.weather = { kind: d.weatherKind, name: wk.name, icon: wk.icon, desc: wk.desc };
+    }
     s.victoryShown = !!d.victoryShown;
     if (d.playerHp) s.player.hp = Math.max(1, Math.min(s.player.maxHp, d.playerHp));
     s.buildings = [];
     (d.buildings || []).forEach(function (b) {
       var cfg = C.BUILD[b.type];
-      if (!cfg || !cfg.hp || b.slot < 0 || b.slot >= C.SLOT_COUNT) return;
+      if (!cfg || !cfg.hp || b.slot < 0 || b.slot >= 16) return;
       if (DL.Base.buildingAtSlot(s, b.slot)) return;
-      var pos = DL.Base.slotPos(b.slot);
+      var pos = DL.Base.slotPos(b.slot, s);
       var lv = Math.max(1, Math.min(3, b.level || 1));
       var maxHp = DL.Base.maxHpFor(b.type, lv);
       s.buildings.push({
         type: b.type, slot: b.slot, x: pos.x, y: pos.y, level: lv,
         hp: Math.max(1, Math.min(maxHp, b.hp || maxHp)), maxHp: maxHp,
-        cd: 0, flash: 0, angle: pos.angle + Math.PI
+        cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: b.targetMode || 'near'
       });
     });
     DL.Base.syncShieldMax(s, false);
@@ -479,6 +508,9 @@ DL.Game = {
       floaters: [], particles: [],
       wave: null,
       heroes: [], lost: [], dmgBonus: 0,
+      worldSeed: Math.floor(Math.random() * 1e9) + 1,
+      campTier: 1, weather: null, decor: null, decorSeed: 0,
+      skillCd: 0, killStreak: 0, streakT: 0, nightMod: null, dawnEvent: null, codex: {}, visitor: null, skillFx: [],
       kills: 0,
       buildSel: null, selBuilding: null,   // 点选查看信息的建筑（或 'core' 祭坛）
       moveTarget: null,        // 点击移动目标 {x,y,node}；node 非空=赶去采集
@@ -488,6 +520,7 @@ DL.Game = {
       victoryShown: false, nightConfirmUntil: 0,
       time: 0, shake: 0, nightBlend: 0, emberT: 0
     };
+    DL.rollWeather(this.state);
     DL.Map.spawnResources(this.state);
     DL.UI.hideEvent();
     DL.UI.hideCinematic();
@@ -502,9 +535,10 @@ DL.Game = {
     if (s.phase !== 'day') { DL.Audio.deny(); DL.UI.toast(s, '夜里不能建造 · 守住这一夜，天亮再布防'); return; }
     if (s.view === '3d') { DL.Audio.deny(); DL.UI.toast(s, '先回领主视角再建造'); return; }
     if (type === 'repair') { DL.Base.repairCore(s); return; }
+    if (type === 'expand') { DL.Base.expandCamp(s); return; }
     if (s.buildSel === type) { this.cancelBuild(); DL.UI.toast(s, '已取消建造'); return; }
-    if (s.buildings.length >= DL.CONFIG.SLOT_COUNT) {
-      DL.Audio.deny(); DL.UI.toast(s, '8 个槽位已满 · 添薪续火仍可用'); return;
+    if (s.buildings.length >= DL.slotCount(s)) {
+      DL.Audio.deny(); DL.UI.toast(s, DL.slotCount(s) + ' 个槽位已满 · 扩建营地可增加槽位'); return;
     }
     var c = DL.Base.cost(s, type);
     if (!DL.Base.canAfford(s, c)) {
@@ -542,7 +576,7 @@ DL.Game = {
       !(document.body && document.body.classList.contains('ui-collapsed'));
     if (document.body) document.body.classList.toggle('ui-collapsed', on);
     var b = document.getElementById('btn-ui-toggle');
-    if (b) b.textContent = on ? '⌃' : '⌄';
+    if (b) b.textContent = on ? '∧' : '∨';
     DL.Audio.click();
     return on;
   },
@@ -680,7 +714,7 @@ DL.Game = {
     var C = DL.CONFIG, p = s.player;
     var buffs = DL.Heroes.buffs(s);
     var dist = Math.max(0, Math.hypot(node.x - p.x, node.y - p.y) - C.GATHER_RANGE * 0.75);
-    var travelSec = dist / (C.PLAYER_SPEED * buffs.moveMul);
+    var travelSec = dist / (C.PLAYER_SPEED * buffs.moveMul * DL.weatherMods(s).move);
     var gatherSec = node.remain * C.GATHER_TICK / buffs.gatherMul;
     return {
       travelMin: this.gameMinutesForSeconds(travelSec),
@@ -693,14 +727,21 @@ DL.Game = {
     if (s.buildSel && s.phase === 'day') {
       // 点槽位附近=放置；点远处=取消建造并按普通点击处理（手机没有右键/Esc）
       var nearSlot = false;
-      for (var si = 0; si < C.SLOT_COUNT; si++) {
+      for (var si = 0; si < DL.slotCount(s); si++) {
         if (DL.Base.buildingAtSlot(s, si)) continue;
-        var sp = DL.Base.slotPos(si);
+        var sp = DL.Base.slotPos(si, s);
         if (Math.hypot(sp.x - x, sp.y - y) < C.BUILD_CLICK_RADIUS + 26) { nearSlot = true; break; }
       }
       if (nearSlot) { this.onSlotClick(x, y); return; }
       this.cancelBuild();
       DL.UI.toast(s, '已取消建造');
+    }
+    // 点访客 = 盘问真伪（伪人系统）
+    if (s.visitor && !s.visitor.resolved && s.phase === 'day' &&
+        Math.hypot(s.visitor.x - x, s.visitor.y - y) < 30) {
+      DL.Audio.click();
+      this.openVisitor();
+      return;
     }
     // 点张西号 = 看他的状态
     if (s.zhang && Math.hypot(s.zhang.x - x, s.zhang.y - y) < 26) {
@@ -778,9 +819,9 @@ DL.Game = {
   onSlotClick: function (x, y) {
     var s = this.state, C = DL.CONFIG;
     var best = -1, bd = C.BUILD_CLICK_RADIUS;
-    for (var i = 0; i < C.SLOT_COUNT; i++) {
+    for (var i = 0; i < DL.slotCount(s); i++) {
       if (DL.Base.buildingAtSlot(s, i)) continue;
-      var p = DL.Base.slotPos(i);
+      var p = DL.Base.slotPos(i, s);
       var d = Math.hypot(p.x - x, p.y - y);
       if (d < bd) { bd = d; best = i; }
     }
@@ -883,10 +924,38 @@ DL.Game = {
     var s = this.state;
     s.moveTarget = null; s.actionText = '';
     var total = DL.Combat.startNight(s);
+    if (s._extraWalkers) {
+      for (var ew = 0; ew < s._extraWalkers; ew++) s.wave.queue.unshift('walker');
+      s.wave.total = s.wave.queue.length;
+      s._extraWalkers = 0;
+    }
+    if (s.visitor && !s.visitor.resolved || (s.visitor && s.visitor.kept)) {
+      var v = s.visitor;
+      if (v.isImpostor) {
+        var sab = Math.round((s.shieldMax || 340) * 0.18);
+        s.shieldHp = Math.max(0, (s.shieldHp || 0) - sab);
+        s.wood = Math.max(0, s.wood - 10);
+        DL.UI.banner('伪人现形！', v.name + ' 半夜撕开人皮：护罩-' + sab + '，木材被毁10，它还在营里！', 'danger');
+        var kst = DL.enemyStats('dogking', s.day);
+        s.enemies.push({
+          type: 'dogking', name: '伪人·' + v.name, color: kst.color,
+          x: v.x, y: v.y, hp: Math.round(kst.hp * 0.55), maxHp: Math.round(kst.hp * 0.55),
+          speed: kst.speed, dmg: kst.dmg, r: kst.r, cd: kst.cd, atkCd: 0.6, hit: 0,
+          angle: 0, bob: 0, lunge: 0, atkAnim: 0, seed: v.seed, drop: 5,
+          slowT: 0, slowMul: 1, elite: true, pounceCd: 99, summonCd: 99, pounceT: 0
+        });
+        DL.Audio.hero();
+      } else {
+        DL.UI.toast(s, v.name + ' 是真流民，夜里帮着添柴，诡火+6');
+        s.coreHp = Math.min(s.coreMax, s.coreHp + 6);
+      }
+      s.visitor = null;
+    }
     s.buildSel = null;
     DL.UI.buildHint(false);
     if (!this.nightTransition) DL.Audio.night();
     DL.UI.banner('诡潮将至 · 第 ' + s.day + ' 夜',
+      (s.nightMod ? s.nightMod.name + ' · 主攻' + s.nightMod.dir + '方 · ' : '') +
       this.wavePreview(s.day).text + ' —— 罩不破，它们进不来', 'night');
   },
 
@@ -975,6 +1044,15 @@ DL.Game = {
     s.shieldHp = Math.min(s.shieldMax, (s.shieldHp || 0) + shieldRestore);
     s.shieldFx = []; s._shieldWarned = false;
     s.player.hp = s.player.maxHp;
+    DL.rollWeather(s);
+    var whN = DL.Base.countType(s, 'warehouse');
+    if (whN) {
+      var whWood = 8 * whN, whStone = 5 * whN;
+      s.wood += whWood; s.stone += whStone;
+      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 122, '仓库清点 +' + whWood + '木 +' + whStone + '石', '#ffd58a');
+    }
+    var medicN = DL.Base.countType(s, 'medic');
+    if (medicN) s.coreHp = Math.min(s.coreMax, s.coreHp + 6 * medicN);
     DL.Map.spawnResources(s);
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#8fd4ff');
@@ -994,6 +1072,8 @@ DL.Game = {
     } else {
       DL.UI.banner('雾亮天明', '第 ' + s.day + ' 夜将至 · 诡火恢复 +' + heal, 'dawn');
     }
+    this.rollDawnEvent();
+    this.maybeSpawnVisitor();
     this.maybeShowEvent();
   },
 
@@ -1049,16 +1129,171 @@ DL.Game = {
     });
   },
 
+  // 燃火斩：林夜主动技能（Q / 按钮），扇形火焰斩击 + 击退，冷却 18 秒
+  castSkill: function () {
+    var s = this.state;
+    if (!s || s.phase !== 'night' || s.eventOpen || s.cinematic) return false;
+    if ((s.skillCd || 0) > 0) { DL.Audio.deny(); return false; }
+    s.skillCd = 18;
+    var p = s.player;
+    p.flash = 0.22;
+    var dmg = 55 + (s.dmgBonus || 0) * 2 + DL.Heroes.buffs(s).playerDmg;
+    s.skillFx = s.skillFx || [];
+    s.skillFx.push({ x: p.x, y: p.y, r: 158, a0: Math.atan2(p.faceY || 0, p.faceX || 1) - 1.1, life: 0.42, max: 0.42 });
+    DL.Map.addSparks(s, p.x, p.y, '#ffb45e', 26);
+    DL.Audio.hero();
+    state_shake: { s.shake = Math.max(s.shake || 0, 0.3); }
+    var victims = s.enemies.slice(), hitN = 0;
+    for (var i = 0; i < victims.length; i++) {
+      var e = victims[i];
+      var d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d <= 158 + e.r) {
+        hitN++;
+        var ux = (e.x - p.x) / (d || 1), uy = (e.y - p.y) / (d || 1);
+        e.x += ux * 34; e.y += uy * 34;
+        DL.Combat.damageEnemy(s, e, dmg);
+      }
+    }
+    DL.Map.addFloat(s, p.x, p.y - 42, '燃火斩！' + (hitN ? ' 命中 ' + hitN : ''), '#ffb45e');
+    return true;
+  },
+
+  // 黎明随机事件（种子随机）：馈赠/拾荒/诡石矿脉/寒潮/商队/犬群踪迹
+  rollDawnEvent: function () {
+    var s = this.state;
+    if (s.day < 2) return null;
+    var rng = DL.makeRng((s.worldSeed || 1) ^ Math.imul(s.day, 6151));
+    var roll = rng();
+    var ev = null;
+    if (roll < 0.16) {
+      var w = 12 + Math.floor(rng() * 14), st = 8 + Math.floor(rng() * 10);
+      s.wood += w; s.stone += st;
+      ev = { title: '流民馈赠', text: '夜里被火光护住的旅人留下了木' + w + ' 石' + st };
+    } else if (roll < 0.32) {
+      var sc = 3 + Math.floor(rng() * 4);
+      s.scrap += sc;
+      ev = { title: '拾荒发现', text: '巡逻队在残垣里挖出诡石 +' + sc };
+    } else if (roll < 0.44) {
+      s.dmgBonus = (s.dmgBonus || 0) + 1;
+      ev = { title: '诡石矿脉', text: '营地边露出一条小矿脉，林夜武器淬火，攻击 +1' };
+    } else if (roll < 0.56) {
+      var dmgS = Math.round((s.shieldMax || 340) * 0.12);
+      s.shieldHp = Math.max(0, (s.shieldHp || 0) - dmgS);
+      ev = { title: '寒潮裂罩', text: '极寒夜冻裂了庇护罩，护罩 -' + dmgS + '（白天添薪可修）' };
+    } else if (roll < 0.7) {
+      var gain = 18 + Math.floor(rng() * 16);
+      s.wood += gain;
+      ev = { title: '荒原商队', text: '商队在站里过夜，留下木材 +' + gain + ' 抵宿费' };
+    } else if (roll < 0.82) {
+      s._extraWalkers = 3;
+      ev = { title: '犬群踪迹', text: '罩外发现成片犬爪印——今夜多 3 只尸犬，提前布防！' };
+    }
+    if (ev) {
+      s.dawnEvent = ev;
+      DL.UI.toast(s, '【' + ev.title + '】' + ev.text);
+      DL.Map.addFloat(s, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 104, ev.title, '#ffd58a');
+    }
+    return ev;
+  },
+
+  // 伪人访客：有时诡物假扮流民混入营地，有时只是古怪的真流民。
+  // 玩家点访客盘问看破绽，决定驱逐或收留；放任伪人入夜会搞破坏+现形。
+  maybeSpawnVisitor: function () {
+    var s = this.state;
+    s.visitor = null;
+    if (s.day < 3) return null;
+    var rng = DL.makeRng((s.worldSeed || 1) ^ Math.imul(s.day, 8191));
+    if (rng() > 0.55) return null;
+    var names = ['老周', '阿槐', '沈婆', '小满', '陈三', '阿萝', '铁柱', '青禾'];
+    var flaws = [
+      { id: 'shadow', tell: '他的影子朝着火的方向倒——正常人的影子都背着火。', real: '他站得离火很远，影子被火光拉得很长，看着怪，其实没毛病。' },
+      { id: 'fire', tell: '他把手伸进火苗里烤了半天，一点不怕烫，皮肤都没红。', real: '他烤火时缩着手，烫得直抽气，是活人怕烫的样子。' },
+      { id: 'repeat', tell: '问他从哪来，他把同一句话原样重复了三遍，语调一模一样。', real: '他说话结巴，同一句说了两遍，是紧张，不是复读。' },
+      { id: 'eyes', tell: '火光映在他眼睛里，反的是红光——像罩外诡物的眼睛。', real: '他眼睛里有血丝，火光映着发红，是熬了几夜没睡。' },
+      { id: 'breath', tell: '这么冷的天，营里人人哈白气，他嘴边一点白雾都没有。', real: '他哈出的白气很淡，是饿得太久、气息弱。' },
+      { id: 'name', tell: '问他名字，他先愣了两秒，像在现编；再问一遍，名字变了。', real: '他报了名字又改口，是小名和大名混着叫，乡下人常这样。' }
+    ];
+    var flaw = flaws[Math.floor(rng() * flaws.length)];
+    var isImpostor = rng() < 0.62;
+    var ang = rng() * Math.PI * 2;
+    s.visitor = {
+      name: names[Math.floor(rng() * names.length)],
+      isImpostor: isImpostor, flaw: flaw, asked: 0, resolved: false,
+      x: DL.CONFIG.CORE_X + Math.cos(ang) * 92,
+      y: DL.CONFIG.CORE_Y + Math.sin(ang) * 78,
+      seed: rng() * 10
+    };
+    DL.UI.toast(s, '有访客在火边徘徊——点他盘问，别让伪人混进来');
+    return s.visitor;
+  },
+
+  openVisitor: function () {
+    var s = this.state, self = this, v = s.visitor;
+    if (!v || v.resolved) return;
+    s.eventOpen = true;
+    var clue = v.asked === 0
+      ? '一个自称「' + v.name + '」的流民蹲在火边。张西号压低声音：领主，这人有点不对劲，你仔细看看。'
+      : (v.isImpostor ? v.flaw.tell : v.flaw.real);
+    DL.UI.showEvent(
+      { img: '', name: v.name, role: '访客 · 真伪难辨', bg: clue,
+        quote: v.asked === 0 ? '「领主……让我在火边睡一夜吧。」' : '「我、我真的是人啊……」' },
+      '伪人疑云', v.asked === 0 ? '先盘问看破绽，再决定驱逐还是收留' : '破绽已露：你怎么判？',
+      [
+        {
+          label: v.asked === 0 ? '盘问他' : '驱逐出营',
+          sub: v.asked === 0 ? '看细节破绽' : '宁可错杀？判错会寒了人心',
+          onClick: function () {
+            if (v.asked === 0) { v.asked = 1; DL.Audio.click(); self.openVisitor(); return; }
+            self.resolveVisitor(false);
+          }
+        },
+        {
+          label: '收留他', sub: '真流民会报恩，伪人入夜会搞破坏', cls: 'ghost',
+          onClick: function () { self.resolveVisitor(true); }
+        }
+      ]);
+  },
+
+  resolveVisitor: function (keep) {
+    var s = this.state, v = s.visitor;
+    if (!v) { this.closeEvent(); return; }
+    v.resolved = true;
+    if (keep && !v.isImpostor) {
+      s.wood += 14; s.stone += 8;
+      DL.UI.toast(s, v.name + ' 是真流民，感恩留下木14 石8，营里人心更稳');
+      DL.Audio.dawn();
+      s.visitor = null;
+    } else if (!keep && v.isImpostor) {
+      s.scrap += 5;
+      DL.UI.toast(s, '识破伪人！' + v.name + ' 现出黑雾原形逃窜，掉落诡石+5');
+      DL.Map.addSparks(s, v.x, v.y, '#ff7a5a', 24);
+      DL.Audio.hero();
+      s.visitor = null;
+    } else if (!keep && !v.isImpostor) {
+      s.coreHp = Math.max(1, s.coreHp - 8);
+      DL.UI.toast(s, '判错了：' + v.name + ' 是真流民，含泪离去，营里人心浮动（诡火-8）');
+      DL.Audio.deny();
+      s.visitor = null;
+    } else {
+      // 收留伪人：先留着，入夜搞破坏
+      v.kept = true;
+      DL.UI.toast(s, v.name + ' 在火边睡下了……希望你的判断是对的');
+      DL.Audio.click();
+    }
+    this.closeEvent();
+  },
+
   showManual: function () {
     var self = this;
     DL.UI.unlockAudio();
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 物资箱都会自动赶到旁边采集；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：内圈生活建筑、中圈篝火、外圈防御工事、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；诡火灯塔为全塔供能加速。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ⌄ 可收起界面。守满 7 夜通关第一章。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 物资箱都会自动赶到旁边采集；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：内圈生活建筑、中圈篝火、外圈防御工事、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；诡火灯塔为全塔供能加速。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏横滑有玄武炮塔（溅射）/寒霜塔（减速）/药棚（回罩）/仓库（增产），扩建营地从孤站升到巨城（槽位8→16、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
-        { k: '建造 / 升级', v: '1-4 选卡 → 点槽位；点建筑看信息升级' },
+        { k: '建造 / 升级', v: '1-9 选卡（横滑）→ 点槽位；点建筑升级/切索敌' },
+        { k: '技能 / 图鉴', v: '夜里 Q 燃火斩 · 右上图鉴 · 点访客盘问真伪' },
         { k: '入城 / 入夜', v: 'V 走营地 · 空格入夜' },
         { k: '取消', v: '右键 / Esc' }
       ],
@@ -1147,6 +1382,12 @@ DL.Game = {
       if (k === '2') self.selectBuild('wall');
       if (k === '3') self.selectBuild('gen');
       if (k === '4') self.selectBuild('repair');
+      if (k === '5') self.selectBuild('cannon');
+      if (k === '6') self.selectBuild('frost');
+      if (k === '7') self.selectBuild('medic');
+      if (k === '8') self.selectBuild('warehouse');
+      if (k === '9') self.selectBuild('expand');
+      if (k === 'q') self.castSkill();
       if (k === 'escape') {
         if (s.view === '3d') self.exitCamp();
         else if (s.buildSel) self.cancelBuild();
@@ -1162,7 +1403,7 @@ DL.Game = {
   // ---------- 更新 ----------
   updatePlayer: function (dt) {
     var s = this.state, p = s.player, C = DL.CONFIG;
-    var speed = C.PLAYER_SPEED * DL.Heroes.buffs(s).moveMul;
+    var speed = C.PLAYER_SPEED * DL.Heroes.buffs(s).moveMul * DL.weatherMods(s).move;
     var dx = 0, dy = 0, k = this.keys;
     if (k['a'] || k['arrowleft']) dx -= 1;
     if (k['d'] || k['arrowright']) dx += 1;
@@ -1266,6 +1507,7 @@ DL.Game = {
       if (s.view !== '3d') DL.Map.updateGather(s, dt, s.moveTarget && s.moveTarget.node);
       if (s.dayTimer <= 0) this.beginNight();
     }
+    if (s.skillCd > 0) s.skillCd = Math.max(0, s.skillCd - dt);
     DL.Base.update(s, dt);
     DL.Combat.update(s, dt);
   },
@@ -1288,6 +1530,7 @@ DL.Game = {
       ctx.translate((Math.random() - 0.5) * s.shake * 16, (Math.random() - 0.5) * s.shake * 16);
     }
     DL.Map.drawGround(ctx, s);
+    DL.Map.drawDecor(ctx, s);
     DL.Map.drawCamp(ctx, s);
     DL.Base.drawSlots(ctx, s);
     DL.Map.drawNodes(ctx, s);
@@ -1296,6 +1539,8 @@ DL.Game = {
     DL.Base.drawLights(ctx, s);
     DL.Base.draw(ctx, s);
     DL.Combat.draw(ctx, s);
+    DL.Combat.drawSkillFx(ctx, s);
+    DL.Map.drawVisitor(ctx, s);
     DL.Combat.drawDrops(ctx, s);
     DL.Map.drawZhang(ctx, s);
     DL.drawPlayer(ctx, s.player, s);

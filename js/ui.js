@@ -32,7 +32,11 @@ DL.UI = {
       btnNight: id('btn-night'), btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
       btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action'),
       bp: id('build-panel'), bpName: id('bp-name'), bpLevel: id('bp-level'),
-      bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade')
+      bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade'),
+      bpTarget: id('bp-target'), btnSkill: id('btn-skill'), skillCd: id('skill-cd'),
+      btnCodex: id('btn-codex'), weatherChip: id('weather-chip'),
+      codexOverlay: id('codex-overlay'), codexGrid: id('codex-grid'),
+      codexDetail: id('codex-detail'), codexProgress: id('codex-progress')
     };
     var self = this;
 
@@ -95,7 +99,7 @@ DL.UI = {
     } else if (state.wave) {
       // 剩余 = 还没刷出的 + 场上活着的；进度条 = 已击退比例
       var remain = Math.max(0, state.wave.total - state.wave.spawned) + state.enemies.length;
-      this._set('timer', e.timer, '诡物剩余 ' + remain + ' / ' + state.wave.total);
+      this._set('timer', e.timer, '诡物剩余 ' + remain + '/' + state.wave.total);
       prog = state.wave.total ? 1 - remain / state.wave.total : 0;
     } else { prog = 0; }
     // 当前行动与预计消耗时间（赶路/采集）
@@ -127,7 +131,24 @@ DL.UI = {
       if (e.shieldChip) e.shieldChip.classList.toggle('broken', sHp <= 0);
     }
 
-    this._set('goal', e.goal, '目标：守住 ' + C.VICTORY_DAY + ' 夜');
+    this._set('goal', e.goal, DL.CAMP_TIERS[state.campTier || 1].name + ' · 目标：守住 ' + C.VICTORY_DAY + ' 夜');
+    // 天气牌 + 技能钮 + 营地等级目标
+    if (e.weatherChip && state.weather) {
+      var wt = state.weather.icon + ' ' + state.weather.name;
+      if (this._last.weather !== wt) {
+        this._last.weather = wt;
+        e.weatherChip.textContent = wt;
+        e.weatherChip.title = state.weather.desc;
+        e.weatherChip.classList.remove('hidden');
+      }
+    }
+    if (e.btnSkill) {
+      var night = state.phase === 'night';
+      e.btnSkill.classList.toggle('hidden', !night);
+      var cd = Math.ceil(state.skillCd || 0);
+      e.btnSkill.classList.toggle('cd', cd > 0);
+      if (e.skillCd) this._set('skillCd', e.skillCd, cd > 0 ? cd + 's' : 'Q');
+    }
     this._refreshPanel(state);
     this._refreshTeam(state);
     this._refreshBuild(state);
@@ -183,6 +204,15 @@ DL.UI = {
       e.bpUpgrade.classList.toggle('off', !!upOff);
     }
     if (e.bpHpFill && e.bpHpFill.style) e.bpHpFill.style.width = (ratio * 100) + '%';
+    if (e.bpTarget) {
+      var isTower = sel !== 'core' && (sel.type === 'tower' || sel.type === 'cannon' || sel.type === 'frost');
+      e.bpTarget.classList.toggle('hidden', !isTower);
+      if (isTower) {
+        var modeName = { near: '最近', elite: '精英优先', low: '残血收割' }[sel.targetMode || 'near'];
+        var tt = '索敌：' + modeName + '（点此切换）';
+        if (this._last.bpTarget !== tt) { this._last.bpTarget = tt; e.bpTarget.textContent = tt; }
+      }
+    }
   },
 
   // 同伴头像栏（在队 + 已逝）
@@ -199,7 +229,7 @@ DL.UI = {
     }
     for (i = 0; i < state.lost.length; i++) {
       d = DL.Heroes.def(state.lost[i]);
-      html += '<div class="team-chip lost"><img src="' + d.img + '" alt="' + d.name + '"><span>✦ ' + d.name + '</span></div>';
+      html += '<div class="team-chip lost"><img src="' + d.img + '" alt="' + d.name + '"><span>★ ' + d.name + '</span></div>';
     }
     this.els.team.innerHTML = html;
   },
@@ -212,7 +242,15 @@ DL.UI = {
       var card = cards[i];
       var type = card.getAttribute('data-build');
       var cfg = DL.CONFIG.BUILD[type];
-      var c = DL.Base.cost(state, type);
+      var c;
+      if (type === 'expand') {
+        var tier = state.campTier || 1;
+        c = tier >= 5 ? { wood: 0, stone: 0, scrap: 0 } : DL.CAMP_TIERS[tier + 1].cost;
+        var en = document.getElementById('expand-name');
+        if (en) en.textContent = tier >= 5 ? '巨城已成' : '扩建·' + DL.CAMP_TIERS[tier + 1].name;
+      } else {
+        c = DL.Base.cost(state, type);
+      }
       var costEl = document.getElementById('cost-' + type);
       // 费用逐项标红：缺哪样一眼看清
       var parts = [];
@@ -226,7 +264,9 @@ DL.UI = {
       }
       var afford = DL.Base.canAfford(state, c);
       var usable = day && afford;
-      if (type !== 'repair' && state.buildings.length >= DL.CONFIG.SLOT_COUNT) usable = false;
+      if (type !== 'repair' && type !== 'expand' && state.buildings.length >= DL.slotCount(state)) usable = false;
+      if (cfg && cfg.unlockTier && (state.campTier || 1) < cfg.unlockTier) usable = false;
+      if (type === 'expand' && (state.campTier || 1) >= 5) usable = false;
       if (type === 'repair' && state.coreHp >= state.coreMax &&
           (state.shieldHp || 0) >= (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)) usable = false;
       card.classList.toggle('sel', state.buildSel === type);
@@ -285,6 +325,61 @@ DL.UI = {
     var el = type === 'tree' ? this.els.wood : (type === 'stone' ? this.els.stone : this.els.scrap);
     el.parentNode.classList.add('bump');
     setTimeout(function () { el.parentNode.classList.remove('bump'); }, 160);
+  },
+
+  // ---------- 诡物图鉴 ----------
+  showCodex: function (state) {
+    var e = this.els;
+    if (!e.codexOverlay) return;
+    var codex = (state && state.codex) || {};
+    var unlocked = DL.CODEX.filter(function (c) { return codex[c.type]; }).length;
+    if (e.codexProgress) e.codexProgress.textContent = '已解锁 ' + unlocked + ' / ' + DL.CODEX.length + '（击杀解锁）';
+    var self = this;
+    e.codexGrid.innerHTML = DL.CODEX.map(function (c) {
+      var got = !!codex[c.type];
+      var st = DL.enemyStats(c.type, (state && state.day) || 1);
+      return '<button class="codex-card' + (got ? '' : ' locked') + '" data-codex="' + c.type + '">' +
+        '<div class="ci">' + (got ? c.icon : '？') + '</div>' +
+        '<div class="cn">' + (got ? DL.CONFIG.ENEMY[c.type].name : '？？？') + '</div>' +
+        '<div class="ck">' + c.tier + (got ? ' · 击杀 ' + codex[c.type] : ' · 未遇见') + '</div></button>';
+    }).join('');
+    var cards = e.codexGrid.querySelectorAll ? e.codexGrid.querySelectorAll('.codex-card') : [];
+    for (var i = 0; i < cards.length; i++) {
+      (function (card) {
+        card.addEventListener('click', function () {
+          self._codexSel = card.getAttribute('data-codex');
+          self._renderCodexDetail(state);
+          var all = e.codexGrid.querySelectorAll('.codex-card');
+          for (var j = 0; j < all.length; j++) all[j].classList.toggle('sel', all[j] === card);
+        });
+      })(cards[i]);
+    }
+    if (!this._codexSel) {
+      var first = DL.CODEX.filter(function (c) { return codex[c.type]; })[0];
+      this._codexSel = first ? first.type : DL.CODEX[0].type;
+    }
+    this._renderCodexDetail(state);
+    e.codexOverlay.classList.remove('hidden');
+  },
+  _renderCodexDetail: function (state) {
+    var e = this.els;
+    if (!e.codexDetail) return;
+    var type = this._codexSel || 'walker';
+    var c = DL.CODEX.filter(function (x) { return x.type === type; })[0];
+    var codex = (state && state.codex) || {};
+    if (!codex[type]) {
+      e.codexDetail.innerHTML = '<b>？？？</b> —— 还没在夜里遇见它。守住更多夜，击杀后解锁图鉴。';
+      return;
+    }
+    var st = DL.enemyStats(type, (state && state.day) || 1);
+    e.codexDetail.innerHTML =
+      '<b>' + c.icon + ' ' + DL.CONFIG.ENEMY[type].name + '</b>（' + c.tier + '）' +
+      ' · 血量 ' + st.hp + ' · 速度 ' + Math.round(st.speed) + ' · 攻击 ' + st.dmg +
+      ' · 掉落 诡石×' + st.drop + (type === 'dogking' ? ' + 装备【犬王獠牙】' : '') +
+      '<br>弱点：<b>' + c.weak + '</b><br>' + c.lore;
+  },
+  hideCodex: function () {
+    if (this.els && this.els.codexOverlay) this.els.codexOverlay.classList.add('hidden');
   },
 
   // ---------- 角色事件弹窗 ----------

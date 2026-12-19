@@ -854,37 +854,187 @@ DL.Camp3D = {
     return sp;
   },
 
-  // 低模流民：长袍锥体 + 头 + 发髻 + 双臂，靠袍色/体型辨识
-  _villager: function (robeColor, scale, seated) {
+  // 流民 v4.5：分层建模——袍身/交领/腰带/肩/双臂关节/手/靴/脸/发型变体，
+  // 手臂存 userData.arms 供行走/劈柴/取暖动画；靠袍色+发型+配饰辨认身份
+  _villager: function (robeColor, scale, seated, variant) {
     var g = new THREE.Group();
-    var robeH = seated ? 0.85 : 1.25;
-    var robe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.21, 0.42, robeH, 9),
-      this._texMat('cloth', robeColor, 2, 1.4, 1)
-    );
-    robe.position.y = robeH / 2 + (seated ? 0.28 : 0);
+    var v = variant === undefined ? Math.floor(Math.random() * 8) : variant;
+    var robeH = seated ? 0.85 : 1.22;
+    var baseY = seated ? 0.3 : 0;
+    var cloth = this._texMat('cloth', robeColor, 2, 1.4, 1);
+    var darkCloth = this._mat(new THREE.Color(robeColor).multiplyScalar(0.62).getHex());
+    // 袍身（上窄下宽）+ 下摆褶皱锥
+    var robe = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.4, robeH, 11), cloth);
+    robe.position.y = robeH / 2 + baseY;
     g.add(robe);
-    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.12, 9), this._mat(0x3a2c1c));
-    belt.position.y = robeH * 0.62 + (seated ? 0.28 : 0);
+    for (var fold = 0; fold < 7; fold++) {
+      var fa = fold / 7 * Math.PI * 2;
+      var pleat = new THREE.Mesh(new THREE.ConeGeometry(0.09, robeH * 0.72, 4), darkCloth);
+      pleat.position.set(Math.cos(fa) * 0.31, robeH * 0.36 + baseY, Math.sin(fa) * 0.31);
+      pleat.rotation.x = Math.PI;
+      pleat.rotation.z = Math.cos(fa) * 0.16;
+      g.add(pleat);
+    }
+    // 胸肩 + 交领
+    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 9), cloth);
+    chest.scale.set(1.12, 0.82, 0.92);
+    chest.position.y = robeH + baseY - 0.04;
+    g.add(chest);
+    [-1, 1].forEach(function (sd) {
+      var collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.03), this._mat(0xe8dcc2));
+      collar.position.set(sd * 0.09, robeH + baseY - 0.1, 0.235);
+      collar.rotation.z = sd * 0.55;
+      g.add(collar);
+    }, this);
+    // 腰带 + 铜扣 + 绳结
+    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.315, 0.13, 11), this._mat(0x3a2c1c));
+    belt.position.y = robeH * 0.6 + baseY;
     g.add(belt);
-    var headY = robeH + (seated ? 0.28 : 0) + 0.24;
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), this._mat(0xe8bc94, { roughness: 0.62 }));
+    var buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xc9973f, roughness: 0.35, metalness: 0.85 }));
+    buckle.position.set(0, robeH * 0.6 + baseY, 0.31);
+    g.add(buckle);
+    // 双臂：肩关节组（上臂+前臂+手），动画摆动
+    g.userData.arms = [];
+    [-1, 1].forEach(function (sd) {
+      var shoulder = new THREE.Group();
+      shoulder.position.set(sd * 0.3, robeH + baseY - 0.02, 0.02);
+      var pad = new THREE.Mesh(new THREE.SphereGeometry(0.14, 9, 7), cloth);
+      shoulder.add(pad);
+      var upper = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.42, 7), cloth);
+      upper.position.y = -0.2;
+      shoulder.add(upper);
+      var elbow = new THREE.Group();
+      elbow.position.y = -0.42;
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.38, 7), darkCloth);
+      fore.position.y = -0.17;
+      elbow.add(fore);
+      var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.1, 7), this._mat(0xe8dcc2));
+      cuff.position.y = -0.32;
+      elbow.add(cuff);
+      var hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 7),
+        this._mat([0xe0b48c, 0xc98f5f, 0xeec39b, 0xd9a878][v % 4], { roughness: 0.62 }));
+      hand.position.y = -0.42;
+      elbow.add(hand);
+      elbow.rotation.x = seated ? -0.95 : -0.32;
+      shoulder.add(elbow);
+      shoulder.rotation.z = sd * (seated ? 0.42 : 0.2);
+      shoulder.rotation.x = seated ? -0.35 : -0.08;
+      shoulder.userData.elbow = elbow;
+      shoulder.userData.side = sd;
+      g.add(shoulder);
+      g.userData.arms.push(shoulder);
+    }, this);
+    // 靴子（站立）/ 盘腿（坐）
+    if (!seated) {
+      [-1, 1].forEach(function (sd) {
+        var boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.11, 0.3), this._mat(0x241a10));
+        boot.position.set(sd * 0.15, 0.055, 0.07);
+        g.add(boot);
+        var wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.2, 7), this._mat(0x5c4a34));
+        wrap.position.set(sd * 0.15, 0.2, 0);
+        g.add(wrap);
+      }, this);
+    } else {
+      [-1, 1].forEach(function (sd) {
+        var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.62, 7), darkCloth);
+        leg.position.set(sd * 0.26, 0.34, 0.24);
+        leg.rotation.z = Math.PI / 2.25;
+        leg.rotation.y = sd * 0.5;
+        g.add(leg);
+      }, this);
+    }
+    // 头：脸/耳/鼻/眼 + 发型变体
+    var headY = robeH + baseY + 0.3;
+    var skinMat = this._mat([0xe0b48c, 0xc98f5f, 0xeec39b, 0xd9a878][v % 4], { roughness: 0.62 });
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 8), skinMat);
+    neck.position.y = headY - 0.22;
+    g.add(neck);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.215, 16, 13), skinMat);
+    head.scale.set(0.92, 1.06, 0.98);
     head.position.y = headY;
     g.add(head);
-    var bun = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 7), this._mat(0x1c1611));
-    bun.position.set(0, headY + 0.19, -0.05);
-    g.add(bun);
-    var armMat = this._mat(robeColor);
-    [-1, 1].forEach(function (side) {
-      var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.72, 6), armMat);
-      arm.position.set(side * 0.3, robeH * 0.78 + (seated ? 0.28 : 0), 0.06);
-      arm.rotation.z = side * (seated ? 0.5 : 0.28);
-      arm.rotation.x = seated ? -0.7 : -0.15;
-      g.add(arm);
-    });
+    [-1, 1].forEach(function (sd) {
+      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 6), skinMat);
+      ear.position.set(sd * 0.2, headY, 0);
+      g.add(ear);
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 5),
+        new THREE.MeshBasicMaterial({ color: 0x1c130c }));
+      eye.position.set(sd * 0.075, headY + 0.03, 0.2);
+      g.add(eye);
+      var brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.02), this._mat(0x241a12));
+      brow.position.set(sd * 0.078, headY + 0.105, 0.205);
+      brow.rotation.z = -sd * 0.18;
+      g.add(brow);
+    }, this);
+    var nose = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.11, 6), skinMat);
+    nose.position.set(0, headY - 0.03, 0.22);
+    nose.rotation.x = Math.PI / 2.2;
+    g.add(nose);
+    var hairCols = [0x5a4632, 0x8a8a86, 0x1c1611, 0x2a2018, 0x1c1611, 0x3a2c1e, 0x16110d, 0x6e5a44];
+    var hairMat = this._mat(hairCols[v % 8], { roughness: 0.85 });
+    if (v === 0) { // 头巾（织补婆婆）
+      var scarf = new THREE.Mesh(new THREE.SphereGeometry(0.245, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        this._texMat('cloth', 0xa83a44, 1.6, 1, 1));
+      scarf.position.y = headY + 0.035;
+      g.add(scarf);
+      var knot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 7), this._mat(0xa83a44));
+      knot.position.set(-0.21, headY + 0.06, 0.05);
+      g.add(knot);
+    } else if (v === 5) { // 斗笠
+      var cap = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+      cap.position.y = headY + 0.03;
+      g.add(cap);
+      var brim = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.16, 14, 1, true),
+        this._texMat('roof', 0xcbb083, 2.2, 1, 1));
+      brim.position.y = headY + 0.17;
+      g.add(brim);
+    } else {
+      var cap2 = new THREE.Mesh(new THREE.SphereGeometry(0.232, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+      cap2.position.set(0, headY + 0.035, -0.018);
+      g.add(cap2);
+      if (v === 2) { // 小孩呆毛
+        var tuft = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 6), hairMat);
+        tuft.position.set(0.05, headY + 0.32, 0);
+        tuft.rotation.z = -0.5;
+        g.add(tuft);
+      } else {
+        var bun = new THREE.Mesh(new THREE.SphereGeometry(0.105, 9, 8), hairMat);
+        bun.position.set(0, headY + 0.27, -0.07);
+        g.add(bun);
+        var pin = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.34, 5),
+          new THREE.MeshStandardMaterial({ color: 0xc9973f, roughness: 0.3, metalness: 0.9 }));
+        pin.position.copy(bun.position);
+        pin.rotation.z = Math.PI / 2.15;
+        g.add(pin);
+      }
+      if (v === 6 || v === 3) { // 长辫
+        for (var seg = 0; seg < 4; seg++) {
+          var braid = new THREE.Mesh(new THREE.SphereGeometry(0.07 - seg * 0.008, 7, 6), hairMat);
+          braid.position.set(-0.19 - Math.sin(seg * 1.2) * 0.03, headY - 0.12 - seg * 0.15, -0.1);
+          g.add(braid);
+        }
+        var tie = new THREE.Mesh(new THREE.SphereGeometry(0.045, 7, 6), this._mat(0xa83a44));
+        tie.position.set(-0.2, headY - 0.72, -0.1);
+        g.add(tie);
+      }
+    }
+    if (v === 1) { // 白须（老账房）
+      var beard = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.52, 9), this._mat(0xd8d8d2, { roughness: 0.9 }));
+      beard.position.set(0, headY - 0.34, 0.13);
+      beard.rotation.x = Math.PI;
+      g.add(beard);
+    }
+    if (v === 3) { // 额头绷带（伤员）
+      var band = new THREE.Mesh(new THREE.CylinderGeometry(0.228, 0.228, 0.11, 14, 1, true), this._mat(0xece4d2));
+      band.position.y = headY + 0.1;
+      band.rotation.z = 0.1;
+      g.add(band);
+    }
     g.scale.setScalar(scale || 1);
     g.userData.phase = Math.random() * 6.28;
     g.userData.seated = !!seated;
+    g.userData.variant = v;
     return g;
   },
 
@@ -915,7 +1065,7 @@ DL.Camp3D = {
   _buildVillagers: function () {
     this._villagers = [];
     // 副手张西号（专属模型）：灰袍/短须/绷带斜挎/长刀，体型放大一眼认出
-    var zhang = this._villager(0x4a4e55, 1.18, false);
+    var zhang = this._villager(0x4a4e55, 1.18, false, 4);
     zhang.position.set(3.3, 0, 3.1);
     zhang.lookAt(0, 0, 0);
     var sash = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.5), this._mat(0xece4d2));
@@ -931,6 +1081,16 @@ DL.Camp3D = {
     var guard2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), this._mat(0x43301e));
     guard2.position.set(0.36, 0.52, 0.22);
     zhang.add(guard2);
+    [-1, 1].forEach(function (sd) {
+      var pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 7), this._mat(0x3c4149, { roughness: 0.45, metalness: 0.65 }));
+      pauldron.scale.set(1, 0.72, 1);
+      pauldron.position.set(sd * 0.32, 1.24, 0.02);
+      zhang.add(pauldron);
+    }, this);
+    var scabbard = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.95, 0.16), this._mat(0x33241a));
+    scabbard.position.set(-0.34, 0.62, 0.08);
+    scabbard.rotation.z = 0.42;
+    zhang.add(scabbard);
     // 养伤原木座（第1-2天坐火边）
     var logSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.5, 9), this._texMat('wood', 0x8a6a48, 1.4, 0.6, 0.95));
     logSeat.rotation.z = Math.PI / 2;
@@ -952,7 +1112,7 @@ DL.Camp3D = {
     ];
     var i, v;
     for (i = 0; i < seated.length; i++) {
-      v = this._villager(seated[i].c, seated[i].s, true);
+      v = this._villager(seated[i].c, seated[i].s, true, i);
       v.position.set(Math.cos(seated[i].a) * 3.6, 0.3, Math.sin(seated[i].a) * 3.6);
       v.lookAt(0, 0.3, 0);
       v.userData.minDay = seated[i].minDay;
@@ -961,7 +1121,7 @@ DL.Camp3D = {
       this._villagers.push(v);
     }
     // 站立：守夜人（持矛巡逻）、匠人（木屋旁）
-    var guard = this._villager(0x2c3e5c, 1.05, false);
+    var guard = this._villager(0x2c3e5c, 1.05, false, 5);
     var spear = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), this._mat(0x4a3421));
     spear.position.set(0.42, 1.15, 0.1);
     guard.add(spear);
@@ -973,7 +1133,7 @@ DL.Camp3D = {
     this._attachPlate(guard, '守夜人', 1.05, false);
     this.scene.add(guard);
     this._villagers.push(guard);
-    var smith = this._villager(0x6e4a2f, 1.0, false);
+    var smith = this._villager(0x6e4a2f, 1.0, false, 7);
     smith.userData.minDay = 4;
     smith.position.set(-6.2, 0, -4.6);
     smith.lookAt(0, 0, 0);
@@ -991,7 +1151,7 @@ DL.Camp3D = {
     ];
     for (var ei = 0; ei < extras.length; ei++) {
       var ex = extras[ei];
-      var ev = this._villager(ex.c, 0.94 + (ei % 3) * 0.05, ex.act === 'seated2');
+      var ev = this._villager(ex.c, 0.94 + (ei % 3) * 0.05, ex.act === 'seated2', (ei + 4) % 8);
       ev.userData.act = ex.act; ev.userData.r = ex.r; ev.userData.sp = ex.sp; ev.userData.minDay = ex.minDay;
       if (ex.x !== undefined) { ev.position.set(ex.x, ex.act === 'seated2' ? 0.3 : 0, ex.z); ev.lookAt(0, ev.position.y, 0); }
       if (ex.act === 'carry') {
@@ -1104,7 +1264,219 @@ DL.Camp3D = {
     }
   },
 
-  // 远山剪影 + 雾中诡兽影（主视觉同款氛围，低成本）
+  // 3D 尸犬模型（与 2D 同设计语言）：躯干/胸腔/骨面具/獠牙/立耳/背刺/
+  // 甲壳红裂纹/锁链项圈/分节骨尾/四足关节，userData 存关节供步态动画
+  _hellhound: function (scale, king) {
+    var g = new THREE.Group();
+    var fur = new THREE.MeshStandardMaterial({ color: king ? 0x2a2133 : 0x2e343e, roughness: 0.92, flatShading: true });
+    var furDk = new THREE.MeshStandardMaterial({ color: 0x171b22, roughness: 0.95, flatShading: true });
+    var bone = new THREE.MeshStandardMaterial({ color: 0xd9cfb4, roughness: 0.72, flatShading: true });
+    var boneDk = new THREE.MeshStandardMaterial({ color: 0xa89a7c, roughness: 0.8, flatShading: true });
+    var glowRed = new THREE.MeshBasicMaterial({ color: 0xff4636 });
+    // 躯干 + 胸腔 + 臀
+    var body = new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 11), fur);
+    body.scale.set(1.65, 0.92, 0.86);
+    body.position.y = 1.42;
+    g.add(body);
+    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.82, 12, 10), fur);
+    chest.scale.set(1.05, 1.02, 0.98);
+    chest.position.set(1.05, 1.46, 0);
+    g.add(chest);
+    var hips = new THREE.Mesh(new THREE.SphereGeometry(0.78, 12, 10), furDk);
+    hips.scale.set(1.05, 0.95, 0.92);
+    hips.position.set(-1.15, 1.44, 0);
+    g.add(hips);
+    // 背甲分片 + 红裂纹发光条
+    for (var plate = 0; plate < 4; plate++) {
+      var px = 0.78 - plate * 0.62;
+      var shell = new THREE.Mesh(new THREE.SphereGeometry(0.72 - plate * 0.05, 11, 8),
+        new THREE.MeshStandardMaterial({ color: plate % 2 ? 0x1c212b : 0x2c333f, roughness: 0.55, metalness: 0.28, flatShading: true }));
+      shell.scale.set(0.52, 0.78, 1.02);
+      shell.position.set(px, 1.78, 0);
+      g.add(shell);
+      var crack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.9), glowRed);
+      crack.position.set(px, 1.92, 0);
+      crack.rotation.z = 0.35;
+      g.add(crack);
+    }
+    // 背脊骨刺双列
+    var spikes = king ? 7 : 5;
+    for (var sk = 0; sk < spikes; sk++) {
+      [-1, 1].forEach(function (sd) {
+        var spike = new THREE.Mesh(new THREE.ConeGeometry(0.13, king ? 0.85 : 0.6, 6), sk % 2 ? boneDk : bone);
+        spike.position.set(0.95 - sk * 0.42, 2.28, sd * 0.3);
+        spike.rotation.z = 0.5;
+        spike.rotation.x = sd * 0.42;
+        g.add(spike);
+      });
+    }
+    // 肋骨外露（胸侧骨弧）
+    [-1, 1].forEach(function (sd) {
+      for (var rib = 0; rib < 3; rib++) {
+        var ribM = new THREE.Mesh(new THREE.TorusGeometry(0.62 - rib * 0.05, 0.045, 6, 12, Math.PI * 1.15), bone);
+        ribM.position.set(0.72 - rib * 0.34, 1.42, sd * 0.72);
+        ribM.rotation.y = Math.PI / 2;
+        ribM.rotation.z = Math.PI * 0.92;
+        g.add(ribM);
+      }
+    });
+    // 锁链项圈
+    var collar = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.09, 8, 18),
+      new THREE.MeshStandardMaterial({ color: king ? 0xc9973f : 0x78828e, roughness: 0.32, metalness: 0.9 }));
+    collar.position.set(1.62, 1.62, 0);
+    collar.rotation.y = Math.PI / 2;
+    g.add(collar);
+    for (var lk = 0; lk < 8; lk++) {
+      var la = lk / 8 * Math.PI * 2;
+      var link = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 6, 10), collar.material);
+      link.position.set(1.62, 1.62 + Math.cos(la) * 0.68, Math.sin(la) * 0.68);
+      link.rotation.x = la;
+      g.add(link);
+    }
+    // 头组（可摆动）：骨面具/长吻/下颌/獠牙/立耳/红眼
+    var head = new THREE.Group();
+    head.position.set(2.05, 1.78, 0);
+    var skull = new THREE.Mesh(new THREE.SphereGeometry(0.56, 13, 10), fur);
+    skull.scale.set(1.12, 0.92, 0.88);
+    head.add(skull);
+    var mask = new THREE.Mesh(new THREE.SphereGeometry(0.57, 13, 10), bone);
+    mask.scale.set(0.96, 0.88, 0.9);
+    mask.position.set(0.14, 0.1, 0);
+    head.add(mask);
+    var snout = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 0.95, 8), furDk);
+    snout.rotation.z = Math.PI / 2.12;
+    snout.position.set(0.78, -0.14, 0);
+    head.add(snout);
+    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 7),
+      new THREE.MeshStandardMaterial({ color: 0x0d0a10, roughness: 0.35 }));
+    nose.position.set(1.24, -0.08, 0);
+    head.add(nose);
+    var jaw = new THREE.Group();
+    jaw.position.set(0.28, -0.34, 0);
+    var jawMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.92, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3d2028, roughness: 0.85, flatShading: true }));
+    jawMesh.rotation.z = Math.PI / 2.05;
+    jawMesh.position.set(0.48, -0.08, 0);
+    jaw.add(jawMesh);
+    head.add(jaw);
+    // 獠牙上下交错
+    [[0.98, -0.24, 1], [0.98, 0.24, 1], [0.68, -0.3, 0.66], [0.68, 0.3, 0.66]].forEach(function (f) {
+      var fang = new THREE.Mesh(new THREE.ConeGeometry(0.075, (king ? 0.52 : 0.4) * f[2], 6), bone);
+      fang.position.set(f[0], -0.42, f[1]);
+      fang.rotation.x = Math.PI;
+      head.add(fang);
+    });
+    [[0.9, -0.2], [0.9, 0.2]].forEach(function (f) {
+      var fang = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.36, 6), bone);
+      fang.position.set(f[0], 0.02, f[1]);
+      jaw.add(fang);
+    });
+    [-1, 1].forEach(function (sd) {
+      var ear = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.78, 6), furDk);
+      ear.position.set(-0.28, 0.62, sd * 0.34);
+      ear.rotation.z = 0.55;
+      ear.rotation.x = sd * 0.4;
+      head.add(ear);
+      var inner = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.52, 6),
+        new THREE.MeshStandardMaterial({ color: 0x8e2f2c, roughness: 0.8 }));
+      inner.position.set(-0.22, 0.58, sd * 0.38);
+      inner.rotation.z = 0.55;
+      inner.rotation.x = sd * 0.4;
+      head.add(inner);
+      var socket = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 7),
+        new THREE.MeshBasicMaterial({ color: 0x120a0c }));
+      socket.position.set(0.48, 0.18, sd * 0.3);
+      head.add(socket);
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 7), glowRed);
+      eye.position.set(0.56, 0.18, sd * 0.3);
+      head.add(eye);
+      var eyeGlow = this._glowSprite(0xff4636, 0.85, 0.55);
+      eyeGlow.position.copy(eye.position);
+      head.add(eyeGlow);
+      if (king) {
+        var horn = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1.05, 7), bone);
+        horn.position.set(-0.42, 0.78, sd * 0.46);
+        horn.rotation.z = 0.85;
+        horn.rotation.x = sd * 0.55;
+        head.add(horn);
+      }
+    }, this);
+    // 鬃毛尖刺
+    for (var mn = 0; mn < 7; mn++) {
+      var ma = (mn - 3) * 0.42;
+      var mane = new THREE.Mesh(new THREE.ConeGeometry(0.13, king ? 0.9 : 0.65, 6), furDk);
+      mane.position.set(-0.52, Math.cos(ma) * 0.42, Math.sin(ma) * 0.55);
+      mane.rotation.z = 1.25;
+      mane.rotation.x = ma * 0.7;
+      head.add(mane);
+    }
+    g.add(head);
+    // 四足关节（大腿/小腿/爪）+ 前腿骨甲
+    g.userData.legs = [];
+    [[1.02, -0.52], [1.02, 0.52], [-1.18, -0.52], [-1.18, 0.52]].forEach(function (lp, idx) {
+      var hip = new THREE.Group();
+      hip.position.set(lp[0], 1.28, lp[1]);
+      var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.15, 0.78, 8), idx % 2 ? fur : furDk);
+      thigh.position.y = -0.36;
+      hip.add(thigh);
+      var knee = new THREE.Group();
+      knee.position.y = -0.74;
+      var shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.72, 7), furDk);
+      shin.position.y = -0.33;
+      knee.add(shin);
+      if (idx < 2) {
+        var bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.34, 8), boneDk);
+        bracer.position.y = -0.3;
+        knee.add(bracer);
+      }
+      for (var toe = -1; toe <= 1; toe++) {
+        var claw = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.34, 6), bone);
+        claw.position.set(0.2, -0.72, toe * 0.13);
+        claw.rotation.z = -Math.PI / 2.25;
+        knee.add(claw);
+      }
+      hip.add(knee);
+      hip.userData.knee = knee;
+      hip.userData.front = idx < 2;
+      g.add(hip);
+      g.userData.legs.push(hip);
+    });
+    // 分节骨尾
+    g.userData.tail = [];
+    var tailParent = g, tailX = -1.85, tailY = 1.72;
+    for (var ts = 0; ts < 4; ts++) {
+      var seg = new THREE.Group();
+      seg.position.set(ts === 0 ? tailX : -0.48, ts === 0 ? tailY : 0.14, 0);
+      var segMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13 - ts * 0.022, 0.15 - ts * 0.022, 0.56, 7),
+        ts % 2 ? boneDk : furDk);
+      segMesh.rotation.z = Math.PI / 2.25;
+      segMesh.position.x = -0.24;
+      seg.add(segMesh);
+      tailParent.add(seg);
+      g.userData.tail.push(seg);
+      tailParent = seg;
+    }
+    var tailSpike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.62, 6), bone);
+    tailSpike.position.set(-0.62, 0.22, 0);
+    tailSpike.rotation.z = 1.9;
+    tailParent.add(tailSpike);
+    if (king) {
+      var crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0),
+        new THREE.MeshStandardMaterial({ color: 0xff5a44, emissive: 0xb3232a, emissiveIntensity: 1.5, roughness: 0.15, flatShading: true }));
+      crystal.scale.y = 1.6;
+      crystal.position.set(1.78, 1.28, 0);
+      g.add(crystal);
+      var cGlow = this._glowSprite(0xff4636, 1.7, 0.5);
+      cGlow.position.copy(crystal.position);
+      g.add(cGlow);
+    }
+    g.scale.setScalar(scale || 1);
+    g.userData.head = head;
+    g.userData.jaw = jaw;
+    return g;
+  },
+
+  // 远山剪影 + 罩外尸犬（主视觉同款氛围）
   _buildMountains: function () {
     var mat = new THREE.MeshStandardMaterial({ color: 0x243146, roughness: 1, flatShading: true });
     for (var i = 0; i < 14; i++) {
@@ -1120,32 +1492,26 @@ DL.Camp3D = {
       mcap.rotation.y = a;
       this.scene.add(mcap);
     }
-    // 雾中诡兽剪影（罩外游荡，只露轮廓与红眼）
+    // 罩外尸犬（完整建模：骨面具/背脊骨刺/锁链项圈/红裂纹甲壳/四足步态，
+    // 雾里绕罩游荡——3D 入城也能看清诡物压迫感）
     this._beasts = [];
     for (var b = 0; b < 3; b++) {
-      var g = new THREE.Group();
-      var body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0x0a0f18 }));
-      body.scale.set(1.7, 1, 1); body.position.y = 1.7; g.add(body);
-      var head = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 7), body.material);
-      head.position.set(2.6, 2.1, 0); g.add(head);
-      [-0.3, 0.3].forEach(function (zo) {
-        var eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5),
-          new THREE.MeshBasicMaterial({ color: 0xff3c2d }));
-        eye.position.set(3.3, 2.3, zo); g.add(eye);
-      });
+      var g = this._hellhound(b === 0 ? 1.35 : 1.0, b === 0);
       g.userData.phase = b * 2.1;
+      g.userData.radius = b === 0 ? 34 : 39 + b * 3;
       this.scene.add(g); this._beasts.push(g);
     }
   },
 
   // ---------- 2D 建筑 → 3D 模型联动 ----------
   _slotPos3D: function (slot) {
-    var a = slot / DL.CONFIG.SLOT_COUNT * Math.PI * 2 - Math.PI / 2;
+    var a = slot / (this._slotTotal || DL.CONFIG.SLOT_COUNT) * Math.PI * 2 - Math.PI / 2;
     return { x: Math.cos(a) * 13.8, z: Math.sin(a) * 13.8, angle: a };  // 外圈防御
   },
 
   syncBuildings: function (state) {
     if (!this.built) return;
+    this._slotTotal = DL.slotCount(state);
     var sig = this.buildingSignature(state);
     if (sig === this._sig) { this._syncDome(state); return; }
     this._sig = sig;
@@ -1480,6 +1846,37 @@ DL.Camp3D = {
         vil.rotation.z = Math.sin(t * 0.9 + vil.userData.phase) * 0.02;
       }
     }
+    // 流民手臂动画：行走摆臂/劈柴挥斧/坐着取暖/守夜握矛
+    for (var av = 0; av < this._villagers.length; av++) {
+      var avil = this._villagers[av];
+      if (!avil.userData.arms) continue;
+      var aAct = avil.userData.act;
+      var aPh = t * 4.8 + avil.userData.phase;
+      avil.userData.arms.forEach(function (arm, ai) {
+        var sd2 = arm.userData.side;
+        if (aAct === 'chop') {
+          var chopPh = Math.max(0, Math.sin(t * 2.6));
+          arm.rotation.x = -0.4 - chopPh * 1.15;
+          arm.userData.elbow.rotation.x = -0.25 - chopPh * 0.5;
+        } else if (aAct === 'carry') {
+          arm.rotation.x = -0.95;
+          arm.userData.elbow.rotation.x = -0.55;
+        } else if (avil.userData.patrol || aAct === 'zhang') {
+          arm.rotation.x = Math.sin(aPh + (ai ? Math.PI : 0)) * 0.42 - 0.12;
+          arm.userData.elbow.rotation.x = -0.4;
+        } else if (aAct === 'walk') {
+          arm.rotation.x = Math.sin(aPh + (ai ? Math.PI : 0)) * 0.5;
+          arm.userData.elbow.rotation.x = -0.35;
+        } else if (avil.userData.seated) {
+          arm.rotation.x = -0.62 + Math.sin(t * 1.7 + avil.userData.phase + ai) * 0.12;
+          arm.userData.elbow.rotation.x = -0.85 + Math.sin(t * 2.3 + ai * 2) * 0.14;
+        } else {
+          arm.rotation.x = -0.08 + Math.sin(t * 1.5 + avil.userData.phase + ai * 2) * 0.09;
+          arm.userData.elbow.rotation.x = -0.32;
+        }
+        arm.rotation.z = sd2 * (avil.userData.seated ? 0.42 : 0.2);
+      });
+    }
     // 名牌距离淡出（太近太远都淡，10 米内最清晰）
     for (var np = 0; np < this._villagers.length; np++) {
       var pv = this._villagers[np], plate = pv.userData.plate;
@@ -1494,11 +1891,30 @@ DL.Camp3D = {
         this._crystals[c].rotation.y += dt * 1.6;
       }
     }
-    // 罩外诡兽绕行
+    // 罩外尸犬绕罩游荡：四足步态/头摆/下颌张合/骨尾摆动
     if (this._beasts) for (var bi = 0; bi < this._beasts.length; bi++) {
-      var ba = t * 0.03 + this._beasts[bi].userData.phase;
-      this._beasts[bi].position.set(Math.cos(ba) * 38, Math.abs(Math.sin(t * 1.4 + bi)) * 0.15, Math.sin(ba) * 38);
-      this._beasts[bi].rotation.y = -ba - Math.PI / 2;
+      var beast = this._beasts[bi];
+      var ba = t * 0.032 + beast.userData.phase;
+      var brad = beast.userData.radius || 38;
+      beast.position.set(Math.cos(ba) * brad, Math.abs(Math.sin(t * 3.1 + bi * 2)) * 0.09, Math.sin(ba) * brad);
+      beast.rotation.y = -ba - Math.PI / 2;
+      var gait3 = t * 5.2 + bi * 2.3;
+      if (beast.userData.legs) beast.userData.legs.forEach(function (leg, li2) {
+        var ph = gait3 + (li2 === 0 || li2 === 3 ? 0 : Math.PI);
+        leg.rotation.z = Math.sin(ph) * 0.52;
+        leg.userData.knee.rotation.z = Math.max(0, Math.sin(ph + 0.9)) * 0.62 - 0.12;
+      });
+      if (beast.userData.head) {
+        beast.userData.head.rotation.z = Math.sin(gait3 * 0.5) * 0.07;
+        beast.userData.head.rotation.y = Math.sin(t * 0.7 + bi) * 0.22;
+        beast.userData.head.position.y = 1.78 + Math.sin(gait3) * 0.05;
+      }
+      if (beast.userData.jaw) {
+        beast.userData.jaw.rotation.z = -(0.08 + Math.max(0, Math.sin(t * 1.15 + bi * 2)) * 0.3);
+      }
+      if (beast.userData.tail) beast.userData.tail.forEach(function (seg2, si2) {
+        seg2.rotation.y = Math.sin(t * 2.6 + si2 * 0.8 + bi) * 0.24;
+      });
     }
     // 旗帜飘动 / 晾衣摆动 / 灯笼摇曳 / 烟柱上飘
     if (this._flags) for (var fi = 0; fi < this._flags.length; fi++) {

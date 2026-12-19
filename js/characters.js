@@ -270,6 +270,44 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.beginPath(); ctx.ellipse(-7.6, -12.4, 4.2, 2.6, -0.5, Math.PI, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.ellipse(7.6, -12.4, 4.2, 2.6, 0.5, Math.PI, Math.PI * 2); ctx.stroke();
 
+  // 毛领 + 围巾（荒原防寒，暗红围巾随风）
+  ctx.fillStyle = '#3a2e26';
+  ctx.beginPath(); ctx.ellipse(0, -12.6, 8.6, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(230,215,190,0.35)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (var furI = -4; furI <= 4; furI++) {
+    ctx.moveTo(furI * 1.9, -14.6);
+    ctx.lineTo(furI * 2.1, -11.8 + Math.abs(furI) * 0.3);
+  }
+  ctx.stroke(); ctx.lineCap = 'butt';
+  ctx.fillStyle = '#7e2a2e';
+  ctx.beginPath();
+  ctx.moveTo(-3.4, -11.6); ctx.quadraticCurveTo(1, -9.8, 4.6, -11.4);
+  ctx.quadraticCurveTo(5.6, -8.6, 3.4, -7.4);
+  ctx.quadraticCurveTo(0, -8.8, -3, -8.2);
+  ctx.closePath(); ctx.fill();
+  var scarfFlut = Math.sin(t * (moving ? 8 : 3)) * 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-3.2, -10.4);
+  ctx.quadraticCurveTo(-8.6, -8 + scarfFlut, -10.4 - (moving ? 3 : 0), -3.4 + scarfFlut);
+  ctx.lineTo(-7.4, -2.6 + scarfFlut);
+  ctx.quadraticCurveTo(-5.4, -6.4, -2.6, -7.6);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,180,150,0.4)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-3.4, -11.2); ctx.quadraticCurveTo(1, -9.6, 4.4, -11); ctx.stroke();
+  // 皮甲铆钉 + 腰侧短刀 + 钱袋
+  ctx.fillStyle = '#d8b26a';
+  [[-5, -9], [5, -9], [-5.6, -3], [5.6, -3], [0, -6.4]].forEach(function (rv) {
+    ctx.beginPath(); ctx.arc(rv[0], rv[1], 0.95, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.save(); ctx.rotate(0.42);
+  ctx.fillStyle = '#2a1c12'; ctx.fillRect(-9.8, 2.2, 2.7, 8.6);
+  ctx.fillStyle = '#c9973f'; ctx.fillRect(-9.8, 2.2, 2.7, 1.5);
+  ctx.restore();
+  ctx.fillStyle = '#5c4630';
+  ctx.beginPath(); ctx.ellipse(6.8, 6.4, 2.7, 3.3, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#2e2114'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(4.6, 4.6); ctx.quadraticCurveTo(6.8, 3.4, 8.8, 4.8); ctx.stroke();
   // ---- 左臂（摆动/采集时抬起挥砍） ----
   var armSwing = gathering ? Math.sin(t * 9) * 0.9 : swing * 0.55;
   ctx.strokeStyle = '#33261a'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
@@ -278,6 +316,8 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.lineTo(-10.5, -3 + armSwing * 4);
   ctx.lineTo(-9 + armSwing * 3, 3 + Math.abs(armSwing) * 2);
   ctx.stroke();
+  ctx.strokeStyle = '#4c3a26'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(-10.2, -2 + armSwing * 4); ctx.lineTo(-9.2 + armSwing * 3, 2.4 + Math.abs(armSwing) * 2); ctx.stroke();
   ctx.fillStyle = '#e8c39a';
   ctx.beginPath(); ctx.arc(-9 + armSwing * 3, 3.6 + Math.abs(armSwing) * 2, 2.3, 0, Math.PI * 2); ctx.fill();
 
@@ -305,6 +345,11 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.beginPath(); ctx.arc(4.15, -19.9, 0.45, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#241a12'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(1.8, -22); ctx.lineTo(5.2, -21.6); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = 'rgba(205,120,85,0.38)';
+  ctx.beginPath(); ctx.ellipse(4.9, -16.4, 1.7, 1.15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(130,75,55,0.85)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(2.9, -14.9); ctx.quadraticCurveTo(4.2, -14.4, 5.5, -14.9); ctx.stroke();
   ctx.lineCap = 'butt';
   // 鼻钉（小银点）
   ctx.fillStyle = '#e8f0f4';
@@ -389,6 +434,19 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.restore();
 
   ctx.restore();
+
+  // 攻击挥砍弧光（夜里协防出手瞬间）
+  if (p.flash > 0) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(p.x, p.y - 8); ctx.rotate(faceA);
+    ctx.strokeStyle = 'rgba(255,205,130,' + Math.min(0.85, p.flash * 7) + ')';
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 34, -0.85, 0.55); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,240,210,' + Math.min(0.6, p.flash * 5) + ')';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, 27, -0.7, 0.4); ctx.stroke();
+    ctx.restore(); ctx.lineCap = 'butt';
+  }
 
   // 2D 不显示名字牌（简洁原则；3D 入城保留随机名字）
 };

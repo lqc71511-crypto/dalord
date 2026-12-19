@@ -20,6 +20,56 @@ for f in (SERIF, SANS, SANSB):
 def font(path, size):
     return ImageFont.truetype(path, max(8, int(round(size))))
 
+# 符号字体回退：Noto CJK 缺 ☾/❄/↻ 等字形（截图豆腐块），真机靠系统字体回退渲染；
+# 光栅化时逐字回退到 DejaVu Sans，模拟真机效果。游戏代码里的生僻字形已换通用字符。
+SYM = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+SYMB = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+_cmap_cache = {}
+def _cmap(path):
+    if path not in _cmap_cache:
+        try:
+            from fontTools.ttLib import TTFont
+            _cmap_cache[path] = TTFont(path, fontNumber=0).getBestCmap()
+        except Exception:
+            _cmap_cache[path] = None
+    return _cmap_cache[path]
+
+def _runs(text, fnt):
+    """按字形覆盖把文本切成 (子串, 字体) 段：主字体缺字时用 DejaVu。"""
+    cmap = _cmap(fnt.path)
+    bold = 'Bold' in os.path.basename(fnt.path)
+    sym = font(SYMB if bold else SYM, fnt.size)
+    runs = []
+    for ch in text:
+        use = fnt if (cmap is None or ord(ch) in cmap) else sym
+        if runs and runs[-1][1] is use:
+            runs[-1][0] += ch
+        else:
+            runs.append([ch, use])
+    return runs
+
+class DrawProxy:
+    """ImageDraw 代理：text/textlength 走字体回退，其余透传。"""
+    def __init__(self, d):
+        self._d = d
+    def __getattr__(self, name):
+        return getattr(self._d, name)
+    def textlength(self, text, font=None, **kw):
+        return sum(self._d.textlength(s, font=f) for s, f in _runs(text, font))
+    def text(self, xy, text, font=None, fill=None, anchor=None, **kw):
+        runs = _runs(text, font)
+        widths = [self._d.textlength(s, font=f) for s, f in runs]
+        total = sum(widths)
+        x, y = xy
+        a = anchor or 'la'
+        if a[0] == 'm':
+            x -= total / 2
+        elif a[0] == 'r':
+            x -= total
+        for (s, f), w in zip(runs, widths):
+            self._d.text((x, y), s, font=f, fill=fill, anchor='l' + a[1], **kw)
+            x += w
+
 def parse_color(c, alpha=1.0):
     if isinstance(c, dict):
         return None
@@ -97,7 +147,7 @@ def draw_ops(ops, W, H, sx, sy):
             col = parse_color(op['style'], alpha)
             if not col or col[3] == 0:
                 continue
-            d = ImageDraw.Draw(img, 'RGBA')
+            d = DrawProxy(ImageDraw.Draw(img, 'RGBA'))
             f = font(SANSB if op.get('bold') else SANS, op['size'] * sx)
             anchor = {'center': 'ms', 'right': 'rs', 'left': 'ls'}.get(op.get('align', 'left'), 'ls')
             # 文字描边阴影
@@ -168,8 +218,8 @@ def draw_dashed(md, pts, dash, sx, width, closed):
 def game_shot(scene, name):
     SS = 2
     W, H = 1280 * SS, 720 * SS
-    img = draw_ops(scene['ops'], W, H, W / 1280, H / 720)
-    d = ImageDraw.Draw(img, 'RGBA')
+    img = draw_ops(scene['ops'], W, H, W / 1600, H / 900)
+    d = DrawProxy(ImageDraw.Draw(img, 'RGBA'))
     hud = scene['hud']
     night = '永夜' in hud['phase']
     def glass(x, y, w, h, r=16, fill=(10, 15, 24, 132), border=(255, 255, 255, 34)):
@@ -183,23 +233,29 @@ def game_shot(scene, name):
     d.text((34 * SS, 36 * SS), '第', font=font(SANS, 13 * SS), fill=(147, 163, 182, 255), anchor='lm')
     d.text((58 * SS, 35 * SS), str(hud['day']), font=font(SERIF, 26 * SS), fill=(255, 213, 138, 255), anchor='mm')
     d.text((80 * SS, 36 * SS), '夜', font=font(SANS, 13 * SS), fill=(147, 163, 182, 255), anchor='lm')
-    # 中：阶段胶囊 + 时钟 + 进度细线
-    cx = 500
-    d.rounded_rectangle([(cx - 170) * SS, 20 * SS, (cx - 38) * SS, 44 * SS], radius=12 * SS,
+    # 中：阶段胶囊 + 计时 + 提示，按文字实测宽度顺序排布（旧固定坐标会互相重叠）；
+    # 整组左缘不压天数、右缘不压资源栏（782 起），进度细线与整组等宽。
+    f_phase, f_clock, f_remain = font(SANSB, 14 * SS), font(SANSB, 15 * SS), font(SANS, 11 * SS)
+    pill_w = d.textlength(hud['phase'], font=f_phase) / SS + 28
+    clock_w = d.textlength(hud['clock'], font=f_clock) / SS
+    remain_w = d.textlength(hud['remain'], font=f_remain) / SS if hud.get('remain') else 0
+    group_w = pill_w + 12 + clock_w + (10 + remain_w if remain_w else 0)
+    gx = max(118, min(500 - group_w / 2, 770 - group_w))
+    d.rounded_rectangle([gx * SS, 20 * SS, (gx + pill_w) * SS, 44 * SS], radius=12 * SS,
                         fill=(110, 150, 230, 36) if night else (240, 180, 94, 34),
                         outline=(130, 168, 240, 120) if night else (240, 180, 94, 115), width=SS)
-    d.text(((cx - 104) * SS, 32 * SS), hud['phase'], font=font(SANSB, 14 * SS),
+    d.text(((gx + pill_w / 2) * SS, 32 * SS), hud['phase'], font=f_phase,
            fill=(156, 194, 255, 255) if night else (255, 213, 138, 255), anchor='mm')
-    d.text(((cx - 26) * SS, 32 * SS), hud['clock'], font=font(SANSB, 15 * SS),
+    d.text(((gx + pill_w + 12) * SS, 32 * SS), hud['clock'], font=f_clock,
            fill=(232, 240, 249, 255), anchor='lm')
-    if hud.get('remain'):
-        d.text(((cx + 30) * SS, 33 * SS), hud['remain'], font=font(SANS, 11 * SS),
+    if remain_w:
+        d.text(((gx + pill_w + 12 + clock_w + 10) * SS, 33 * SS), hud['remain'], font=f_remain,
                fill=(156, 194, 255, 255) if night else (180, 196, 214, 255), anchor='lm')
-    glass(cx - 150, 50, 220, 4, r=2, fill=(255, 255, 255, 30), border=(255, 255, 255, 0))
+    glass(gx, 50, group_w, 4, r=2, fill=(255, 255, 255, 30), border=(255, 255, 255, 0))
     prog = hud.get('progress', 0.5)
-    d.rounded_rectangle([(cx - 150) * SS, 50 * SS, (cx - 150 + 220 * prog) * SS, 54 * SS], radius=2 * SS,
+    d.rounded_rectangle([gx * SS, 50 * SS, (gx + group_w * prog) * SS, 54 * SS], radius=2 * SS,
                         fill=(110, 160, 240, 255) if night else (255, 213, 138, 255))
-    sxp = cx - 150 + 220 * prog
+    sxp = gx + group_w * prog
     d.ellipse([(sxp - 7) * SS, 45 * SS, (sxp + 7) * SS, 59 * SS],
               fill=(156, 194, 255, 255) if night else (255, 213, 138, 255))
     d.text((sxp * SS, 52 * SS), '☾' if night else '☀', font=font(SANSB, 10 * SS),
@@ -231,38 +287,51 @@ def game_shot(scene, name):
         d.text((1210 * SS, 682 * SS), '守夜中', font=font(SANSB, 14 * SS), fill=(156, 194, 255, 255), anchor='mm')
     else:
         glass(12, 656, 1256, 52)
-        cards = [('箭塔', '木18 石10'), ('石砌城墙', '木6 石16'),
-                 ('诡火灯塔', '木14 石10 诡石8'), ('添薪续火', '木10 石5 诡石2')]
-        x = 24
+        cards = [('箭塔', '木18 石10'), ('城墙', '木6 石16'), ('灯塔', '诡石8'),
+                 ('添薪', '木10 石5'), ('炮塔', '溅射'), ('寒霜塔', '减速'),
+                 ('药棚', '回罩'), ('仓库', '增产'), ('扩建·城镇', '槽位+2')]
+        x = 20
         for name_c, cost in cards:
-            glass(x, 663, 196, 38, r=12, fill=(255, 255, 255, 12), border=(255, 255, 255, 28))
-            d.text(((x + 98) * SS, 676 * SS), name_c, font=font(SANSB, 14 * SS), fill=(238, 244, 251, 255), anchor='mm')
-            d.text(((x + 98) * SS, 692 * SS), cost, font=font(SANS, 10 * SS), fill=(182, 161, 126, 255), anchor='mm')
-            x += 202
-        glass(844, 663, 118, 38, r=12, fill=(61, 44, 23, 200), border=(232, 179, 75, 140))
-        d.text((903 * SS, 682 * SS), '入城走走', font=font(SANSB, 14 * SS), fill=(255, 213, 138, 255), anchor='mm')
-        glass(970, 663, 118, 38, r=12, fill=(36, 54, 92, 210), border=(160, 190, 255, 140))
-        d.text((1029 * SS, 682 * SS), '入 夜', font=font(SANSB, 15 * SS), fill=(219, 232, 255, 255), anchor='mm')
-        d.text((1124 * SS, 682 * SS), '存档', font=font(SANSB, 13 * SS), fill=(255, 230, 187, 255), anchor='mm')
-        d.text((1186 * SS, 682 * SS), '♪', font=font(SANSB, 16 * SS), fill=(220, 232, 246, 255), anchor='mm')
+            glass(x, 663, 92, 38, r=10, fill=(255, 255, 255, 12), border=(255, 255, 255, 28))
+            d.text(((x + 46) * SS, 676 * SS), name_c, font=font(SANSB, 12 * SS), fill=(238, 244, 251, 255), anchor='mm')
+            d.text(((x + 46) * SS, 692 * SS), cost, font=font(SANS, 9 * SS), fill=(182, 161, 126, 255), anchor='mm')
+            x += 97
+        glass(900, 663, 104, 38, r=12, fill=(61, 44, 23, 200), border=(232, 179, 75, 140))
+        d.text((952 * SS, 682 * SS), '入城走走', font=font(SANSB, 13 * SS), fill=(255, 213, 138, 255), anchor='mm')
+        glass(1012, 663, 104, 38, r=12, fill=(36, 54, 92, 210), border=(160, 190, 255, 140))
+        d.text((1064 * SS, 682 * SS), '入 夜', font=font(SANSB, 15 * SS), fill=(219, 232, 255, 255), anchor='mm')
+        d.text((1150 * SS, 682 * SS), '存档', font=font(SANSB, 13 * SS), fill=(255, 230, 187, 255), anchor='mm')
+        d.text((1210 * SS, 682 * SS), '♪', font=font(SANSB, 16 * SS), fill=(220, 232, 246, 255), anchor='mm')
+    # 天气牌 + 图鉴钮
+    if hud.get('weather'):
+        ww = d.textlength(hud['weather'], font=font(SANSB, 12 * SS)) / SS + 28
+        glass(1264 - ww, 118, ww, 32, r=16, fill=(10, 15, 24, 150), border=(190, 210, 235, 90))
+        d.text(((1264 - ww / 2) * SS, 134 * SS), hud['weather'], font=font(SANSB, 12 * SS), fill=(223, 232, 242, 255), anchor='mm')
+    glass(1196, 72, 68, 32, r=8, fill=(10, 15, 24, 150), border=(190, 210, 235, 90))
+    d.text((1230 * SS, 88 * SS), '图 鉴', font=font(SANSB, 13 * SS), fill=(223, 232, 242, 255), anchor='mm')
+    if night:
+        d.ellipse([1186 * SS, 526 * SS, 1262 * SS, 602 * SS], fill=(120, 45, 20, 225),
+                  outline=(255, 190, 110, 220), width=2 * SS)
+        d.text((1224 * SS, 560 * SS), '燃火斩', font=font(SANSB, 16 * SS), fill=(255, 225, 176, 255), anchor='mm')
+        d.text((1224 * SS, 584 * SS), 'Q', font=font(SANSB, 12 * SS), fill=(255, 213, 138, 255), anchor='mm')
     # 右下小钮组：横屏胶囊 + 收起圆钮（+ 缩放时回全景）
     glass(1092, 606, 104, 36, r=18, fill=(10, 15, 24, 150), border=(255, 213, 138, 115))
     d.text((1144 * SS, 624 * SS), '↻ 横屏游玩', font=font(SANSB, 12 * SS), fill=(255, 230, 187, 255), anchor='mm')
     d.ellipse([1208 * SS, 604 * SS, 1248 * SS, 644 * SS], fill=(10, 15, 24, 150), outline=(255, 255, 255, 46), width=SS)
-    d.text((1228 * SS, 622 * SS), '⌄', font=font(SANSB, 18 * SS), fill=(255, 230, 187, 255), anchor='mm')
+    d.text((1228 * SS, 622 * SS), '∨', font=font(SANSB, 18 * SS), fill=(255, 230, 187, 255), anchor='mm')
     if scene.get('zoomed'):
         glass(1156, 560, 92, 36, r=18, fill=(10, 15, 24, 150), border=(255, 213, 138, 115))
-        d.text((1202 * SS, 578 * SS), '⌂ 全景', font=font(SANSB, 12 * SS), fill=(255, 230, 187, 255), anchor='mm')
+        d.text((1202 * SS, 578 * SS), '◎ 全景', font=font(SANSB, 12 * SS), fill=(255, 230, 187, 255), anchor='mm')
     # 建筑信息面板（缩放场景展示）
     if scene.get('panel'):
         glass(24, 392, 218, 196, r=16, fill=(10, 15, 24, 184), border=(255, 213, 138, 90))
         d.text((40 * SS, 416 * SS), '箭塔', font=font(SERIF, 19 * SS), fill=(255, 233, 189, 255), anchor='lm')
         glass(104, 404, 52, 24, r=12, fill=(240, 180, 94, 36), border=(255, 213, 138, 128))
         d.text((130 * SS, 416 * SS), 'Lv.2', font=font(SANSB, 12 * SS), fill=(255, 213, 138, 255), anchor='mm')
-        d.text((222 * SS, 416 * SS), '✕', font=font(SANSB, 13 * SS), fill=(223, 232, 242, 255), anchor='mm')
+        d.text((222 * SS, 416 * SS), '×', font=font(SANSB, 13 * SS), fill=(223, 232, 242, 255), anchor='mm')
         glass(40, 436, 186, 5, r=2, fill=(255, 255, 255, 30), border=(255, 255, 255, 0))
         d.rounded_rectangle([40 * SS, 436 * SS, (40 + 186 * 0.82) * SS, 441 * SS], radius=2 * SS, fill=(150, 200, 120, 255))
-        rows = [('血量', '107 / 132'), ('攻击', '14.2'), ('射程', '164'), ('攻速', '2.0 次/秒')]
+        rows = [('血量', '100 / 120'), ('攻击', '14.2'), ('射程', '212'), ('索敌', '精英优先')]
         ry = 458
         for k, v in rows:
             d.text((40 * SS, ry * SS), k, font=font(SANS, 12 * SS), fill=(147, 163, 182, 255), anchor='lm')
@@ -277,7 +346,7 @@ def game_shot(scene, name):
         d.text(((24 + tw / 2) * SS, 623 * SS), hud['action'], font=font(SANSB, 13 * SS),
                fill=(255, 230, 187, 255), anchor='mm')
         glass(24, 566, 76, 32, r=16, fill=(58, 26, 18, 165), border=(255, 150, 120, 150))
-        d.text((62 * SS, 582 * SS), '✕ 停下', font=font(SANSB, 12 * SS), fill=(255, 217, 204, 255), anchor='mm')
+        d.text((62 * SS, 582 * SS), '× 停下', font=font(SANSB, 12 * SS), fill=(255, 217, 204, 255), anchor='mm')
     if scene.get('banner'):
         main_t, sub = scene['banner']
         d.text((640 * SS + 2, 150 * SS + 2), main_t, font=font(SERIF, 54 * SS), fill=(0, 0, 0, 200), anchor='mm')
@@ -309,7 +378,7 @@ def title_shot(W, H, name, landscape=False):
     vig = vig.filter(ImageFilter.GaussianBlur(90 * SS))
     dark = Image.new('RGBA', (W * SS, H * SS), (3, 5, 10, 235))
     img = Image.composite(img, dark, vig.point(lambda v: int(v * 0.92 + 20)))
-    d = ImageDraw.Draw(img, 'RGBA')
+    d = DrawProxy(ImageDraw.Draw(img, 'RGBA'))
     cx = W // 2
     top = int(H * (0.10 if landscape else 0.16))
     d.text((cx * SS, top * SS), '第 一 章 · 朔 风 荒 原', font=font(SANS, 13 * SS),
@@ -319,7 +388,7 @@ def title_shot(W, H, name, landscape=False):
     lh = int(logo.height * lw / logo.width)
     logo = logo.resize((lw, lh), Image.LANCZOS)
     img.alpha_composite(logo, (cx * SS - lw // 2, (top + 16) * SS))
-    d = ImageDraw.Draw(img, 'RGBA')
+    d = DrawProxy(ImageDraw.Draw(img, 'RGBA'))
     y = top + 16 + lh // SS
     d.text((cx * SS, (y + 16) * SS), '永 夜 庇 护 所', font=font(SERIF, 19 * SS),
            fill=(219, 230, 242, 255), anchor='mm')
@@ -360,31 +429,67 @@ def title_shot(W, H, name, landscape=False):
     img.convert('RGB').save(path, quality=92)
     print('saved', path)
 
+def codex_shot(name):
+    W, H, SS = 1280, 720, 2
+    img = Image.new('RGBA', (W * SS, H * SS), (6, 10, 18, 255))
+    d = DrawProxy(ImageDraw.Draw(img, 'RGBA'))
+    d.rounded_rectangle([90 * SS, 46 * SS, 1190 * SS, 674 * SS], radius=18 * SS,
+                        fill=(16, 24, 40, 255), outline=(255, 213, 138, 130), width=2 * SS)
+    d.text((130 * SS, 92 * SS), '诡 物 图 鉴', font=font(SERIF, 30 * SS), fill=(255, 213, 138, 255), anchor='lm')
+    d.text((1150 * SS, 92 * SS), '已解锁 6 / 8（击杀解锁）', font=font(SANS, 14 * SS), fill=(157, 180, 204, 255), anchor='rm')
+    cards = [('尸犬', '普通 · 击杀 86', True), ('猎尸犬', '普通 · 击杀 41', True),
+             ('雾行者', '进阶 · 击杀 18', True), ('独眼巨诡', '进阶 · 击杀 9', True),
+             ('裂口诡', '进阶 · 击杀 7', True), ('骨翼诡', '危险 · 击杀 5', True),
+             ('尸犬王·獠', '精英 · 未遇见', False), ('诡将·无面', '首领 · 未遇见', False)]
+    for i, (nm, sub, got) in enumerate(cards):
+        x = 130 + (i % 4) * 262
+        y = 132 + (i // 4) * 168
+        d.rounded_rectangle([x * SS, y * SS, (x + 238) * SS, (y + 146) * SS], radius=14 * SS,
+                            fill=(28, 38, 56, 255) if got else (18, 26, 40, 255),
+                            outline=(255, 213, 138, 160) if i == 5 else (190, 210, 235, 60), width=2 * SS)
+        d.text(((x + 119) * SS, (y + 52) * SS), '诡' if got else '？', font=font(SERIF, 52 * SS),
+               fill=(255, 150, 120, 255) if got else (120, 135, 155, 255), anchor='mm')
+        d.text(((x + 119) * SS, (y + 104) * SS), nm if got else '？？？', font=font(SANSB, 19 * SS),
+               fill=(238, 244, 251, 255) if got else (140, 155, 175, 255), anchor='mm')
+        d.text(((x + 119) * SS, (y + 128) * SS), sub, font=font(SANS, 12 * SS), fill=(157, 180, 204, 255), anchor='mm')
+    d.rounded_rectangle([130 * SS, 486 * SS, 1150 * SS, 640 * SS], radius=14 * SS,
+                        fill=(42, 36, 24, 255), outline=(255, 213, 138, 80), width=SS)
+    d.text((156 * SS, 522 * SS), '骨翼诡（危险） · 血量 132 · 速度 94 · 攻击 17 · 掉落 诡石×3',
+           font=font(SANSB, 17 * SS), fill=(255, 233, 189, 255), anchor='lm')
+    d.text((156 * SS, 562 * SS), '弱点：箭塔 · 燃火斩', font=font(SANSB, 15 * SS), fill=(255, 213, 138, 255), anchor='lm')
+    d.text((156 * SS, 600 * SS), '骨翼诡能飞越庇护罩，直接扑向建筑与诡火。罩再厚也挡不住它，只能靠塔和你。',
+           font=font(SANS, 15 * SS), fill=(220, 232, 246, 255), anchor='lm')
+    img = img.resize((W, H), Image.LANCZOS)
+    path = os.path.join(OUT, name)
+    img.convert('RGB').save(path, quality=92)
+    print('saved', path)
+
 def main():
     import sys
-    prefix = sys.argv[1] if len(sys.argv) > 1 else 'v44'
+    prefix = sys.argv[1] if len(sys.argv) > 1 else 'v5'
+    only = set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None
     scenes = json.load(open('/tmp/dalord-scenes.json'))
-    day = game_shot(scenes['day'], prefix + '-day-gather.png')
-    night = game_shot(scenes['night'], prefix + '-night-shield.png')
-    zoom = game_shot(scenes['zoom'], prefix + '-zoom-camp.png')
-    # HUD 特写：新玻璃细栏顶+底
-    hud_img = Image.new('RGB', (1280, 190), (5, 8, 14))
+    def want(name):
+        return only is None or name in only
+    day = game_shot(scenes['day'], prefix + '-01-day-village-snow.png') if want('day') else None
+    if want('zoom'):
+        game_shot(scenes['zoom'], prefix + '-02-camp-closeup.png')
+    night = game_shot(scenes['night'], prefix + '-03-night-bloodmoon.png') if want('night') else None
+    if want('monsters'):
+        game_shot(scenes['monsters'], prefix + '-04-monsters.png')
+    if want('npc'):
+        game_shot(scenes['npc'], prefix + '-05-npc-impostor.png')
+    if want('codex'):
+        codex_shot(prefix + '-06-codex.png')
+    if want('title'):
+        title_shot(1280, 720, prefix + '-07-title.png', landscape=True)
+    if day is None or night is None:
+        return
+    hud_img = Image.new('RGB', (1280, 204), (5, 8, 14))
     hud_img.paste(night.crop((0, 0, 1280, 84)), (0, 0))
-    hud_img.paste(day.crop((0, 614, 1280, 720)), (0, 84))
-    hud_img.save(os.path.join(OUT, prefix + '-hud-closeup.png'))
+    hud_img.paste(day.crop((0, 600, 1280, 720)), (0, 84))
+    hud_img.save(os.path.join(OUT, prefix + '-08-hud-buildbar.png'))
     print('saved hud closeup')
-    # 材质对比：before 基线存在时拼左右对比（左旧右新，夜晚）
-    before = os.path.join(OUT, 'v44-before-night-shield.png')
-    if prefix == 'v44' and os.path.exists(before):
-        b = Image.open(before).convert('RGB').resize((640, 360), Image.LANCZOS)
-        a = night.convert('RGB').resize((640, 360), Image.LANCZOS)
-        comp = Image.new('RGB', (1280, 396), (5, 8, 14))
-        comp.paste(b, (0, 36)); comp.paste(a, (640, 36))
-        cd = ImageDraw.Draw(comp)
-        cd.text((320, 18), '改前 · 扁平', font=font(SANSB, 17), fill=(200, 210, 225), anchor='mm')
-        cd.text((960, 18), '改后 · 厚涂材质', font=font(SANSB, 17), fill=(255, 213, 138), anchor='mm')
-        comp.save(os.path.join(OUT, 'v44-compare-night.png'), quality=92)
-        print('saved compare')
 
 if __name__ == '__main__':
     main()

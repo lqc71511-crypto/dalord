@@ -6,27 +6,135 @@ DL.Map = {
   // 四种物资全部在罩外荒原，点击后林夜自动赶路过去采集。
   spawnResources: function (state) {
     var C = DL.CONFIG;
-    // 资源在罩外：木多石少（木消耗快），诡石白天不刷点——夜里杀诡掉落
+    if (!state.worldSeed) state.worldSeed = Math.floor(Math.random() * 1e9) + 1;
+    if (!state.weather) DL.rollWeather(state);
+    this.genDecor(state);
+    // 种子随机：同种子+天数 → 同布局（可复现）；构成/富集点每日变化
+    var rng = DL.makeRng(state.worldSeed ^ Math.imul(state.day || 1, 2654435761));
     var defs = ['tree', 'tree', 'tree', 'tree', 'stone', 'stone', 'stone', 'crate', 'crate', 'crate'];
+    var extra = rng();
+    if (extra < 0.3) defs.push('crate');
+    else if (extra < 0.55) defs.push('tree');
+    else if (extra < 0.75) defs.push('stone');
+    if ((state.campTier || 1) >= 3) defs.push(rng() < 0.5 ? 'tree' : 'crate'); // 村落起多一处资源
+    if ((state.campTier || 1) >= 5) defs.push('stone');
     state.nodes = [];
     for (var i = 0; i < defs.length; i++) {
       var type = defs[i], x = 0, y = 0, ok = false;
-      for (var t = 0; t < 50 && !ok; t++) {
-        var a = Math.random() * Math.PI * 2;
-        var d = 292 + Math.random() * 300;  // 罩外（护罩238+余量）
+      for (var t = 0; t < 80 && !ok; t++) {
+        var a = rng() * Math.PI * 2;
+        var d = 356 + rng() * 380;  // 罩外荒原（地图扩大后更远更散）
         x = C.CORE_X + Math.cos(a) * d;
         y = C.CORE_Y + Math.sin(a) * d * 0.72;
-        if (x < 46 || x > C.WORLD_W - 46 || y < 46 || y > C.WORLD_H - 46) continue;
-        if (Math.hypot(x - C.CORE_X, y - C.CORE_Y) < 282) continue;
+        if (x < 52 || x > C.WORLD_W - 52 || y < 52 || y > C.WORLD_H - 52) continue;
+        if (Math.hypot(x - C.CORE_X, y - C.CORE_Y) < 344) continue;
         ok = true;
         for (var j = 0; j < state.nodes.length; j++) {
-          if (Math.hypot(x - state.nodes[j].x, y - state.nodes[j].y) < 74) { ok = false; break; }
+          if (Math.hypot(x - state.nodes[j].x, y - state.nodes[j].y) < 86) { ok = false; break; }
         }
       }
+      var rich = rng() < 0.22;
+      var amount = Math.round(C.NODES[type].amount * (rich ? 1.75 : (0.85 + rng() * 0.4)));
       state.nodes.push({
-        type: type, x: x, y: y,
-        remain: C.NODES[type].amount, max: C.NODES[type].amount, cd: 0, pulse: 0
+        type: type, x: x, y: y, rich: rich,
+        remain: amount, max: amount, cd: 0, pulse: 0
       });
+    }
+  },
+
+  // 随机地貌装饰（同世界种子固定：枯树/巨石/残垣/兽骨/雪丘，罩外散布）
+  genDecor: function (state) {
+    if (state.decor && state.decorSeed === state.worldSeed) return;
+    var C = DL.CONFIG;
+    var rng = DL.makeRng((state.worldSeed || 1) ^ 0x5f3759df);
+    var kinds = ['deadtree', 'rock', 'ruin', 'bones', 'drift', 'deadtree', 'rock'];
+    state.decor = [];
+    for (var i = 0; i < 34; i++) {
+      var a = rng() * Math.PI * 2;
+      var d = 330 + rng() * 430;
+      var x = C.CORE_X + Math.cos(a) * d;
+      var y = C.CORE_Y + Math.sin(a) * d * 0.72;
+      if (x < 40 || x > C.WORLD_W - 40 || y < 70 || y > C.WORLD_H - 40) continue;
+      state.decor.push({ kind: kinds[Math.floor(rng() * kinds.length)],
+        x: x, y: y, s: 0.75 + rng() * 0.9, rot: rng() * Math.PI * 2, seed: rng() * 10 });
+    }
+    state.decorSeed = state.worldSeed;
+  },
+
+  drawDecor: function (ctx, state) {
+    if (!state.decor) return;
+    var nb = state.nightBlend || 0;
+    for (var i = 0; i < state.decor.length; i++) {
+      var d = state.decor[i];
+      ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.s, d.s);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(3, 7, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      if (d.kind === 'deadtree') {
+        ctx.strokeStyle = 'rgba(38,30,24,' + (0.95 - nb * 0.25) + ')';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(0, 8); ctx.quadraticCurveTo(-2, -14, 2, -30); ctx.stroke();
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -16); ctx.quadraticCurveTo(-13, -24, -19, -36);
+        ctx.moveTo(1, -22); ctx.quadraticCurveTo(12, -30, 17, -42);
+        ctx.moveTo(2, -29); ctx.quadraticCurveTo(-4, -40, -9, -48);
+        ctx.moveTo(-13, -27); ctx.lineTo(-20, -30);
+        ctx.moveTo(11, -33); ctx.lineTo(19, -34);
+        ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = 'rgba(226,234,240,' + (0.55 - nb * 0.2) + ')';
+        ctx.beginPath(); ctx.ellipse(-2, 7, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (d.kind === 'rock') {
+        var rg = ctx.createLinearGradient(-18, -16, 18, 10);
+        rg.addColorStop(0, '#77859a'); rg.addColorStop(0.55, '#4c5766'); rg.addColorStop(1, '#323b47');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(-19, 8); ctx.lineTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14);
+        ctx.lineTo(19, 2); ctx.lineTo(12, 9); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(18,22,28,0.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(215,228,240,0.4)';
+        ctx.beginPath(); ctx.moveTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14); ctx.stroke();
+        ctx.fillStyle = 'rgba(232,242,250,' + (0.8 - nb * 0.25) + ')';
+        ctx.beginPath(); ctx.ellipse(-3, -17.5, 9, 3.4, -0.12, 0, Math.PI * 2); ctx.fill();
+      } else if (d.kind === 'ruin') {
+        ctx.fillStyle = '#4c4438';
+        ctx.fillRect(-20, -6, 40, 14);
+        ctx.fillStyle = '#5d5342';
+        ctx.fillRect(-20, -16, 13, 12); ctx.fillRect(8, -22, 12, 18);
+        ctx.strokeStyle = 'rgba(24,20,14,0.75)'; ctx.lineWidth = 1.1;
+        for (var rb = 0; rb < 4; rb++) {
+          ctx.beginPath(); ctx.moveTo(-20, -2 + rb * 4); ctx.lineTo(20, -2 + rb * 4); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(-7, 8); ctx.moveTo(8, -22); ctx.lineTo(8, 8); ctx.stroke();
+        ctx.fillStyle = 'rgba(232,242,250,' + (0.75 - nb * 0.25) + ')';
+        ctx.fillRect(-21, -18.5, 15, 3); ctx.fillRect(7, -24.5, 14, 3);
+        ctx.fillStyle = 'rgba(255,176,90,' + (0.25 + nb * 0.5) + ')';
+        ctx.fillRect(11, -14, 5, 7);
+      } else if (d.kind === 'bones') {
+        ctx.strokeStyle = 'rgba(222,212,188,' + (0.92 - nb * 0.2) + ')';
+        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        for (var rib2 = 0; rib2 < 4; rib2++) {
+          ctx.beginPath();
+          ctx.arc(-10 + rib2 * 7, 6, 13 - rib2 * 1.4, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.stroke();
+        }
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-16, 7); ctx.lineTo(16, 7); ctx.stroke();
+        ctx.lineCap = 'butt';
+        ctx.fillStyle = 'rgba(222,212,188,' + (0.95 - nb * 0.2) + ')';
+        ctx.beginPath(); ctx.ellipse(21, 3, 7.5, 5.5, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#14100c';
+        ctx.beginPath(); ctx.arc(23.5, 1.5, 1.8, 0, Math.PI * 2); ctx.fill();
+      } else { // drift 雪丘
+        var dg = ctx.createRadialGradient(-6, -4, 2, 0, 2, 30);
+        dg.addColorStop(0, 'rgba(238,246,252,' + (0.85 - nb * 0.3) + ')');
+        dg.addColorStop(1, 'rgba(190,205,220,' + (0.25 - nb * 0.1) + ')');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.ellipse(0, 2, 29, 10.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 - nb * 0.2) + ')'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(-4, -1, 17, 5.5, -0.08, Math.PI * 1.05, Math.PI * 1.8); ctx.stroke();
+      }
+      ctx.restore();
     }
   },
 
@@ -88,7 +196,7 @@ DL.Map = {
         n.pulse = 0.3;
         anyGather = true;
         if (n.cd <= 0) {
-          n.cd = (C.NODES[n.type].tick || C.GATHER_TICK) / buffs.gatherMul;
+          n.cd = (C.NODES[n.type].tick || C.GATHER_TICK) / buffs.gatherMul / DL.weatherMods(state).gather / (1 + DL.Base.countType(state, 'warehouse') * 0.08);
           n.remain -= 1;
           // 入账：物资箱轮流开出木材/石料/诡石，其余按配置 res 字段
           var resField = C.NODES[n.type].res;
@@ -294,11 +402,11 @@ DL.Map = {
     ctx.fillStyle = 'rgba(24,32,48,' + (0.55 + nb * 0.25) + ')';
     ctx.beginPath();
     ctx.moveTo(0, 64);
-    var peaks = [[90, 30], [200, 54], [320, 20], [450, 50], [580, 26], [720, 56], [860, 22], [1000, 52], [1130, 30], [1280, 58]];
+    var peaks = [[110, 30], [250, 54], [400, 20], [560, 50], [725, 26], [900, 56], [1075, 22], [1250, 52], [1410, 30], [1600, 58]];
     for (i = 0; i < peaks.length; i++) ctx.lineTo(peaks[i][0], peaks[i][1]);
     ctx.lineTo(C.WORLD_W, 64); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(215,226,238,' + (0.5 - nb * 0.18) + ')';
-    [[320, 20], [860, 22], [580, 26], [1130, 30]].forEach(function (pk) {
+    [[400, 20], [1075, 22], [725, 26], [1410, 30]].forEach(function (pk) {
       ctx.beginPath();
       ctx.moveTo(pk[0] - 13, pk[1] + 12); ctx.lineTo(pk[0], pk[1]); ctx.lineTo(pk[0] + 13, pk[1] + 12);
       ctx.lineTo(pk[0] + 4, pk[1] + 8); ctx.lineTo(pk[0], pk[1] + 12); ctx.lineTo(pk[0] - 5, pk[1] + 7);
@@ -453,6 +561,41 @@ DL.Map = {
       ctx.fillRect(state.player.x - 66, state.player.y - 74, 132, 132);
     }
     ctx.restore();
+    // 天气视觉：暴雪斜飞雪幕 / 黑雾贴地雾团 / 劲风草浪线
+    var wk = state.weather ? state.weather.kind : 'clear';
+    if (wk === 'snow') {
+      ctx.save(); ctx.strokeStyle = 'rgba(238,246,252,0.55)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (var si2 = 0; si2 < 130; si2++) {
+        var sx2 = (this._seedRand(si2 * 3 + 7) * (C.WORLD_W + 240) + t * 260) % (C.WORLD_W + 240) - 120;
+        var sy2 = (this._seedRand(si2 * 5 + 9) * C.WORLD_H + t * 190) % C.WORLD_H;
+        ctx.moveTo(sx2, sy2); ctx.lineTo(sx2 - 13, sy2 + 8);
+      }
+      ctx.stroke(); ctx.restore(); ctx.lineCap = 'butt';
+    } else if (wk === 'fog') {
+      ctx.save();
+      for (var fi2 = 0; fi2 < 14; fi2++) {
+        var fx3 = (this._seedRand(fi2 * 7 + 3) * C.WORLD_W + Math.sin(t * 0.14 + fi2) * 60);
+        var fy3 = this._seedRand(fi2 * 11 + 5) * C.WORLD_H;
+        var fr2 = 130 + this._seedRand(fi2 * 13) * 170;
+        var fogG = ctx.createRadialGradient(fx3, fy3, 0, fx3, fy3, fr2);
+        fogG.addColorStop(0, 'rgba(16,22,34,' + (0.34 + nb * 0.2) + ')');
+        fogG.addColorStop(1, 'rgba(16,22,34,0)');
+        ctx.fillStyle = fogG;
+        ctx.fillRect(fx3 - fr2, fy3 - fr2, fr2 * 2, fr2 * 2);
+      }
+      ctx.restore();
+    } else if (wk === 'wind') {
+      ctx.save(); ctx.strokeStyle = 'rgba(220,232,244,0.28)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (var wi2 = 0; wi2 < 42; wi2++) {
+        var wx2 = (this._seedRand(wi2 * 7 + 21) * (C.WORLD_W + 300) + t * 420) % (C.WORLD_W + 300) - 150;
+        var wy2 = this._seedRand(wi2 * 11 + 23) * C.WORLD_H;
+        ctx.moveTo(wx2, wy2);
+        ctx.quadraticCurveTo(wx2 + 34, wy2 - 6, wx2 + 72, wy2 + Math.sin(t * 3 + wi2) * 4);
+      }
+      ctx.stroke(); ctx.restore(); ctx.lineCap = 'butt';
+    }
     // 暗角：四角压暗，视线收束到营地（夜里更重）
     var vg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, C.WORLD_H * 0.42, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.66);
     vg.addColorStop(0, 'rgba(2,4,10,0)');
@@ -755,7 +898,7 @@ DL.Map = {
       ctx.restore();
     });
     // ---- 营地建筑群（槽位夹角环） ----
-    var R = 108;  // 内圈生活建筑（防御工事在外圈168，核心居中）
+    var R = 134;  // 内圈生活建筑（防御工事在外圈208，核心居中；地图扩大）
     function at(deg, r) { var a = deg * Math.PI / 180; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.94]; }
     var p;
     p = at(-112, R); hut(p[0], p[1], 1.0, 0.35);
@@ -780,27 +923,171 @@ DL.Map = {
     });
     // ---- 流民小人：围火而坐 + 环营走动（2D 不显示名字，画面简洁；3D 才有名字牌） ----
     var robeCols = ['#c96a2b', '#4a5a6e', '#7a6a4a', '#5c4a3a', '#6e5a3a', '#4a4e3a', '#5a4a6e', '#3a4a5c'];
-    function person(x, y, col, seated, faceA) {
-      shadow(x, y + 4, 8, 3);
+    function person(x, y, col, seated, faceA, variant) {
+      // 流民 v4.5：每人独立发型/肤色/配饰/动作（织补婆婆头巾、老账房须、
+      // 小孩短发、伤员绷带、搬柴背篓、巡营斗笠…），2D 不显示名字靠形象辨认
+      var v = variant || 0;
+      var skins = ['#e0b48c', '#c98f5f', '#eec39b', '#d9a878', '#c98f5f', '#e0b48c', '#b57e52', '#eec39b'];
+      var skin = skins[v % skins.length];
+      var walkPh = Math.sin(t * 7 + v * 2.1);
+      shadow(x, y + 5, 9.5, 3.4);
       ctx.save(); ctx.translate(x, y);
-      ctx.fillStyle = col;
+      var flipP = Math.cos(faceA || 0) < -0.2 ? -1 : 1;
+      ctx.scale(flipP, 1);
+      var topY = seated ? -6 : -10;
+      // 腿与布鞋（走动交替，坐时盘腿）
+      if (!seated) {
+        ctx.strokeStyle = '#33291d'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-2.2, 4); ctx.lineTo(-3 + walkPh * 3.4, 10.5);
+        ctx.moveTo(2.4, 4); ctx.lineTo(3.2 - walkPh * 3.4, 10.5);
+        ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = '#241a10';
+        ctx.beginPath(); ctx.ellipse(-2.6 + walkPh * 3.4, 11.2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(3.6 - walkPh * 3.4, 11.2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = '#3a2f22';
+        ctx.beginPath(); ctx.ellipse(-4.4, 8, 4.6, 2.4, 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(4.4, 8, 4.6, 2.4, -0.35, 0, Math.PI * 2); ctx.fill();
+      }
+      // 长袍（渐变+下摆破边+衣纹+补丁）
+      var robeG = ctx.createLinearGradient(-7, topY, 7, 9);
+      robeG.addColorStop(0, col); robeG.addColorStop(1, 'rgba(20,16,12,0.92)');
+      ctx.fillStyle = robeG;
       ctx.beginPath();
-      ctx.moveTo(0, seated ? -6 : -9);
-      ctx.lineTo(6.5, 7); ctx.lineTo(-6.5, 7); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-6.5, 3.4, 13, 2);
-      ctx.strokeStyle = 'rgba(0,0,0,0.32)'; ctx.lineWidth = 0.9;
+      ctx.moveTo(0, topY);
+      ctx.quadraticCurveTo(6.8, topY + 4, 7.4, 8.4);
+      ctx.lineTo(4.6, 7.2); ctx.lineTo(2.2, 9); ctx.lineTo(-0.6, 7.4);
+      ctx.lineTo(-3.4, 9.2); ctx.lineTo(-5.6, 7.4); ctx.lineTo(-7.4, 8.6);
+      ctx.quadraticCurveTo(-6.8, topY + 4, 0, topY);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath();
-      ctx.moveTo(-2.4, seated ? -4 : -7); ctx.lineTo(-3.6, 6.4);
-      ctx.moveTo(2.6, seated ? -4 : -7); ctx.lineTo(3.8, 6.4);
+      ctx.moveTo(-2.6, topY + 3); ctx.quadraticCurveTo(-3.8, 2, -4.2, 7.6);
+      ctx.moveTo(2.8, topY + 3); ctx.quadraticCurveTo(3.9, 2, 4.4, 7.6);
+      ctx.moveTo(0.2, topY + 2); ctx.lineTo(-0.4, 3);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,235,200,0.4)';
-      ctx.beginPath(); ctx.moveTo(0, seated ? -5 : -8); ctx.lineTo(-0.8, 3.2); ctx.stroke();
-      ctx.fillStyle = '#3a2a18'; ctx.fillRect(-4.4, 1.6, 8.8, 1.7);
-      ctx.fillStyle = '#e0b48c';
-      ctx.beginPath(); ctx.arc(0, seated ? -9 : -12, 4.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#1c1611';
-      ctx.beginPath(); ctx.arc(0, (seated ? -10.6 : -13.6), 3.4, Math.PI, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, (seated ? -13.4 : -16.4), 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,235,200,0.38)';
+      ctx.beginPath(); ctx.moveTo(-1.4, topY + 1.4); ctx.quadraticCurveTo(-2.4, 2, -2.8, 6.8); ctx.stroke();
+      // 补丁
+      ctx.fillStyle = 'rgba(230,220,195,0.5)';
+      ctx.fillRect(v % 2 ? 2.6 : -5.2, 4.6, 3.1, 2.7);
+      ctx.strokeStyle = 'rgba(60,45,30,0.7)'; ctx.lineWidth = 0.6;
+      ctx.strokeRect(v % 2 ? 2.6 : -5.2, 4.6, 3.1, 2.7);
+      // 交领 + 腰带 + 绳结
+      ctx.strokeStyle = 'rgba(245,232,205,0.75)'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-3.2, topY + 0.6); ctx.lineTo(0.6, topY + 5);
+      ctx.moveTo(3.4, topY + 0.6); ctx.lineTo(0.6, topY + 5);
+      ctx.stroke();
+      ctx.fillStyle = '#2e2114'; ctx.fillRect(-5.6, 1.8, 11.2, 2.1);
+      ctx.strokeStyle = '#8a6a3e'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(3.4, 3.9); ctx.quadraticCurveTo(4.4, 6.4, 3.6, 8.2); ctx.stroke();
+      ctx.lineCap = 'butt';
+      // 手臂（坐时伸向篝火取暖，走时摆动）+ 手
+      var armSw = seated ? Math.sin(t * 1.7 + v) * 0.7 : walkPh * 2.6;
+      ctx.strokeStyle = col; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (seated) {
+        ctx.moveTo(-4.6, topY + 3.4); ctx.quadraticCurveTo(-6.4, 1.5, -3.4, 4.6 + armSw * 0.4);
+        ctx.moveTo(4.6, topY + 3.4); ctx.quadraticCurveTo(6.6, 1.5, 3.8, 4.6 - armSw * 0.4);
+      } else {
+        ctx.moveTo(-4.8, topY + 3.4); ctx.lineTo(-6.6, 1 + armSw);
+        ctx.moveTo(4.8, topY + 3.4); ctx.lineTo(6.6, 1 - armSw);
+      }
+      ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.fillStyle = skin;
+      var handY = seated ? 5.2 : 1.8;
+      ctx.beginPath(); ctx.arc(seated ? -3.2 : -6.6, handY + (seated ? armSw * 0.4 : armSw), 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(seated ? 4 : 6.6, handY + (seated ? -armSw * 0.4 : -armSw), 1.9, 0, Math.PI * 2); ctx.fill();
+      // 配饰：背篓/包袱/斗笠/拐杖（按 variant）
+      if (v === 4) { // 搬柴背篓+柴
+        ctx.fillStyle = '#6e5230';
+        ctx.beginPath(); ctx.moveTo(-9.5, -4); ctx.lineTo(-5.8, -4); ctx.lineTo(-6.6, 4.6); ctx.lineTo(-8.8, 4.6); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(40,28,14,0.7)'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(-9.3, -1); ctx.lineTo(-6, -1); ctx.moveTo(-9, 1.8); ctx.lineTo(-6.3, 1.8); ctx.stroke();
+        ctx.strokeStyle = '#4a3018'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-8.6, -4); ctx.lineTo(-9.6, -9); ctx.moveTo(-7, -4); ctx.lineTo(-6.8, -9.6); ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      if (v === 6) { // 包袱
+        ctx.fillStyle = '#7a4a52';
+        ctx.beginPath(); ctx.ellipse(-7.6, -2, 3.6, 4.4, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(40,20,26,0.7)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(-10.6, -4.6); ctx.lineTo(-4.8, 0.8); ctx.stroke();
+      }
+      if (v === 1 || v === 7) { // 拐杖
+        ctx.strokeStyle = '#4a3421'; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(7.4, -6); ctx.quadraticCurveTo(8.6, -8.4, 7.2, -9.6);
+        ctx.moveTo(7.4, -6); ctx.lineTo(8.4, 10.6); ctx.stroke(); ctx.lineCap = 'butt';
+      }
+      // 头：脸（眼/眉/腮）+ 发型变体
+      var headY = seated ? -10.4 : -14.4;
+      ctx.fillStyle = skin;
+      ctx.beginPath(); ctx.ellipse(0.4, headY, 4.6, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(190,110,80,0.4)';
+      ctx.beginPath(); ctx.ellipse(2.9, headY + 1.7, 1.5, 1, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#241a12';
+      ctx.beginPath(); ctx.ellipse(2.4, headY - 0.2, 0.75, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#241a12'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(1.2, headY - 1.9); ctx.lineTo(3.6, headY - 1.7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,70,50,0.8)';
+      ctx.beginPath(); ctx.moveTo(2.2, headY + 2.7); ctx.quadraticCurveTo(3.1, headY + 3.1, 4, headY + 2.6); ctx.stroke();
+      ctx.lineCap = 'butt';
+      var hair = ['#5a4632', '#8a8a86', '#1c1611', '#2a2018', '#1c1611', '#3a2c1e', '#16110d', '#6e5a44'][v % 8];
+      ctx.fillStyle = hair;
+      if (v === 0) { // 织补婆婆：头巾
+        ctx.beginPath(); ctx.arc(0, headY - 1.2, 5.1, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+        ctx.fillStyle = '#a83a44';
+        ctx.beginPath();
+        ctx.moveTo(-5.2, headY - 2.6); ctx.quadraticCurveTo(0, headY - 8.6, 5.4, headY - 2.4);
+        ctx.lineTo(4.4, headY - 0.8); ctx.quadraticCurveTo(0, headY - 5.6, -4.2, headY - 1);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.arc(-4.9, headY - 1.4, 1.7, 0, Math.PI * 2); ctx.fill();
+      } else if (v === 2) { // 小孩：短发呆毛
+        ctx.beginPath(); ctx.arc(0, headY - 1.6, 4.7, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = hair; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0.4, headY - 6); ctx.quadraticCurveTo(1.8, headY - 8.6, 3.4, headY - 8); ctx.stroke();
+        ctx.lineCap = 'butt';
+      } else if (v === 5) { // 斗笠
+        ctx.beginPath(); ctx.arc(0, headY - 1.4, 4.7, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#b89a5e';
+        ctx.beginPath(); ctx.ellipse(0.4, headY - 3.6, 8.6, 2.5, -0.08, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(110,84,40,0.8)'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.ellipse(0.4, headY - 3.6, 6.2, 1.7, -0.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0.4, headY - 3.6, 3.6, 1, -0.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#9a7c46';
+        ctx.beginPath(); ctx.ellipse(0.4, headY - 4.8, 3.4, 1.9, 0, Math.PI, Math.PI * 2); ctx.fill();
+      } else { // 发髻/辫子
+        ctx.beginPath(); ctx.arc(-0.3, headY - 1.7, 4.8, Math.PI * 0.92, Math.PI * 2.02); ctx.fill();
+        ctx.beginPath(); ctx.arc(-0.6, headY - 6.3, 2.1, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,210,0.35)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(-0.6, headY - 6.3, 1.5, Math.PI, Math.PI * 1.7); ctx.stroke();
+        if (v === 6 || v === 3) { // 长辫
+          ctx.strokeStyle = hair; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-3.8, headY - 3.4);
+          ctx.quadraticCurveTo(-6.4, headY + 2, -5.6, headY + 8.4);
+          ctx.stroke(); ctx.lineCap = 'butt';
+          ctx.fillStyle = '#a83a44';
+          ctx.beginPath(); ctx.arc(-5.6, headY + 8.8, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      if (v === 1) { // 老账房白须
+        ctx.fillStyle = '#d8d8d2';
+        ctx.beginPath();
+        ctx.moveTo(-1.8, headY + 2.4);
+        ctx.quadraticCurveTo(1.8, headY + 8.6, 4.6, headY + 2.6);
+        ctx.quadraticCurveTo(1.6, headY + 4.6, -1.8, headY + 2.4);
+        ctx.closePath(); ctx.fill();
+      }
+      if (v === 3) { // 伤员额头绷带
+        ctx.save(); ctx.rotate(-0.18);
+        ctx.fillStyle = '#ece4d2'; ctx.fillRect(-4.6, headY - 4.4, 9.6, 2.6);
+        ctx.fillStyle = 'rgba(180,60,50,0.6)'; ctx.fillRect(1.6, headY - 4.4, 2.4, 2.6);
+        ctx.restore();
+      }
       ctx.restore();
     }
     // 张西号由 drawZhang 单独绘制（专属模型：灰袍/绷带/短须/长刀，养伤→跟随→守夜）
@@ -810,14 +1097,14 @@ DL.Map = {
     for (var si = 0; si < 4 && shown < pop; si++, shown++) {
       var sa = si / 4 * Math.PI * 2 + 0.55;
       person(cx + Math.cos(sa) * 44, cy + Math.sin(sa) * 41 + Math.sin(t * 1.6 + si) * 0.8,
-        robeCols[si], true, sa);
+        robeCols[si], true, sa, si);
     }
     for (var wi = 0; wi < 4 && shown < pop; wi++, shown++) {
       var dir = wi % 2 ? -1 : 1;
       var wr = wi < 2 ? 72 : 98;
       var wa = t * 0.045 * dir * (wi < 2 ? 1.5 : 1) + wi * 1.7;
       person(cx + Math.cos(wa) * wr, cy + Math.sin(wa) * wr * 0.94 + Math.abs(Math.sin(t * 5 + wi * 2)) * -1.6,
-        robeCols[4 + wi], false, wa);
+        robeCols[4 + wi], false, wa, 4 + wi);
     }
   },
 
@@ -843,6 +1130,24 @@ DL.Map = {
       ctx.fillStyle = '#c9a876';
       ctx.beginPath(); ctx.ellipse(12.4, 8.5, 2.6, 3.8, 0, 0, Math.PI * 2); ctx.fill();
     }
+    // 腿与靴（站立行走交替，坐时盘腿）
+    if (!seated) {
+      var zSwing = z.moving ? Math.sin(t * 9) * 3.6 : 0;
+      ctx.strokeStyle = '#2c2c30'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2.6, 6); ctx.lineTo(-3.4 + zSwing, 12.6);
+      ctx.moveTo(2.8, 6); ctx.lineTo(3.6 - zSwing, 12.6);
+      ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.fillStyle = '#1a120a';
+      ctx.beginPath(); ctx.ellipse(-3 + zSwing, 13.4, 3.4, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(4 - zSwing, 13.4, 3.4, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+      // 绑腿
+      ctx.strokeStyle = 'rgba(200,180,140,0.65)'; ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-4.4 + zSwing, 10.6); ctx.lineTo(-2.2 + zSwing, 11.8);
+      ctx.moveTo(2.6 - zSwing, 10.6); ctx.lineTo(4.8 - zSwing, 11.8);
+      ctx.stroke();
+    }
     // 灰袍（明暗+衣纹）
     var robeG = ctx.createLinearGradient(-8, 0, 8, 0);
     robeG.addColorStop(0, '#5d646e'); robeG.addColorStop(0.55, '#454b54'); robeG.addColorStop(1, '#2e333b');
@@ -853,11 +1158,41 @@ DL.Map = {
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(-2.8, seated ? -4 : -7); ctx.lineTo(-4.4, 8);
     ctx.moveTo(3, seated ? -4 : -7); ctx.lineTo(4.6, 8); ctx.stroke();
+    // 交领内衬 + 肩甲（旧铁）+ 手臂
+    ctx.strokeStyle = 'rgba(235,225,200,0.8)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, seated ? -6.4 : -9.4); ctx.lineTo(0.8, seated ? -1.4 : -4.4);
+    ctx.moveTo(3.8, seated ? -6.4 : -9.4); ctx.lineTo(0.8, seated ? -1.4 : -4.4);
+    ctx.stroke();
+    ctx.fillStyle = '#3c4149';
+    ctx.beginPath(); ctx.ellipse(-7.4, seated ? -4.6 : -7.6, 4.2, 3, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(7.4, seated ? -4.6 : -7.6, 4.2, 3, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,230,240,0.4)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(-7.4, seated ? -5.4 : -8.4, 3.8, 2.2, -0.5, Math.PI, Math.PI * 2); ctx.stroke();
+    var zArm = z.moving ? Math.sin(t * 9) * 2.6 : Math.sin(t * 1.8) * 0.8;
+    ctx.strokeStyle = '#454b54'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7, seated ? -4 : -7);
+    ctx.lineTo(-9.6, (seated ? 2.6 : 1.6) + zArm);
+    ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = '#d9a878';
+    ctx.beginPath(); ctx.arc(-9.6, (seated ? 3.4 : 2.4) + zArm, 2.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2a2118'; ctx.fillRect(-5.4, 2.2, 10.8, 2.1);   // 腰带
+    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-1.6, 2.6, 3.2, 1.4);     // 铜扣
+    // 刀鞘（腰侧）
+    ctx.save(); ctx.rotate(0.5);
+    ctx.fillStyle = '#33241a'; ctx.fillRect(-11.5, 1.5, 3, 10);
+    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-11.5, 1.5, 3, 1.6);
+    ctx.restore();
     // 绷带斜挎（标志）
     ctx.save(); ctx.rotate(-0.62);
     ctx.fillStyle = '#ece4d2'; ctx.fillRect(-9, -3.4, 18, 4.6);
     ctx.fillStyle = 'rgba(180,60,50,0.55)'; ctx.fillRect(1.5, -3.4, 3.4, 4.6);
+    ctx.strokeStyle = 'rgba(150,138,112,0.8)'; ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-6, -3.4); ctx.lineTo(-6, 1.2); ctx.moveTo(-2.6, -3.4); ctx.lineTo(-2.6, 1.2);
+    ctx.moveTo(5.4, -3.4); ctx.lineTo(5.4, 1.2);
+    ctx.stroke();
     ctx.restore();
     // 头 + 短须 + 发髻
     ctx.fillStyle = '#d9a878';
@@ -870,6 +1205,14 @@ DL.Map = {
     ctx.quadraticCurveTo(0, seated ? -4.6 : -7.6, 3.4, seated ? -8.6 : -11.6);
     ctx.quadraticCurveTo(0, seated ? -7 : -10, -3.4, seated ? -8.6 : -11.6);
     ctx.fill();
+    // 眼/浓眉/鼻（忠厚脸）
+    ctx.fillStyle = '#241a12';
+    ctx.beginPath(); ctx.ellipse(2.9, seated ? -11.2 : -14.2, 0.85, 1.15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#241c14'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(1.2, seated ? -13 : -16); ctx.lineTo(4.6, seated ? -12.7 : -15.7); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = 'rgba(160,105,65,0.5)';
+    ctx.beginPath(); ctx.ellipse(4.3, seated ? -9.6 : -12.6, 1.1, 1.5, 0, 0, Math.PI * 2); ctx.fill();
     // 长刀（守夜/跟随握刀，养伤插地）
     if (seated) {
       ctx.strokeStyle = '#b8c2cc'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
@@ -885,6 +1228,92 @@ DL.Map = {
       ctx.lineCap = 'butt';
     }
     ctx.restore();
+  },
+
+
+  // 伪人访客：蹲在火边，破绽藏在细节里（影子/眼睛/白气/话术）
+  drawVisitor: function (ctx, state) {
+    var v = state.visitor;
+    if (!v || state.phase !== 'day') return;
+    var C = DL.CONFIG, t = state.time;
+    var dx = v.x - C.CORE_X, dy = v.y - C.CORE_Y;
+    var d = Math.hypot(dx, dy) || 1;
+    var ux = dx / d, uy = dy / d;
+    // 影子：真人背火拉长；伪人影子朝火（破绽）
+    var shDir = v.isImpostor && v.flaw.id === 'shadow' ? -1 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(v.x + ux * 16 * shDir, v.y + 8 + uy * 8 * shDir, 17, 5.5,
+      Math.atan2(uy * shDir, ux * shDir), 0, Math.PI * 2);
+    ctx.fill();
+    // 头顶问号标记（可点击盘问）
+    var bob = Math.sin(t * 3.2) * 2.4;
+    ctx.fillStyle = 'rgba(10,14,22,0.78)';
+    ctx.beginPath(); ctx.arc(v.x, v.y - 40 + bob, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,213,138,0.85)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#ffd58a';
+    ctx.font = '700 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('?', v.x, v.y - 35.5 + bob);
+    ctx.font = '600 10.5px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.fillText('访客·' + v.name, v.x + 1, v.y + 27);
+    ctx.fillStyle = '#e8dcc0';
+    ctx.fillText('访客·' + v.name, v.x, v.y + 26);
+    // 身体：蹲坐流民（灰袍、包袱）
+    ctx.save(); ctx.translate(v.x, v.y);
+    var robeG = ctx.createLinearGradient(0, -16, 0, 12);
+    robeG.addColorStop(0, '#6a6258'); robeG.addColorStop(0.55, '#4e4840'); robeG.addColorStop(1, '#332e28');
+    ctx.fillStyle = robeG;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.quadraticCurveTo(10, -8, 11, 8);
+    ctx.quadraticCurveTo(0, 13, -11, 8);
+    ctx.quadraticCurveTo(-10, -8, 0, -13);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(30,26,20,0.7)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(-6, 8); ctx.moveTo(4.5, -8); ctx.lineTo(6.5, 8); ctx.stroke();
+    ctx.fillStyle = '#7a6a52';
+    ctx.beginPath(); ctx.ellipse(13, 7, 6, 5, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4a3c28'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(9, 3); ctx.lineTo(17, 11); ctx.stroke();
+    // 头（低头，脸半藏）
+    ctx.fillStyle = '#c9a076';
+    ctx.beginPath(); ctx.arc(0, -17, 6.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2a2118';
+    ctx.beginPath(); ctx.arc(0, -19.5, 5.8, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -24, 2.6, 0, Math.PI * 2); ctx.fill();
+    // 眼睛：伪人红反光 / 真人正常
+    var eyeCol = v.isImpostor && v.flaw.id === 'eyes' ? '#ff4a38' : '#241a12';
+    ctx.fillStyle = eyeCol;
+    ctx.beginPath(); ctx.arc(-2.4, -16, 1.05, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(2.4, -16, 1.05, 0, Math.PI * 2); ctx.fill();
+    if (v.isImpostor && v.flaw.id === 'eyes') {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,60,40,0.35)';
+      ctx.beginPath(); ctx.arc(0, -16, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    // 白气：真人有，伪人（breath 破绽）没有
+    if (!(v.isImpostor && v.flaw.id === 'breath')) {
+      var bp = (t * 0.55 + v.seed) % 1;
+      ctx.fillStyle = 'rgba(235,242,248,' + (0.4 * (1 - bp)) + ')';
+      ctx.beginPath();
+      ctx.ellipse(v.x + 5 + bp * 7, v.y - 15 - bp * 6, 2.4 + bp * 3.4, 1.7 + bp * 2.2, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 重复话气泡（repeat 破绽时偶尔冒同一句）
+    if (v.isImpostor && v.flaw.id === 'repeat' && Math.sin(t * 0.7 + v.seed) > 0.55) {
+      var bubbleText = '让我睡一夜吧…让我睡一夜吧…';
+      ctx.font = '10.5px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
+      var bubbleRx = Math.ceil(ctx.measureText(bubbleText).width / 2) + 10;
+      var bubbleCx = v.x + 16 + bubbleRx;   // 左缘避开头顶问号标记
+      ctx.fillStyle = 'rgba(10,14,22,0.82)';
+      ctx.beginPath(); ctx.ellipse(bubbleCx, v.y - 34, bubbleRx, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,213,138,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#e8dcc0';
+      ctx.fillText(bubbleText, bubbleCx, v.y - 30.5);
+    }
   },
 
   // 资源点绘制：世界物件 + 采集进度环
@@ -1119,7 +1548,7 @@ DL.Map = {
       // 物资名称 + 剩余量标签（点之前就知道采什么、还剩多少）
       ctx.font = '600 10px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
-      var label = C.NODES[n.type].name + ' ×' + n.remain;
+      var label = (n.rich ? '富集·' : '') + C.NODES[n.type].name + ' ×' + n.remain;
       var tw = ctx.measureText ? ctx.measureText(label).width : 44;
       ctx.fillStyle = 'rgba(5,8,14,0.62)';
       ctx.beginPath();

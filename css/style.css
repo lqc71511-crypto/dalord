@@ -1972,3 +1972,61 @@ body.css-landscape .build-panel { left: calc(var(--isl) + 12px); bottom: 118px; 
   .hud-center { min-width: 128px; }
 }
 body.camp-open .build-panel { display: none; }
+
+/* v5 建造栏横滑 + 技能/图鉴/天气 */
+#build-bar { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; padding-top: 8px; }
+#build-bar::-webkit-scrollbar { display: none; }
+.build-card { flex: 0 0 auto; padding: 8px 11px; }
+.build-card .bd { font-size: 10px; color: #8fa3ba; white-space: nowrap; }
+.expand-card { border-color: rgba(255,213,138,.45); background: linear-gradient(180deg, rgba(240,180,94,.16), rgba(240,180,94,.04)); }
+.btn-skill { position: absolute; right: 18px; bottom: 118px; z-index: 30; width: 76px; height: 76px; border-radius: 50%;
+  border: 1px solid rgba(255,190,110,.75); color: #ffe1b0; font-size: 15px; font-weight: 700; letter-spacing: .08em;
+  background: radial-gradient(circle at 50% 35%, rgba(255,140,60,.55), rgba(90,30,16,.88) 72%);
+  box-shadow: 0 0 26px rgba(255,130,50,.45), inset 0 1px 0 rgba(255,230,190,.5); }
+.btn-skill small { display: block; font-size: 11px; color: #ffd58a; }
+.btn-skill.cd { filter: grayscale(.75) brightness(.65); }
+.btn-codex { position: absolute; right: 18px; top: 74px; z-index: 30; padding: 7px 13px; border-radius: 4px;
+  border: 1px solid rgba(190,210,235,.4); color: #dfe8f2; background: rgba(10,16,28,.72); font-size: 13px; letter-spacing: .2em; }
+.weather-chip { position: absolute; left: 18px; top: 74px; z-index: 30; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid rgba(190,210,235,.35); color: #dfe8f2; background: rgba(10,16,28,.68); font-size: 12.5px; }
+.bp-target { display: block; width: 100%; margin: 8px 0 6px; padding: 7px; border-radius: 4px;
+  border: 1px solid rgba(255,213,138,.45); color: #ffd58a; background: rgba(240,180,94,.10); font-size: 13px; }
+.codex-overlay { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  background: rgba(4,7,14,.72); backdrop-filter: blur(4px); }
+.codex-overlay.hidden { display: none; }
+.codex-panel { width: min(880px, 94vw); max-height: 88vh; overflow: auto; padding: 20px 22px; border-radius: 10px;
+  border: 1px solid rgba(255,213,138,.4); background: linear-gradient(180deg, #131c2c, #0a111e); color: #e6eef8;
+  box-shadow: 0 24px 70px rgba(0,0,0,.65); }
+.codex-head { display: flex; align-items: center; gap: 14px; font-size: 21px; font-weight: 700; letter-spacing: .35em; color: #ffd58a; }
+.codex-head small { font-size: 12px; letter-spacing: .05em; color: #9db4cc; }
+.codex-head .bp-close { margin-left: auto; }
+.codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin: 16px 0; }
+.codex-card { padding: 12px 8px 10px; border-radius: 8px; text-align: center; cursor: pointer;
+  border: 1px solid rgba(190,210,235,.22); background: rgba(255,255,255,.04); color: #dfe8f2; }
+.codex-card.sel { border-color: #ffd58a; box-shadow: 0 0 16px rgba(255,180,90,.3); }
+.codex-card.locked { opacity: .45; filter: grayscale(.8); }
+.codex-card .ci { font-size: 34px; line-height: 1.15; }
+.codex-card .cn { font-size: 14px; font-weight: 700; margin-top: 4px; }
+.codex-card .ck { font-size: 11px; color: #9db4cc; }
+.codex-detail { padding: 14px 16px; border-radius: 8px; border: 1px solid rgba(255,213,138,.28);
+  background: rgba(255,213,138,.05); font-size: 13.5px; line-height: 1.75; }
+.codex-detail b { color: #ffd58a; }
+
+/* v5.0.1 顶栏防重叠：阶段药丸+计时+提示三段实测需 ~240px，
+   旧 max-width:210px 会让夜晚「永夜·守城 / 诡物剩余 15/18 / 守住诡火」
+   溢出压到资源栏。加宽中段、三段不换行不收缩；窄横屏先藏提示段。 */
+.hud-center { max-width: 252px; min-width: 216px; }
+.phase-row { flex-wrap: nowrap; gap: 7px; }
+.phase-tag, .hud-timer, .hud-remain { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 900px) {
+  .hud-center { max-width: 232px; min-width: 202px; }
+}
+@media (orientation: landscape) and (max-width: 780px) {
+  .hud-remain { display: none; }
+  .hud-center { min-width: 168px; }
+}
+body.css-landscape .hud-center { max-width: 252px; min-width: 216px; }
+/* 天气牌原 top:74 left:18 会压住左侧同伴头像列（top:56 起），移到右上图鉴钮下方 */
+.weather-chip { left: auto; right: calc(18px + env(safe-area-inset-right)); top: 118px; }
+.btn-codex { right: calc(18px + env(safe-area-inset-right)); }
+.btn-skill { right: calc(18px + env(safe-area-inset-right)); }

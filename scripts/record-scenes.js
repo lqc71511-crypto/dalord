@@ -135,6 +135,7 @@ function renderScene(state, cam) {
   ctx.fillStyle = '#06090f';
   ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
   DL.Map.drawGround(ctx, state);
+  DL.Map.drawDecor(ctx, state);
   DL.Map.drawCamp(ctx, state);
   DL.Base.drawSlots(ctx, state);
   DL.Map.drawNodes(ctx, state);
@@ -143,6 +144,8 @@ function renderScene(state, cam) {
   DL.Base.drawLights(ctx, state);
   DL.Base.draw(ctx, state);
   DL.Combat.draw(ctx, state);
+  DL.Combat.drawSkillFx(ctx, state);
+  DL.Map.drawVisitor(ctx, state);
   DL.Combat.drawDrops(ctx, state);
   DL.Map.drawZhang(ctx, state);
   DL.drawPlayer(ctx, state.player, state);
@@ -155,83 +158,114 @@ G.init();
 G.startGame(true);
 const st = G.state;
 const scenes = {};
-
-// 场景1：白天赶去采物资箱（四种物资都在画面里）
-st.day = 3; st.time = 12.4; st.phase = 'day'; st.nightBlend = 0; st.dayTimer = DL.CONFIG.DAY_DURATION * 0.78;
-st.nodes = [
-  { type: 'tree', x: 190, y: 190, remain: 13, max: 13, cd: 0, pulse: 0 },
-  { type: 'stone', x: 1090, y: 170, remain: 12, max: 14, cd: 0, pulse: 0 },
-  { type: 'crate', x: 1020, y: 540, remain: 9, max: 11, cd: 0, pulse: 0.25 },
-  { type: 'tree', x: 150, y: 540, remain: 9, max: 13, cd: 0, pulse: 0 },
-  { type: 'crate', x: 330, y: 110, remain: 11, max: 11, cd: 0, pulse: 0 },
-  { type: 'stone', x: 240, y: 640, remain: 14, max: 14, cd: 0, pulse: 0 }
-];
-st.buildings = [];
-[0, 2].forEach(s => { const p = DL.Base.slotPos(s); st.buildings.push({ type: 'tower', slot: s, x: p.x, y: p.y, hp: 107, maxHp: 132, level: 2, cd: 0, flash: 0, angle: p.angle + Math.PI }); });
-{ const p = DL.Base.slotPos(4); st.buildings.push({ type: 'wall', slot: 4, x: p.x, y: p.y, hp: 210, maxHp: 260, level: 1, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
-{ const p = DL.Base.slotPos(6); st.buildings.push({ type: 'gen', slot: 6, x: p.x, y: p.y, hp: 60, maxHp: 60, level: 1, cd: 0, flash: 0, angle: p.angle + Math.PI }); }
-st.player.x = 880; st.player.y = 470; st.player.faceX = 1; st.player.faceY = 0.12;
-st.moveTarget = { x: 1020, y: 540, node: st.nodes[2] };
-st.actionText = '赶去采集物资箱 · 赶路约 12 分钟 · 采集约 24 分钟';
-DL.Base.syncShieldMax(st, false);
-st.shieldHp = st.shieldMax; st.enemies = []; st.tracers = [];
-st.selBuilding = st.buildings[0];
-G.updateZhang(0.1);
-st.floaters = [{ x: 1020, y: 500, text: '+3 木材', color: '#e8b45a', life: 0.9, max: 1.05 }];
-scenes.day = {
-  ops: renderScene(st),
-  hud: { day: 3, phase: DL.Map.skyPhase(st).icon + ' ' + DL.Map.skyPhase(st).label, remain: DL.Map.skyPhase(st).remain, progress: DL.Map.skyPhase(st).sunPos, clock: G.formatClock(G.clockMinutes(st)),
+function hudFor(day, phase, clock, remain, progress, action) {
+  return { day, phase, clock, remain, progress, action: action || '',
     wood: st.wood, stone: st.stone, scrap: st.scrap,
     core: Math.ceil(st.coreHp) + ' / ' + st.coreMax,
-    shield: Math.ceil(st.shieldHp) + ' / ' + st.shieldMax, shieldRatio: st.shieldHp / st.shieldMax,
-    action: st.actionText }
-};
-
-// 场景1b：双指缩放特写（1.9x 看营地材质/篝火/木屋）
-scenes.zoom = {
-  ops: renderScene(st, { z: 1.9, cx: 640, cy: 362 }),
-  hud: Object.assign({}, scenes.day.hud, { action: '' }), zoomed: true, panel: true
-};
-
-// 场景2：夜晚诡物攻罩（罩外撞击、裂纹、涟漪、箭塔开火）
-st.time = 30.7; st.phase = 'night'; st.nightBlend = 1; st.moveTarget = null; st.actionText = '';
-st.shieldHp = Math.round(st.shieldMax * 0.42);
-const R = DL.Base.shieldRadius(st);
-function foe(type, deg, dist, hpRatio) {
+    shield: Math.ceil(st.shieldHp) + ' / ' + st.shieldMax,
+    shieldRatio: st.shieldHp / st.shieldMax,
+    weather: st.weather ? st.weather.icon + ' ' + st.weather.name : '' };
+}
+function foe(type, deg, dist, hpRatio, extra) {
   const a = deg * Math.PI / 180;
-  const s = DL.enemyStats(type, 3);
-  return { type, name: s.name, color: s.color,
+  const s = DL.enemyStats(type, 6);
+  return Object.assign({ type, name: s.name, color: s.color,
     x: C.CORE_X + Math.cos(a) * dist, y: C.CORE_Y + Math.sin(a) * dist * 0.94,
     hp: s.hp * hpRatio, maxHp: s.hp, speed: s.speed, dmg: s.dmg, r: s.r, cd: s.cd,
-    atkCd: 0, hit: 0, angle: a + Math.PI, bob: deg, lunge: 0.12 };
+    atkCd: 0, hit: 0, angle: a + Math.PI, bob: deg, lunge: 0.12, atkAnim: 0.2, seed: deg / 30 }, extra || {});
 }
-st.enemies = [
-  foe('walker', -35, R + 7, 0.8), foe('walker', -8, R + 7, 0.55),
-  foe('runner', 28, R + 6, 0.9), foe('walker', 145, R + 7, 0.7),
-  foe('brute', 185, R + 12, 0.85), foe('walker', 95, R + 55, 1),
-  foe('runner', -120, R + 80, 1),
-  foe('dogking', 62, R + 64, 0.72)
-];
-st.shieldFx = [-35, -8, 28, 185].map(d => ({ angle: d * Math.PI / 180, life: 0.3, max: 0.45 }));
-st.shieldFlash = 0.15;
-st.player.x = C.CORE_X + 118; st.player.y = C.CORE_Y - 42; st.player.faceX = 1; st.player.faceY = -0.3;
-st.tracers = [
-  { x1: st.buildings[0].x, y1: st.buildings[0].y, x2: st.enemies[0].x, y2: st.enemies[0].y, color: '#ffd58a', life: 0.1, max: 0.12 },
-  { x1: st.buildings[1].x, y1: st.buildings[1].y, x2: st.enemies[2].x, y2: st.enemies[2].y, color: '#ffd58a', life: 0.09, max: 0.12 }
-];
-st.wave = { queue: [], total: 9, spawned: 7, cd: 0, interval: 1 };
-st.drops = [{x:C.CORE_X+R+18,y:C.CORE_Y-40,amount:1,vx:0,vy:0,life:999},{x:C.CORE_X+R-6,y:C.CORE_Y+86,amount:2,vx:0,vy:0,life:999},{x:C.CORE_X-R-14,y:C.CORE_Y+30,amount:1,vx:0,vy:0,life:999}];
+
+// 场景1 白天：村落扩建+新建筑+暴雪天气+访客+随机地貌
+st.day = 6; st.time = 12.4; st.phase = 'day'; st.nightBlend = 0;
+st.dayTimer = DL.CONFIG.DAY_DURATION * 0.72;
+st.worldSeed = 20261219; st.campTier = 3;
+st.weather = { kind: 'snow', name: '朔风暴雪', icon: '❄', desc: '' };
+DL.Map.spawnResources(st);
+st.wood = 186; st.stone = 142; st.scrap = 38;
+st.buildings = [];
+[['tower',0,2],['cannon',2,1],['frost',4,1],['wall',6,2],['gen',8,1],['medic',10,1],['warehouse',11,1],['tower',3,1]]
+.forEach(([type, slot, lv]) => {
+  const p = DL.Base.slotPos(slot, st);
+  st.buildings.push({ type, slot, x: p.x, y: p.y, hp: 100, maxHp: 120, level: lv, cd: 0, flash: 0, angle: p.angle + Math.PI, targetMode: 'near' });
+});
+DL.Base.syncShieldMax(st, false);
+st.shieldHp = st.shieldMax;
+st.enemies = []; st.tracers = []; st.drops = []; st.corpses = []; st.skillFx = [];
+st.visitor = { name: '阿槐', isImpostor: true, flaw: { id: 'eyes' }, asked: 0, resolved: false,
+  x: C.CORE_X + 96, y: C.CORE_Y + 66, seed: 2.2 };
+st.player.x = C.CORE_X + 150; st.player.y = C.CORE_Y + 96; st.player.faceX = 1; st.player.faceY = 0.2;
+st.moveTarget = null; st.actionText = '';
+st.selBuilding = null;
 G.updateZhang(0.1);
-st.floaters = [{ x: C.CORE_X + R, y: C.CORE_Y - 30, text: '护罩 -24', color: '#8fd4ff', life: 0.9, max: 1.05 }];
-scenes.night = {
-  ops: renderScene(st),
-  hud: { day: 3, phase: '☾ 永夜 · 守城', remain: '守住诡火', progress: 1, clock: '诡物剩余 9 / 9',
-    wood: st.wood, stone: st.stone, scrap: st.scrap,
-    core: Math.ceil(st.coreHp) + ' / ' + st.coreMax,
-    shield: Math.ceil(st.shieldHp) + ' / ' + st.shieldMax, shieldRatio: st.shieldHp / st.shieldMax,
-    action: '' },
-  banner: ['诡潮攻罩', '护罩未破，诡物进不来——守住它']
-};
+st.floaters = [{ x: C.CORE_X + 96, y: C.CORE_Y + 18, text: '访客？点他盘问', color: '#ffd58a', life: 0.9, max: 1.05 }];
+scenes.day = { ops: renderScene(st),
+  hud: hudFor(6, '☀ 下午 · 布防', G.formatClock(G.clockMinutes(st)), '距入夜 5时', 0.55,
+    '❄ 朔风暴雪 · 村落 · 点访客盘问真伪') };
+
+// 场景2 营地特写 zoom
+scenes.zoom = { ops: renderScene(st, { z: 2.1, cx: C.CORE_X, cy: C.CORE_Y }),
+  hud: hudFor(6, '☀ 下午 · 布防', G.formatClock(G.clockMinutes(st)), '距入夜 5时', 0.55, ''),
+  zoomed: true, panel: true };
+
+// 场景3 夜晚：新怪攻罩+燃火斩+血月
+st.time = 30.7; st.phase = 'night'; st.nightBlend = 1; st.visitor = null;
+st.weather = { kind: 'fog', name: '黑雾压境', icon: '☁', desc: '' };
+st.shieldHp = Math.round(st.shieldMax * 0.46);
+const R = DL.Base.shieldRadius(st);
+st.enemies = [
+  foe('walker', -35, R + 7, 0.8), foe('mist', -8, R + 7, 0.7),
+  foe('splitter', 30, R + 12, 0.85), foe('bonewing', 68, R - 90, 0.9),
+  foe('brute', 185, R + 12, 0.8), foe('dogking', 120, R + 70, 0.72),
+  foe('runner', -120, R + 60, 1), foe('mist', 150, R + 44, 1)
+];
+st.shieldFx = [-35, -8, 30, 185].map(d => ({ angle: d * Math.PI / 180, life: 0.3, max: 0.45 }));
+st.shieldFlash = 0.15;
+st.player.x = C.CORE_X + 150; st.player.y = C.CORE_Y - 60; st.player.faceX = 1; st.player.faceY = -0.3; st.player.flash = 0.15;
+st.skillFx = [{ x: st.player.x, y: st.player.y, r: 158, a0: -1.2, life: 0.3, max: 0.42 }];
+st.tracers = [
+  { x1: st.buildings[1].x, y1: st.buildings[1].y, x2: st.enemies[2].x, y2: st.enemies[2].y, color: '#ffb45e', life: 0.1, max: 0.12 },
+  { x1: st.buildings[2].x, y1: st.buildings[2].y, x2: st.enemies[1].x, y2: st.enemies[1].y, color: '#a8dcff', life: 0.09, max: 0.12 }
+];
+st.wave = { queue: [], total: 18, spawned: 11, cd: 0, interval: 1 };
+st.drops = [{x:C.CORE_X+R+18,y:C.CORE_Y-40,amount:2,vx:0,vy:0,life:999},{x:C.CORE_X+R-6,y:C.CORE_Y+96,amount:3,vx:0,vy:0,life:999}];
+G.updateZhang(0.1);
+st.floaters = [{ x: st.player.x, y: st.player.y - 46, text: '燃火斩！命中 4', color: '#ffb45e', life: 0.9, max: 1.05 }];
+scenes.night = { ops: renderScene(st),
+  hud: hudFor(6, '☾ 永夜 · 守城', '诡物剩余 15/18', '守住诡火', 0.4, ''),
+  banner: ['血月狂潮', '主攻东方 · 骨翼诡飞越护罩——燃火斩（Q）'] };
+
+// 场景4 诡物特写：八种怪一字排开
+st.phase = 'night'; st.nightBlend = 0.45; st.time = 8.2; st.campTier = 1; st.shieldHp = 0; st.skillFx = []; st.tracers = []; st.drops = [];
+st.buildings = []; st.nodes = []; st.decor = []; st.visitor = null; st.floaters = [];
+st.weather = { kind: 'clear', name: '晴空伪昼', icon: '☀', desc: '' };
+const types = ['walker', 'runner', 'mist', 'splitter', 'bonewing', 'brute', 'dogking', 'boss'];
+st.enemies = types.map((type, i) => {
+  const s = DL.enemyStats(type, 6);
+  return { type, name: s.name, color: s.color,
+    x: 260 + (i % 4) * 360, y: i < 4 ? 320 : 620,
+    hp: s.hp, maxHp: s.hp, speed: s.speed, dmg: s.dmg, r: s.r * 2.15, cd: s.cd,
+    atkCd: 0, hit: 0, angle: 0.15, bob: i * 1.7, lunge: 0, atkAnim: i % 2 ? 0.22 : 0, seed: i };
+});
+st.player.x = 80; st.player.y = 830;
+scenes.monsters = { ops: renderScene(st),
+  hud: hudFor(6, '☾ 诡物图鉴', '八种诡物', '击杀解锁', 0.5, '尸犬 / 猎尸犬 / 雾行者 / 裂口诡 / 骨翼诡 / 独眼巨诡 / 尸犬王 / 诡将') };
+
+// 场景5 NPC 特写：白天营地近景（林夜/张西号/流民/访客）
+st.phase = 'day'; st.nightBlend = 0; st.day = 6; st.time = 14.6;
+st.enemies = []; st.campTier = 3; st.shieldHp = Math.round(st.shieldMax * 0.92);
+DL.Map.spawnResources(st);
+st.buildings = [];
+[['tower',0,1],['cannon',6,1]].forEach(([type, slot, lv]) => {
+  const p = DL.Base.slotPos(slot, st);
+  st.buildings.push({ type, slot, x: p.x, y: p.y, hp: 100, maxHp: 120, level: lv, cd: 0, flash: 0, angle: p.angle + Math.PI });
+});
+st.visitor = { name: '阿槐', isImpostor: true, flaw: { id: 'repeat' }, asked: 0, resolved: false,
+  x: C.CORE_X + 124, y: C.CORE_Y + 76, seed: 4.4 };
+st.player.x = C.CORE_X - 58; st.player.y = C.CORE_Y + 44; st.player.faceX = 1; st.player.faceY = 0.1;
+G.updateZhang(0.1);
+scenes.npc = { ops: renderScene(st, { z: 2.6, cx: C.CORE_X + 10, cy: C.CORE_Y + 18 }),
+  hud: hudFor(6, '☀ 下午 · 布防', '15:24', '距入夜 2时36分', 0.78, '林夜 / 张西号 / 流民 / 伪人访客（重复话破绽）'),
+  zoomed: true };
 
 fs.writeFileSync('/tmp/dalord-scenes.json', JSON.stringify(scenes));
 console.log('scenes recorded:', Object.keys(scenes).map(k => k + '=' + scenes[k].ops.length + 'ops').join(' '));
