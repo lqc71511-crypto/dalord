@@ -384,7 +384,13 @@ DL.Game = {
       worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
       weatherKind: s.weather ? s.weather.kind : 'clear',
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
-      lost: s.lost.slice(), dmgBonus: s.dmgBonus, kills: s.kills,
+      lost: s.lost.slice(), dmgBonus: s.dmgBonus, towerDmgBonus: s.towerDmgBonus || 0,
+      kills: s.kills,
+      visitor: s.visitor ? {
+        name: s.visitor.name, isImpostor: s.visitor.isImpostor,
+        flaw: s.visitor.flaw, asked: s.visitor.asked, resolved: s.visitor.resolved,
+        kept: !!s.visitor.kept, x: s.visitor.x, y: s.visitor.y, seed: s.visitor.seed
+      } : null,
       victoryShown: !!s.victoryShown,
       playerHp: Math.ceil(s.player.hp),
       dayTimer: Math.max(0, s.dayTimer), playerX: Math.round(s.player.x), playerY: Math.round(s.player.y)
@@ -417,7 +423,10 @@ DL.Game = {
     s.heroes = (d.heroes || []).filter(function (h) { return DL.Heroes.def(h.id); })
       .map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; });
     s.lost = (d.lost || []).filter(function (id) { return DL.Heroes.def(id); });
-    s.dmgBonus = d.dmgBonus || 0; s.kills = d.kills || 0;
+    s.dmgBonus = d.dmgBonus || 0;
+    s.towerDmgBonus = d.towerDmgBonus || 0;
+    s.kills = d.kills || 0;
+    s.visitor = d.visitor ? JSON.parse(JSON.stringify(d.visitor)) : null;
     if (d.worldSeed) s.worldSeed = d.worldSeed;
     s.campTier = Math.max(1, Math.min(5, d.campTier || 1));
     s.codex = d.codex || {};
@@ -442,6 +451,10 @@ DL.Game = {
       });
     });
     DL.Base.syncShieldMax(s, false);
+    // 读档后按恢复的 day + worldSeed 重建当天资源布局。
+    // 必须在 syncShieldMax 之后：spawnResources 读 shieldRadius，
+    // 依赖 campTier / buildings.length / day
+    DL.Map.spawnResources(s);
     s.phase = 'day'; s.view = '2d';
     s.dayTimer = (typeof d.dayTimer === 'number') ? Math.max(1, Math.min(C.DAY_DURATION, d.dayTimer)) : C.DAY_DURATION;
     if (typeof d.playerX === 'number') s.player.x = Math.max(22, Math.min(C.WORLD_W - 22, d.playerX));
@@ -507,7 +520,7 @@ DL.Game = {
       zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
       wave: null,
-      heroes: [], lost: [], dmgBonus: 0,
+      heroes: [], lost: [], dmgBonus: 0, towerDmgBonus: 0, visitor: null,
       worldSeed: Math.floor(Math.random() * 1e9) + 1,
       campTier: 1, weather: null, decor: null, decorSeed: 0,
       skillCd: 0, killStreak: 0, streakT: 0, nightMod: null, dawnEvent: null, codex: {}, visitor: null, skillFx: [],
@@ -1057,7 +1070,6 @@ DL.Game = {
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#8fd4ff');
     DL.Audio.dawn();
-    this.saveGame(true);   // 每天结束（天亮）自动存档
 
     // 第一章通关判定
     if (s.day > C.VICTORY_DAY && !s.victoryShown) {
@@ -1075,6 +1087,7 @@ DL.Game = {
     this.rollDawnEvent();
     this.maybeSpawnVisitor();
     this.maybeShowEvent();
+    this.saveGame(true);   // 天亮自动存档（含黎明事件奖励与访客）
   },
 
   recordBest: function (day) {
@@ -1107,7 +1120,7 @@ DL.Game = {
         { k: '同伴', v: s.heroes.length + ' 人' },
         { k: '燃命', v: s.lost.length + ' 人' }
       ],
-      primary: { label: '重整旗鼓，重新守夜', fn: function () { self.startGame(); } }
+      primary: { label: '重整旗鼓，重新守夜', fn: function () { self.startGame(true); } }
     });
   },
 
@@ -1125,7 +1138,7 @@ DL.Game = {
         { k: '诡火', v: Math.ceil(s.coreHp) + ' / ' + s.coreMax }
       ],
       primary: { label: '继续守夜 · 无尽模式', fn: function () { DL.UI.hideModal(); self.maybeShowEvent(); } },
-      secondary: { label: '重新开始', fn: function () { DL.UI.hideModal(); self.startGame(); } }
+      secondary: { label: '重新开始', fn: function () { DL.UI.hideModal(); self.startGame(true); } }
     });
   },
 
@@ -1142,7 +1155,7 @@ DL.Game = {
     s.skillFx.push({ x: p.x, y: p.y, r: 158, a0: Math.atan2(p.faceY || 0, p.faceX || 1) - 1.1, life: 0.42, max: 0.42 });
     DL.Map.addSparks(s, p.x, p.y, '#ffb45e', 26);
     DL.Audio.hero();
-    state_shake: { s.shake = Math.max(s.shake || 0, 0.3); }
+    s.shake = Math.max(s.shake || 0, 0.3);
     var victims = s.enemies.slice(), hitN = 0;
     for (var i = 0; i < victims.length; i++) {
       var e = victims[i];
@@ -1502,9 +1515,9 @@ DL.Game = {
 
     if (s.view !== '3d') this.updatePlayer(dt);
     this.updateZhang(dt);
-    if (s.phase === 'day') {
+    if (s.phase === 'day' && s.view !== '3d') {
       s.dayTimer -= dt;
-      if (s.view !== '3d') DL.Map.updateGather(s, dt, s.moveTarget && s.moveTarget.node);
+      DL.Map.updateGather(s, dt, s.moveTarget && s.moveTarget.node);
       if (s.dayTimer <= 0) this.beginNight();
     }
     if (s.skillCd > 0) s.skillCd = Math.max(0, s.skillCd - dt);

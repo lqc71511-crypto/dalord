@@ -18,16 +18,28 @@ DL.Map = {
     else if (extra < 0.75) defs.push('stone');
     if ((state.campTier || 1) >= 3) defs.push(rng() < 0.5 ? 'tree' : 'crate'); // 村落起多一处资源
     if ((state.campTier || 1) >= 5) defs.push('stone');
+
+    // 罩外下界随营地等级同步：护罩长大了资源必须跟着往外让，
+    // 否则村落/城镇/巨城会把树石刷进光圈里。
+    var shieldR = DL.Base.shieldRadius(state);
+    var minD = shieldR + 48;
+    // 上界受 y 轴 0.72 压缩限制：d*0.72 不能顶到地图边（900/2-52 ≈ 398）
+    var maxD = 560;
+    if (maxD < minD + 70) maxD = minD + 70;   // 极端等级兜底
+
     state.nodes = [];
     for (var i = 0; i < defs.length; i++) {
       var type = defs[i], x = 0, y = 0, ok = false;
       for (var t = 0; t < 80 && !ok; t++) {
         var a = rng() * Math.PI * 2;
-        var d = 356 + rng() * 380;  // 罩外荒原（地图扩大后更远更散）
+        var d = minD + rng() * (maxD - minD);
         x = C.CORE_X + Math.cos(a) * d;
         y = C.CORE_Y + Math.sin(a) * d * 0.72;
         if (x < 52 || x > C.WORLD_W - 52 || y < 52 || y > C.WORLD_H - 52) continue;
-        if (Math.hypot(x - C.CORE_X, y - C.CORE_Y) < 344) continue;
+        // 用椭圆判定：护罩绘制是 ellipse(R, R*0.94)，圆判定会在南北方向漏判
+        var ex = (x - C.CORE_X) / (shieldR + 24);
+        var ey = (y - C.CORE_Y) / ((shieldR + 24) * 0.94);
+        if (ex * ex + ey * ey < 1) continue;
         ok = true;
         for (var j = 0; j < state.nodes.length; j++) {
           if (Math.hypot(x - state.nodes[j].x, y - state.nodes[j].y) < 86) { ok = false; break; }

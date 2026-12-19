@@ -241,7 +241,8 @@ DL.Base = {
     var wm = DL.weatherMods(state);
     var baseCfg = building && DL.CONFIG.BUILD[building.type] ? DL.CONFIG.BUILD[building.type] : cfg;
     return {
-      dmg: baseCfg.dmg * (1 + 0.45 * (lv - 1)) * (1 + buffs.towerDmg + genLv * C.GEN_DMG) + state.dmgBonus,
+      dmg: baseCfg.dmg * (1 + 0.45 * (lv - 1))
+        * (1 + buffs.towerDmg + genLv * C.GEN_DMG + (state.towerDmgBonus || 0)),
       cd: baseCfg.cd / (1 + genLv * C.GEN_RATE) / (1 + 0.12 * (lv - 1)) * wm.towerCd,
       range: (baseCfg.range + 14 * (lv - 1)) * wm.towerRange,
       splash: baseCfg.splash ? baseCfg.splash * (1 + 0.18 * (lv - 1)) : 0,
@@ -279,9 +280,9 @@ DL.Base = {
     for (i = 0; i < state.buildings.length; i++) {
       var tw = state.buildings[i];
       if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'frost') continue;
-      var ts = this.towerStats(state, tw);
       tw.cd -= dt;
       if (tw.cd > 0) continue;
+      var ts = this.towerStats(state, tw);
       var target = null, bestScore = -1e9;
       for (var j = 0; j < state.enemies.length; j++) {
         var e = state.enemies[j];

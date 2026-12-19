@@ -46,6 +46,7 @@ DL.CONFIG = {
   },
   GEN_RATE: 0.20,            // 每座诡火灯塔：全部箭塔射速 +20%
   GEN_DMG: 0.15,             // 每座诡火灯塔：全部箭塔伤害 +15%
+  SACRIFICE_TOWER_DMG: 0.12,   // 每次燃命：全箭塔伤害 +12%
 
   SLOT_RADIUS: 208,  // 外圈防御工事环          // 建筑槽位环绕祭坛的半径
   SLOT_COUNT: 8,

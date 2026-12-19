@@ -143,6 +143,7 @@ DL.Heroes = {
     state.heroes.splice(idx, 1);
     state.lost.push(id);
     state.dmgBonus += 8;
+    state.towerDmgBonus = (state.towerDmgBonus || 0) + DL.CONFIG.SACRIFICE_TOWER_DMG;
     state.coreMax += 25;
     state.coreHp = state.coreMax;
     return true;
