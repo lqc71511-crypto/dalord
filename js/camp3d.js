@@ -3110,67 +3110,96 @@ DL.Camp3D = {
   // ---------- 输入：拖拽转视角 + WASD + 手机摇杆 ----------
   _bindInput: function (canvas) {
     var self = this;
-    var dragging = false, lastX = 0, lastY = 0;
-    function down(x, y) { dragging = true; lastX = x; lastY = y; }
-    function move(x, y) {
-      if (!dragging || !self.active) return;
-      // CSS 旋转横屏时屏幕增量换本地增量：(dx,dy)->(dy,-dx)
-      var dx = x - lastX, dy = y - lastY;
-      if (document.body && document.body.classList.contains('css-landscape')) {
-        var t = dx; dx = dy; dy = -t;
-      }
-      self.yaw -= dx * 0.0042;
-      self.pitch -= dy * 0.0032;
-      self.pitch = Math.max(-1.1, Math.min(1.1, self.pitch));
-      lastX = x; lastY = y;
+    function isLand() {
+      return !!(document.body && document.body.classList && document.body.classList.contains('css-landscape'));
     }
-    function up() { dragging = false; }
-    canvas.addEventListener('mousedown', function (e) { down(e.clientX, e.clientY); });
-    window.addEventListener('mousemove', function (e) { move(e.clientX, e.clientY); });
-    window.addEventListener('mouseup', up);
-    canvas.addEventListener('touchstart', function (e) {
-      if (e.touches.length === 1) down(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: true });
-    canvas.addEventListener('touchmove', function (e) {
-      if (e.touches.length === 1) { move(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }
-    }, { passive: false });
-    canvas.addEventListener('touchend', up);
-    // 手机摇杆（3D 专用，左下）
+
+    // 摇杆（移动角色）：以触点相对元素中心计算；用 Pointer Capture 防止手指滑出丢事件
     var zone = document.getElementById('camp-joy');
     var knob = document.getElementById('camp-joy-knob');
-    if (zone && knob) {
-      var joyActive = false;
-      function joyMove(cx, cy) {
-        var r = zone.getBoundingClientRect();
-        var dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
-        if (document.body && document.body.classList.contains('css-landscape')) {
-          var t = dx; dx = dy; dy = -t;
-        }
-        // 画面缩小 94.5% 后屏幕位移要还原成本地像素，旋钮才跟手
-        var zScale = zone.offsetWidth ? r.width / zone.offsetWidth : 1;
-        if (zScale > 0 && zScale !== 1) { dx /= zScale; dy /= zScale; }
-        var max = (zone.offsetWidth || r.width) / 2 - 10, len = Math.hypot(dx, dy);
-        if (len > max) { dx = dx / len * max; dy = dy / len * max; }
-        knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-        self.joy.dx = dx / max;
-        self.joy.dy = dy / max;
+    var joyActive = false, joyId = null;
+    function joyMove(cx, cy) {
+      if (!zone) return;
+      var r = zone.getBoundingClientRect();
+      var dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+      if (isLand()) { var t = dx; dx = dy; dy = -t; }
+      // 画面缩小 94.5% 后屏幕位移要还原成本地像素，旋钮才跟手
+      var zScale = zone.offsetWidth ? r.width / zone.offsetWidth : 1;
+      if (zScale > 0 && zScale !== 1) { dx /= zScale; dy /= zScale; }
+      var max = (zone.offsetWidth || r.width) / 2 - 10, len = Math.hypot(dx, dy);
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      if (knob) knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      self.joy.dx = max ? dx / max : 0;
+      self.joy.dy = max ? dy / max : 0;
+    }
+    function joyReset() {
+      if (knob) knob.style.transform = 'translate(0,0)';
+      self.joy.dx = 0; self.joy.dy = 0; joyActive = false; joyId = null;
+    }
+
+    // 拖拽转视角：增量式；灵敏度较旧版提高约 2 倍，横屏旋转下换算屏幕增量
+    var lookId = null, lastX = 0, lastY = 0;
+    function lookDown(id, x, y) {
+      if (!self.active) return;
+      lookId = id; lastX = x; lastY = y;
+    }
+    function lookMove(id, x, y) {
+      if (lookId !== id || !self.active) return;
+      var dx = x - lastX, dy = y - lastY;
+      lastX = x; lastY = y;
+      if (isLand()) { var t = dx; dx = dy; dy = -t; }
+      self.yaw -= dx * 0.0085;
+      self.pitch -= dy * 0.0062;
+      self.pitch = Math.max(-1.1, Math.min(1.1, self.pitch));
+    }
+    function lookUp(id) { if (lookId === id) lookId = null; }
+
+    if (window.PointerEvent) {
+      // 现代浏览器 / iOS 13+：Pointer Events 统一鼠标、触摸、触控笔
+      canvas.addEventListener('pointerdown', function (e) { lookDown(e.pointerId, e.clientX, e.clientY); });
+      canvas.addEventListener('pointermove', function (e) { lookMove(e.pointerId, e.clientX, e.clientY); });
+      window.addEventListener('pointerup', function (e) { lookUp(e.pointerId); });
+      window.addEventListener('pointercancel', function (e) { lookUp(e.pointerId); });
+      if (zone) {
+        zone.addEventListener('pointerdown', function (e) {
+          e.preventDefault(); joyActive = true; joyId = e.pointerId;
+          if (zone.setPointerCapture) { try { zone.setPointerCapture(e.pointerId); } catch (err) {} }
+          joyMove(e.clientX, e.clientY);
+        });
+        zone.addEventListener('pointermove', function (e) {
+          e.preventDefault();
+          if (joyActive && joyId === e.pointerId) joyMove(e.clientX, e.clientY);
+        });
+        zone.addEventListener('pointerup', function (e) { e.preventDefault(); if (joyId === e.pointerId) joyReset(); });
+        zone.addEventListener('pointercancel', function (e) { if (joyId === e.pointerId) joyReset(); });
       }
-      function joyReset() {
-        knob.style.transform = 'translate(0,0)';
-        self.joy.dx = 0; self.joy.dy = 0; joyActive = false;
+    } else {
+      // 旧设备兜底：mouse + touch
+      canvas.addEventListener('mousedown', function (e) { lookDown('m', e.clientX, e.clientY); });
+      window.addEventListener('mousemove', function (e) { lookMove('m', e.clientX, e.clientY); });
+      window.addEventListener('mouseup', function () { lookUp('m'); });
+      canvas.addEventListener('touchstart', function (e) {
+        if (e.touches.length) lookDown('t', e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+      canvas.addEventListener('touchmove', function (e) {
+        if (e.touches.length) lookMove('t', e.touches[0].clientX, e.touches[0].clientY);
+        e.preventDefault();
+      }, { passive: false });
+      window.addEventListener('touchend', function () { lookUp('t'); });
+      if (zone && knob) {
+        zone.addEventListener('touchstart', function (e) {
+          e.preventDefault(); e.stopPropagation(); joyActive = true;
+          joyMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        zone.addEventListener('touchmove', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          if (joyActive) joyMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        zone.addEventListener('touchend', function (e) { e.preventDefault(); joyReset(); }, { passive: false });
+        zone.addEventListener('mousedown', function (e) { joyActive = true; joyMove(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', function (e) { if (joyActive) joyMove(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', function () { if (joyActive) joyReset(); });
       }
-      zone.addEventListener('touchstart', function (e) {
-        e.preventDefault(); e.stopPropagation(); joyActive = true;
-        joyMove(e.touches[0].clientX, e.touches[0].clientY);
-      }, { passive: false });
-      zone.addEventListener('touchmove', function (e) {
-        e.preventDefault(); e.stopPropagation();
-        if (joyActive) joyMove(e.touches[0].clientX, e.touches[0].clientY);
-      }, { passive: false });
-      zone.addEventListener('touchend', function (e) { e.preventDefault(); joyReset(); }, { passive: false });
-      zone.addEventListener('mousedown', function (e) { joyActive = true; joyMove(e.clientX, e.clientY); });
-      window.addEventListener('mousemove', function (e) { if (joyActive) joyMove(e.clientX, e.clientY); });
-      window.addEventListener('mouseup', function () { if (joyActive) joyReset(); });
     }
     window.addEventListener('resize', function () { if (self.active) self.resize(); });
   },

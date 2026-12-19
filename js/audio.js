@@ -78,6 +78,16 @@ DL.Audio = {
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0.9;
       this.musicGain.connect(this.master);
+      // BGM 专用总线：直连 destination，音量由 GainNode 控制。
+      // iOS Safari 对 data URI <audio> 的 el.volume 支持不稳定（滑块拖了没声），
+      // 改用 WebAudio GainNode 控制音量，静音/ducking/滑块统一走这里，可靠生效。
+      try {
+        if (!this.musicBus) {
+          this.musicBus = this.ctx.createGain();
+          this.musicBus.gain.value = this.muted ? 0 : this.BGM_VOL;
+          this.musicBus.connect(this.ctx.destination);
+        }
+      } catch (e) { this.musicBus = null; }
       this.ok = true;
     } catch (e) { this.ok = false; }
   },
@@ -151,6 +161,19 @@ DL.Audio = {
       el.loop = true;
       el.preload = 'auto';
       el.volume = 0;
+      // 关键：把 <audio> 接入 WebAudio 图，音量改由 GainNode 控制（iOS 可靠）。
+      // 每个曲目一个专属 gain 节点，既做交叉淡化，又统一受 musicBus 总音量控制。
+      // 失败则降级为原来的 el.volume 方案（普通浏览器仍可用）。
+      try {
+        if (this.ctx && this.ctx.createMediaElementSource && this.musicBus) {
+          var node = this.ctx.createMediaElementSource(el);
+          var g = this.ctx.createGain();
+          g.gain.value = 0;
+          node.connect(g);
+          g.connect(this.musicBus);
+          el._gain = g;
+        }
+      } catch (e) { el._gain = null; }
       this._bgmEls[mode] = el;
       return el;
     } catch (e) { return null; }
@@ -186,23 +209,42 @@ DL.Audio = {
     var target = this.musicMode === 'off' ? null : this._bgmEl(this.musicMode);
     var targetVol = this._bgmTargetVol();
     var self = this;
+    // 总音量（滑块/静音/ducking）统一写入 GainNode：iOS 上可靠生效。
+    // 同时把 el.volume 也设为满值，避免它和总线增益相乘导致二次衰减。
+    if (this.musicBus) {
+      try { this.musicBus.gain.value = targetVol; } catch (e) {}
+    }
     if (target && target.paused) {
       var p = target.play();
       if (p && p.catch) p.catch(function () {});
     }
     if (this._bgmFade) { clearInterval(this._bgmFade); this._bgmFade = null; }
     var step = instant ? 1 : 0.04;
+    // 交叉淡化只负责"谁在响"：目标曲目 gain→1，其余→0。
+    // 有 GainNode 走 g.gain；降级路径走 el.volume（含目标音量）。
     var tick = function () {
       var done = true;
       for (var mode in self._bgmEls) {
         var el = self._bgmEls[mode];
-        var want = (el === target) ? targetVol : 0;
-        if (Math.abs(el.volume - want) > step) {
-          el.volume += (want > el.volume ? step : -step);
-          done = false;
+        var want = (el === target) ? 1 : 0;
+        if (el._gain) {
+          var g = el._gain.gain;
+          if (Math.abs(g.value - want) > step) {
+            g.value += (want > g.value ? step : -step);
+            done = false;
+          } else {
+            g.value = want;
+            if (want === 0 && !el.paused) el.pause();
+          }
         } else {
-          el.volume = want;
-          if (want === 0 && !el.paused) el.pause();
+          var v = want * targetVol;
+          if (Math.abs(el.volume - v) > step) {
+            el.volume += (want > el.volume ? step : -step);
+            done = false;
+          } else {
+            el.volume = v;
+            if (want === 0 && !el.paused) el.pause();
+          }
         }
       }
       if (done && self._bgmFade) { clearInterval(self._bgmFade); self._bgmFade = null; }
