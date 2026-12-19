@@ -321,6 +321,358 @@ DL.Map = {
     };
   },
 
+  // 固定地理分区（地图设计层）：方位可读的五区 + 古道/北径/巡道环。
+  // 全部扁平、低饱和、无暖光无底牌，不与罩外随机资源点混淆；种子固定不闪烁。
+  // 在 drawGround 天色渐变之前调用，昼夜罩与天色会统一压暗这一层。
+  drawMapDesign: function (ctx, state) {
+    var C = DL.CONFIG, nb = state.nightBlend || 0, i, j;
+    var cx = C.CORE_X, cy = C.CORE_Y;
+    var self = this;
+    var dim = 1 - nb * 0.42;   // 夜里整体压暗（天色/夜罩还会再压一层）
+    var shieldR = (DL.Base && DL.Base.shieldRadius) ? DL.Base.shieldRadius(state) : C.SHIELD_RADIUS;
+    function seed(n) { return self._seedRand(n); }
+    // 离散装饰（松/岩片/瓦砾）避开当前护罩：营地扩张即清出空地，分区洗色与道路固定不动
+    function outside(x, y, pad) {
+      var ex = (x - cx) / (shieldR + pad), ey = (y - cy) / ((shieldR + pad) * 0.94);
+      return ex * ex + ey * ey > 1;
+    }
+    function wash(x, y, rx, ry, rot, rgb, a) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(1, ry / rx);
+      var g = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+      g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')');
+      g.addColorStop(0.66, 'rgba(' + rgb + ',' + (a * 0.52) + ')');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+    // ---- 分区洗色：西北深绿 / 东北灰褐 / 东南旧灰 / 西南冰蓝晕 ----
+    wash(255, 208, 355, 178, -0.12, '32,56,42', 0.34 * dim);
+    wash(1348, 202, 355, 172, 0.10, '98,84,68', 0.34 * dim);
+    wash(1332, 664, 325, 168, -0.06, '76,70,62', 0.27 * dim);
+    wash(258, 664, 305, 142, -0.07, '62,92,116', 0.20 * dim);
+
+    // ---- 环营巡道：护罩外一圈压实土环（半径随护罩走，永远在罩外）----
+    var ringR = shieldR + 36;
+    ctx.strokeStyle = 'rgba(190,162,116,' + (0.15 * dim) + ')'; ctx.lineWidth = 16;
+    ctx.beginPath(); ctx.ellipse(cx, cy, ringR, ringR * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(214,188,140,' + (0.13 * dim) + ')'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.ellipse(cx, cy, ringR, ringR * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(70,56,38,' + (0.26 * dim) + ')'; ctx.lineWidth = 1.6;
+    ctx.setLineDash([15, 11]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, ringR - 8, (ringR - 8) * 0.94, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, ringR + 8, (ringR + 8) * 0.94, 0, 0, Math.PI * 2);
+    ctx.stroke(); ctx.setLineDash([]);
+    // 巡道脚印刻痕（切向短痕，成批一描）
+    ctx.strokeStyle = 'rgba(52,42,28,' + (0.30 * dim) + ')'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (i = 0; i < 40; i++) {
+      var ra = i / 40 * Math.PI * 2 + seed(i * 3 + 901) * 0.06;
+      if (Math.abs(ra - Math.PI / 2) < 0.07) continue;   // 南门出口留空
+      var rx2 = cx + Math.cos(ra) * ringR, ry2 = cy + Math.sin(ra) * ringR * 0.94;
+      ctx.moveTo(rx2 - Math.sin(ra) * 4, ry2 + Math.cos(ra) * 2.4);
+      ctx.lineTo(rx2 + Math.sin(ra) * 4, ry2 - Math.cos(ra) * 2.4);
+    }
+    ctx.stroke();
+
+    // ---- 东西向古道：弯曲土路横贯南门外，与南门土路在罩南交汇 ----
+    var roadPts = [[-40, 742], [220, 796], [480, 766], [800, 798], [1080, 760], [1340, 800], [1640, 756]];
+    function roadPath(dy) {
+      ctx.beginPath();
+      ctx.moveTo(roadPts[0][0], roadPts[0][1] + dy);
+      for (var k = 1; k < roadPts.length - 1; k++) {
+        ctx.quadraticCurveTo(roadPts[k][0], roadPts[k][1] + dy,
+          (roadPts[k][0] + roadPts[k + 1][0]) / 2, (roadPts[k][1] + roadPts[k + 1][1]) / 2 + dy);
+      }
+      ctx.lineTo(roadPts[roadPts.length - 1][0], roadPts[roadPts.length - 1][1] + dy);
+    }
+    function roadY(x) {
+      for (var k = 0; k < roadPts.length - 1; k++) {
+        if (x <= roadPts[k + 1][0]) {
+          var t = (x - roadPts[k][0]) / (roadPts[k + 1][0] - roadPts[k][0]);
+          return roadPts[k][1] + (roadPts[k + 1][1] - roadPts[k][1]) * t;
+        }
+      }
+      return roadPts[roadPts.length - 1][1];
+    }
+    ctx.strokeStyle = 'rgba(186,158,112,' + (0.17 * dim) + ')'; ctx.lineWidth = 37;
+    roadPath(0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(205,180,134,' + (0.14 * dim) + ')'; ctx.lineWidth = 24;
+    roadPath(0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(84,66,44,' + (0.24 * dim) + ')'; ctx.lineWidth = 1.7;
+    roadPath(-17); ctx.stroke(); roadPath(17); ctx.stroke();
+    // 车辙双线（断续磨损）
+    ctx.strokeStyle = 'rgba(56,42,26,' + (0.34 * dim) + ')'; ctx.lineWidth = 2.3;
+    ctx.setLineDash([26, 10]);
+    roadPath(-7); ctx.stroke(); roadPath(7); ctx.stroke();
+    ctx.setLineDash([]);
+    // 路边石（贴路缘散布，扁平灰石成批一填 + 雪顶一描）
+    ctx.fillStyle = 'rgba(104,102,98,' + (0.72 * dim + nb * 0.1) + ')';
+    ctx.beginPath();
+    var stonePts = [];
+    for (i = 0; i < 30; i++) {
+      var stx = 26 + i * 53 + seed(i * 7 + 911) * 30;
+      var side = seed(i * 7 + 912) < 0.5 ? -1 : 1;
+      var sty = roadY(stx) + side * (21 + seed(i * 7 + 913) * 6);
+      var str = 3.6 + seed(i * 7 + 914) * 3.6;
+      stonePts.push([stx, sty, str]);
+      ctx.moveTo(stx + str, sty);
+      ctx.ellipse(stx, sty, str, str * 0.58, seed(i + 915) * 0.8 - 0.4, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224,234,242,' + (0.38 * dim) + ')'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (i = 0; i < stonePts.length; i++) {
+      ctx.moveTo(stonePts[i][0] - stonePts[i][2] * 0.7, stonePts[i][1] - stonePts[i][2] * 0.34);
+      ctx.quadraticCurveTo(stonePts[i][0], stonePts[i][1] - stonePts[i][2] * 0.72,
+        stonePts[i][0] + stonePts[i][2] * 0.7, stonePts[i][1] - stonePts[i][2] * 0.3);
+    }
+    ctx.stroke();
+
+    // ---- 北向小径：自巡道环北侧蜿蜒入远山（窄于古道，单线脚印）----
+    function northPath(dx) {
+      ctx.beginPath();
+      ctx.moveTo(804 + dx, 152);
+      ctx.quadraticCurveTo(766 + dx, 108, 778 + dx, 74);
+      ctx.quadraticCurveTo(788 + dx, 46, 796 + dx, 26);
+    }
+    ctx.strokeStyle = 'rgba(190,164,118,' + (0.15 * dim) + ')'; ctx.lineWidth = 15;
+    northPath(0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(208,184,140,' + (0.12 * dim) + ')'; ctx.lineWidth = 8;
+    northPath(0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(60,46,30,' + (0.32 * dim) + ')'; ctx.lineWidth = 2;
+    ctx.setLineDash([3, 11]);
+    northPath(-2.5); ctx.stroke(); northPath(2.5); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // ---- 西南冻湖：冰蓝椭圆湖面 + 岸线 + 冰裂纹 ----
+    var lakeX = 258, lakeY = 662, lakeRx = 232, lakeRy = 96, lakeRot = -0.07;
+    ctx.fillStyle = 'rgba(18,26,34,' + (0.38 * dim) + ')';
+    ctx.beginPath(); ctx.ellipse(lakeX, lakeY + 6, lakeRx + 5, lakeRy + 4, lakeRot, 0, Math.PI * 2); ctx.fill();
+    var iceG = ctx.createLinearGradient(lakeX - lakeRx, lakeY - lakeRy, lakeX + lakeRx, lakeY + lakeRy);
+    iceG.addColorStop(0, 'rgba(138,178,204,' + (0.52 * dim + nb * 0.08) + ')');
+    iceG.addColorStop(0.55, 'rgba(96,138,172,' + (0.54 * dim + nb * 0.08) + ')');
+    iceG.addColorStop(1, 'rgba(62,98,132,' + (0.56 * dim + nb * 0.08) + ')');
+    ctx.fillStyle = iceG;
+    ctx.beginPath(); ctx.ellipse(lakeX, lakeY, lakeRx, lakeRy, lakeRot, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(220,238,248,' + (0.16 * dim) + ')';
+    ctx.beginPath(); ctx.ellipse(lakeX - 42, lakeY - 20, lakeRx * 0.72, lakeRy * 0.62, lakeRot, 0, Math.PI * 2); ctx.fill();
+    // 岸线：外暗沿 + 雪岸亮沿（东南背风岸雪更厚）
+    ctx.strokeStyle = 'rgba(34,46,56,' + (0.45 * dim) + ')'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(lakeX, lakeY, lakeRx + 3, lakeRy + 3, lakeRot, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(216,230,240,' + (0.42 * dim) + ')'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(lakeX, lakeY, lakeRx, lakeRy, lakeRot, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(232,242,250,' + (0.34 * dim) + ')'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.ellipse(lakeX, lakeY, lakeRx + 2, lakeRy + 2, lakeRot, Math.PI * 0.08, Math.PI * 0.72); ctx.stroke();
+    // 冰裂纹：深蓝宽裂打底 + 霜白细裂叠上，种子固定、限在湖面内
+    var crackDark = [], crackLight = [];
+    for (i = 0; i < 11; i++) {
+      var ca = seed(i * 13 + 921) * Math.PI * 2;
+      var cd = 0.16 + seed(i * 13 + 922) * 0.5;
+      var cpx = lakeX + Math.cos(ca) * lakeRx * cd, cpy = lakeY + Math.sin(ca) * lakeRy * cd;
+      var cang = seed(i * 13 + 923) * Math.PI * 2;
+      var pts = [[cpx, cpy]];
+      for (j = 0; j < 4; j++) {
+        cang += (seed(i * 17 + j + 924) - 0.5) * 1.1;
+        cpx += Math.cos(cang) * (26 + seed(i * 19 + j + 925) * 34);
+        cpy += Math.sin(cang) * (11 + seed(i * 23 + j + 926) * 15);
+        var nx = (cpx - lakeX) / lakeRx, ny = (cpy - lakeY) / lakeRy;
+        if (nx * nx + ny * ny > 0.86) break;
+        pts.push([cpx, cpy]);
+      }
+      if (pts.length > 1) { crackDark.push(pts); crackLight.push(pts); }
+    }
+    function strokeCracks(list, style, w, off) {
+      ctx.strokeStyle = style; ctx.lineWidth = w;
+      ctx.beginPath();
+      for (var a = 0; a < list.length; a++) {
+        ctx.moveTo(list[a][0][0] + off, list[a][0][1] + off);
+        for (var b = 1; b < list[a].length; b++) ctx.lineTo(list[a][b][0] + off, list[a][b][1] + off);
+      }
+      ctx.stroke();
+    }
+    strokeCracks(crackDark, 'rgba(38,66,92,' + (0.42 * dim) + ')', 2.6, 0);
+    strokeCracks(crackLight, 'rgba(228,242,250,' + (0.48 * dim) + ')', 1.2, -0.8);
+    // 冰面压力脊弧（冻胀隆起的霜线）
+    ctx.strokeStyle = 'rgba(226,240,248,' + (0.30 * dim) + ')'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(lakeX - 30, lakeY + 6, lakeRx * 0.55, lakeRy * 0.52, lakeRot, Math.PI * 1.08, Math.PI * 1.72);
+    ctx.ellipse(lakeX + 46, lakeY - 4, lakeRx * 0.42, lakeRy * 0.4, lakeRot, Math.PI * 0.12, Math.PI * 0.62);
+    ctx.ellipse(lakeX - 96, lakeY + 22, lakeRx * 0.3, lakeRy * 0.34, lakeRot, Math.PI * 0.2, Math.PI * 0.8);
+    ctx.stroke();
+
+    // ---- 东北石原高地：等高线弧（向营地一侧展开）+ 扁平岩片 ----
+    var hiX = 1372, hiY = 178;
+    var contourR = [54, 98, 144, 192, 242];
+    ctx.strokeStyle = 'rgba(202,182,150,' + (0.30 * dim) + ')'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (i = 0; i < contourR.length; i++) {
+      var cr = contourR[i];
+      ctx.moveTo(hiX + Math.cos(Math.PI * 0.52) * cr, hiY + Math.sin(Math.PI * 0.52) * cr * 0.52);
+      ctx.ellipse(hiX, hiY, cr, cr * 0.52, 0.06, Math.PI * 0.52, Math.PI * 1.62);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(70,58,44,' + (0.22 * dim) + ')'; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (i = 0; i < contourR.length; i++) {
+      var cr2 = contourR[i] + 4;
+      ctx.moveTo(hiX + Math.cos(Math.PI * 0.52) * cr2, hiY + Math.sin(Math.PI * 0.52) * cr2 * 0.52 + 2);
+      ctx.ellipse(hiX, hiY + 2, cr2, cr2 * 0.52, 0.06, Math.PI * 0.52, Math.PI * 1.62);
+    }
+    ctx.stroke();
+    // 岩片：扁平多边形贴地（与立体石料资源点一眼分开），成批一填
+    var shardPts = [];
+    ctx.fillStyle = 'rgba(96,90,82,' + (0.78 * dim + nb * 0.08) + ')';
+    ctx.beginPath();
+    for (i = 0; i < 26; i++) {
+      var shx = 1128 + seed(i * 29 + 931) * 438;
+      var shy = 88 + seed(i * 31 + 932) * 248;
+      if (!outside(shx, shy, 30)) continue;
+      var shw = 9 + seed(i * 37 + 933) * 15, shh = shw * (0.34 + seed(i * 41 + 934) * 0.2);
+      var shp = [[shx - shw, shy + shh * 0.4], [shx - shw * 0.4, shy - shh],
+        [shx + shw * 0.35, shy - shh * 0.72], [shx + shw, shy + shh * 0.3], [shx + shw * 0.3, shy + shh]];
+      shardPts.push(shp);
+      ctx.moveTo(shp[0][0], shp[0][1]);
+      for (j = 1; j < shp.length; j++) ctx.lineTo(shp[j][0], shp[j][1]);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(216,228,240,' + (0.36 * dim) + ')'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (i = 0; i < shardPts.length; i++) {
+      ctx.moveTo(shardPts[i][0][0], shardPts[i][0][1]);
+      ctx.lineTo(shardPts[i][1][0], shardPts[i][1][1]);
+      ctx.lineTo(shardPts[i][2][0], shardPts[i][2][1]);
+    }
+    ctx.stroke();
+
+    // ---- 西北朔风松林：成排雪松剪影（扁平深绿、无辉光，不冒充可采集松）----
+    var pineRows = [[116, 0.7], [166, 0.84], [220, 0.96], [278, 1.08]];
+    var pines = [];
+    for (i = 0; i < pineRows.length; i++) {
+      for (j = 0; j < 8; j++) {
+        var pnx = 52 + j * 60 + (i % 2) * 28 + (seed(i * 43 + j * 7 + 941) - 0.5) * 26;
+        var pny = pineRows[i][0] + (seed(i * 47 + j * 11 + 942) - 0.5) * 20;
+        if (pnx > 512 || !outside(pnx, pny, 36)) continue;
+        pines.push([pnx, pny, pineRows[i][1] * (0.85 + seed(i * 53 + j + 943) * 0.35)]);
+      }
+    }
+    ctx.fillStyle = 'rgba(10,18,14,' + (0.30 * dim) + ')';
+    ctx.beginPath();
+    for (i = 0; i < pines.length; i++) {
+      ctx.moveTo(pines[i][0] + 15 * pines[i][2], pines[i][1] + 3);
+      ctx.ellipse(pines[i][0] + 4, pines[i][1] + 3, 15 * pines[i][2], 4.2 * pines[i][2], 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.fillStyle = 'rgba(26,46,36,' + (0.9 - nb * 0.28) + ')';
+    ctx.beginPath();
+    for (i = 0; i < pines.length; i++) {
+      var tx = pines[i][0], ty = pines[i][1], ts = pines[i][2];
+      ctx.rect(tx - 1.6 * ts, ty - 4 * ts, 3.2 * ts, 7 * ts);   // 树干并入同一填充
+      var tiers = [[15, 2], [11.5, -11], [7.5, -23]];
+      for (j = 0; j < tiers.length; j++) {
+        var tw = tiers[j][0] * ts, tyy = ty + tiers[j][1] * ts;
+        ctx.moveTo(tx, tyy - 13 * ts);
+        ctx.lineTo(tx + tw, tyy + 3 * ts);
+        ctx.lineTo(tx + tw * 0.34, tyy + 1 * ts);
+        ctx.lineTo(tx, tyy + 4.4 * ts);
+        ctx.lineTo(tx - tw * 0.34, tyy + 1 * ts);
+        ctx.lineTo(tx - tw, tyy + 3 * ts);
+        ctx.closePath();
+      }
+    }
+    ctx.fill();
+    // 雪松受雪边（西北侧斜边霜线，成批一描）
+    ctx.strokeStyle = 'rgba(222,234,242,' + (0.42 * dim) + ')'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (i = 0; i < pines.length; i++) {
+      var sx4 = pines[i][0], sy4 = pines[i][1], ss4 = pines[i][2];
+      ctx.moveTo(sx4 - 11 * ss4, sy4 - 8 * ss4);
+      ctx.lineTo(sx4 - 1 * ss4, sy4 - 20 * ss4);
+      ctx.moveTo(sx4 - 6.4 * ss4, sy4 - 21 * ss4);
+      ctx.lineTo(sx4, sy4 - 34 * ss4);
+    }
+    ctx.stroke();
+
+    // ---- 东南旧站废墟：残墙轮廓 + 瓦砾 + 站台沿（无窗光，不冒充建筑）----
+    ctx.save(); ctx.translate(1332, 662); ctx.rotate(-0.05);
+    ctx.fillStyle = 'rgba(98,92,82,' + (0.20 * dim) + ')';
+    ctx.fillRect(-152, -80, 304, 158);
+    ctx.strokeStyle = 'rgba(60,54,46,' + (0.4 * dim) + ')'; ctx.lineWidth = 1.6;
+    ctx.setLineDash([34, 13]);
+    ctx.strokeRect(-152, -80, 304, 158);
+    ctx.setLineDash([]);
+    // 残墙段（俯视墙基：厚线墙体 + 顶面亮线 + 墙头积雪虚线）
+    var walls = [
+      [-142, -70, -34, -70], [8, -70, 96, -70],           // 北墙（中段塌口）
+      [142, -70, 142, 8], [142, 46, 142, 76],              // 东墙（门洞缺口）
+      [142, 76, 34, 76], [-58, 76, -142, 76],              // 南墙
+      [-142, 76, -142, -12], [-142, -44, -142, -70],       // 西墙（塌段）
+      [-42, -70, -42, -2], [30, 76, 30, 20], [-42, 34, 30, 34]  // 内隔墙残段
+    ];
+    function strokeWalls(style, w, dy, dash) {
+      ctx.strokeStyle = style; ctx.lineWidth = w;
+      if (dash) ctx.setLineDash(dash);
+      ctx.beginPath();
+      for (var k = 0; k < walls.length; k++) {
+        ctx.moveTo(walls[k][0], walls[k][1] + dy);
+        ctx.lineTo(walls[k][2], walls[k][3] + dy);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    strokeWalls('rgba(72,64,54,' + (0.92 - nb * 0.3) + ')', 9, 0, null);
+    strokeWalls('rgba(178,166,146,' + (0.4 * dim) + ')', 2.6, -2.4, null);
+    strokeWalls('rgba(230,240,248,' + (0.34 * dim) + ')', 2, -3.6, [16, 22]);
+    // 东北角残塔基（双环断弧）
+    ctx.strokeStyle = 'rgba(72,64,54,' + (0.9 - nb * 0.3) + ')'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(142, -70, 25, Math.PI * 0.9, Math.PI * 2.25); ctx.stroke();
+    ctx.strokeStyle = 'rgba(178,166,146,' + (0.38 * dim) + ')'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(142, -72, 25, Math.PI * 0.95, Math.PI * 2.1); ctx.stroke();
+    // 瓦砾（墙内外散布的小碎块，成批一填）
+    ctx.fillStyle = 'rgba(110,100,88,' + (0.74 * dim + nb * 0.08) + ')';
+    ctx.beginPath();
+    for (i = 0; i < 34; i++) {
+      var rbx = -168 + seed(i * 59 + 951) * 336;
+      var rby = -92 + seed(i * 61 + 952) * 196;
+      var rbw = 3 + seed(i * 67 + 953) * 6.5;
+      ctx.rect(rbx, rby, rbw, rbw * 0.62);
+    }
+    ctx.fill();
+    // 站台沿双线（南侧，临古道）
+    ctx.strokeStyle = 'rgba(88,80,68,' + (0.5 * dim) + ')'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-164, 94); ctx.lineTo(164, 94);
+    ctx.moveTo(-164, 106); ctx.lineTo(164, 106);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,236,244,' + (0.3 * dim) + ')'; ctx.lineWidth = 1.6;
+    ctx.setLineDash([20, 16]);
+    ctx.beginPath(); ctx.moveTo(-164, 92.4); ctx.lineTo(164, 92.4); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // ---- 地名小字：低调字距拉开，无底牌；字色随 nightBlend 变暗 ----
+    var lr = Math.round(224 - nb * 92), lg2 = Math.round(230 - nb * 92), lb = Math.round(218 - nb * 78);
+    var labelCol = 'rgba(' + lr + ',' + lg2 + ',' + lb + ',' + (0.5 - nb * 0.18) + ')';
+    ctx.font = '600 14px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var labels = [
+      ['朔风松林', 238, 354], ['石原高地', 1348, 356], ['西南冻湖', 258, 664],
+      ['旧站废墟', 1332, 664], ['南门古道', 922, 840]
+    ];
+    for (i = 0; i < labels.length; i++) {
+      var lt = labels[i][0].split('').join(' ');
+      ctx.fillStyle = 'rgba(8,10,10,' + (0.38 - nb * 0.12) + ')';
+      ctx.fillText(lt, labels[i][1] + 1, labels[i][2] + 1.5);
+      ctx.fillStyle = labelCol;
+      ctx.fillText(lt, labels[i][1], labels[i][2]);
+    }
+    ctx.restore();
+  },
+
   // 地面：古代荒原（干裂黄土 + 残雪 + 枯草 + 石砾，全部程序绘制）
   // 白天是灰蒙蒙的"伪白天"（土黄灰褐）；入夜压暗偏墨夜蓝，暖光只剩诡火
   drawGround: function (ctx, state) {
@@ -578,6 +930,8 @@ DL.Map = {
         sy3 + Math.sin(sa2 + 1.57) * 5);
     }
     ctx.stroke(); ctx.restore();
+    // 固定地理分区层（五区/古道/北径/巡道环），天色与夜罩在其上统一压暗
+    this.drawMapDesign(ctx, state);
     // 天色渐变（与时钟配套）：清晨暖粉/正午青白/黄昏橙红压暗
     var sky = this.skyPhase(state);
     if (state.phase === 'day') {

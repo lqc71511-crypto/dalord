@@ -240,7 +240,24 @@ def game_shot(scene, name):
     clock_w = d.textlength(hud['clock'], font=f_clock) / SS
     remain_w = d.textlength(hud['remain'], font=f_remain) / SS if hud.get('remain') else 0
     group_w = pill_w + 12 + clock_w + (10 + remain_w if remain_w else 0)
-    gx = max(118, min(500 - group_w / 2, 770 - group_w))
+    gx = max(190, min(500 - group_w / 2, 770 - group_w))
+    # 图案化钟表盘（v5.5）：昼弧上/夜弧下，日月随进度转动
+    import math as _m
+    _cx, _cy, _r = (gx - 38) * SS, 37 * SS, 27 * SS
+    d.ellipse([_cx-_r, _cy-_r, _cx+_r, _cy+_r], fill=(10,16,28,235), outline=(232,180,90,255), width=2*SS)
+    d.arc([_cx-_r+5*SS, _cy-_r+5*SS, _cx+_r-5*SS, _cy+_r-5*SS], 180, 360, fill=(255,180,80,255), width=4*SS)
+    d.arc([_cx-_r+5*SS, _cy-_r+5*SS, _cx+_r-5*SS, _cy+_r-5*SS], 0, 180, fill=(110,160,240,255), width=4*SS)
+    _prog = hud.get('progress', 0.5)
+    _ang = _m.radians(-90 + (_prog*180 if not night else 90+_prog*180))
+    # 白天 progress=白天流逝比(0=06时左,1=18时右)；夜晚 progress=已清比
+    if not night: _ang = _m.radians(180 + _prog*180)
+    else: _ang = _m.radians(_prog*180)
+    _sx, _sy = _cx + _m.cos(_ang)*17*SS, _cy + _m.sin(_ang)*17*SS
+    _mx, _my = _cx - _m.cos(_ang)*17*SS, _cy - _m.sin(_ang)*17*SS
+    d.line([_cx, _cy, _sx, _sy], fill=(255,213,138,255), width=2*SS)
+    d.ellipse([_sx-6*SS, _sy-6*SS, _sx+6*SS, _sy+6*SS], fill=(255,200,90,255), outline=(255,240,200,255), width=SS)
+    d.ellipse([_mx-5*SS, _my-5*SS, _mx+5*SS, _my+5*SS], fill=(190,215,245,255))
+    d.ellipse([_cx-2*SS, _cy-2*SS, _cx+2*SS, _cy+2*SS], fill=(255,213,138,255))
     d.rounded_rectangle([gx * SS, 20 * SS, (gx + pill_w) * SS, 44 * SS], radius=12 * SS,
                         fill=(110, 150, 230, 36) if night else (240, 180, 94, 34),
                         outline=(130, 168, 240, 120) if night else (240, 180, 94, 115), width=SS)

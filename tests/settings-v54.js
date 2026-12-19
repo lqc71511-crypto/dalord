@@ -39,10 +39,10 @@ DL.UI.hideSettings();
 assert.strictEqual(els['settings-overlay'].classList.contains('hidden'), true);
 // SW 策略静态断言：network-first + 版本 + 激活导航
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert.ok(sw.includes("dalingzhu-v5-4"));
+assert.ok(sw.includes("dalingzhu-v5-5"));
 assert.ok(sw.includes("cache: 'no-store'"), '代码 network-first');
 assert.ok(sw.includes("cache: 'reload'"), '预缓存绕 HTTP 缓存');
 assert.ok(sw.includes('client.navigate'), '激活强制刷新旧页面');
 const html = fs.readFileSync('index.html', 'utf8');
-assert.ok(html.includes('settings-overlay') && html.includes('vol-bgm') && html.includes('?v=5.4'));
+assert.ok(html.includes('settings-overlay') && html.includes('vol-bgm') && html.includes('?v=5.5'));
 console.log('✓ v5.4 设置/音量持久化/SW 更新策略断言通过');

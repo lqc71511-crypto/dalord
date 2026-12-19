@@ -4,8 +4,8 @@
 // 新版：代码类（html/js/css/manifest）network-first，有网必拿最新，
 // 断网才回退缓存；图片 cache-first。安装时 cache:'reload' 绕 HTTP 缓存预缓存；
 // 激活后把已打开的旧页面导航到带版本号的 URL，强制换新版（每版只跳一次）。
-var VERSION = '5.4';
-var CACHE = 'dalingzhu-v5-4';
+var VERSION = '5.5';
+var CACHE = 'dalingzhu-v5-5';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/characters.js',

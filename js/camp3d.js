@@ -316,6 +316,7 @@ DL.Camp3D = {
 
     this._buildSky();
     this._buildGround();
+    this._buildGeography();   // 四分区地貌+南门古道（与 2D 同方位，全部罩外）
     this._buildAltar();
     this._buildHuts();
     this._buildFence();
@@ -492,6 +493,224 @@ DL.Camp3D = {
       a = i / 14 * Math.PI * 2 + 0.22;
       d = 30 + (i * 29 % 34);
       this.scene.add(this._deadTree(Math.cos(a) * d, Math.sin(a) * d, 0.8 + (i * 13 % 10) / 14));
+    }
+  },
+
+  // 四分区地貌（与 2D 同方位：北=-z 西=-x 东=+x 南=+z，全部罩外 r>=28，
+  // 不挡南门路线/建筑槽位）：西北雪松林 / 东北石原 / 西南冻湖 /
+  // 东南旧站废墟 / 南门古道东西向横贯南侧。落座高度复刻 _buildGround
+  // 罩外起伏公式，物件贴地不悬空。新增网格约 232。
+  _buildGeography: function () {
+    var self = this, i, j;
+    function rnd(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+    function groundY(x, z) {
+      var r = Math.hypot(x, z);
+      if (r <= 26) return 0;
+      var lift = Math.min(1, (r - 26) / 34);
+      return lift * (Math.sin(x * 0.11) * Math.cos(z * 0.09) * 1.6 + Math.sin(r * 0.16) * 0.9);
+    }
+    var snowMat = this._texMat('snow', 0xe8eef4, 1.6, 1, 0.88);
+    var stoneMat = this._texMat('stone', 0x9aa5b2, 1.4, 1.4, 0.96);
+
+    // ---- 西北（-x,-z）雪松林：18 棵，半径 33-60，锥体层叠针叶+雪顶 ----
+    var needleMats = [
+      this._mat(0x22453a, { roughness: 1, flatShading: true }),
+      this._mat(0x2a5040, { roughness: 1, flatShading: true })
+    ];
+    var trunkMat = this._texMat('woodV', 0x6e5236, 0.6, 1.6, 0.96);
+    for (i = 0; i < 18; i++) {
+      var ring = i % 3, idx = Math.floor(i / 3);
+      var pa = (192 + idx * 13 + ring * 4 + rnd(i * 3) * 5) * Math.PI / 180;
+      var pr = 33 + ring * 12 + (idx % 2) * 3 + rnd(i * 7) * 3;
+      var px = Math.cos(pa) * pr, pz = Math.sin(pa) * pr;
+      var ps = 0.85 + ((i * 37) % 10) / 22;
+      var pine = new THREE.Group();
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.9, 6), trunkMat);
+      trunk.position.y = 0.75;
+      pine.add(trunk);
+      var layers = [[1.9, 2.6, 2.2], [1.45, 2.2, 3.6], [0.95, 1.8, 4.9]];
+      for (j = 0; j < 3; j++) {
+        var cone = new THREE.Mesh(
+          new THREE.ConeGeometry(layers[j][0], layers[j][1], 8), needleMats[(i + j) % 2]);
+        cone.position.y = layers[j][2];
+        cone.rotation.y = rnd(i * 11 + j) * 0.8;
+        pine.add(cone);
+      }
+      var snowTop = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.05, 8), snowMat);
+      snowTop.position.y = 5.72;
+      pine.add(snowTop);
+      pine.position.set(px, groundY(px, pz) - 0.15, pz);
+      pine.scale.setScalar(ps);
+      pine.rotation.y = rnd(i * 13) * Math.PI * 2;
+      this.scene.add(pine);
+    }
+
+    // ---- 东北（+x,-z）石原：大岩块群 + 石柱（带雪帽） ----
+    for (i = 0; i < 14; i++) {
+      var ra = (-78 + (i * 53 % 68) + rnd(i * 5) * 6) * Math.PI / 180;
+      var rr = 34 + (i * 29 % 27) + rnd(i * 9) * 4;
+      var rx = Math.cos(ra) * rr, rz = Math.sin(ra) * rr;
+      var rSize = 1.2 + rnd(i * 17) * 1.7;
+      var rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rSize, 0), stoneMat);
+      rock.position.set(rx, groundY(rx, rz) + rSize * 0.32, rz);
+      rock.scale.y = 0.7 + rnd(i * 19) * 0.6;
+      rock.rotation.set(rnd(i) * 3, rnd(i + 40) * 3, rnd(i + 80) * 0.6);
+      this.scene.add(rock);
+    }
+    for (i = 0; i < 6; i++) {
+      var ca = (-70 + i * 12 + rnd(i * 23) * 5) * Math.PI / 180;
+      var cr2 = 38 + (i % 3) * 9 + rnd(i * 29) * 4;
+      var cx = Math.cos(ca) * cr2, cz = Math.sin(ca) * cr2;
+      var ch = (i % 3 === 2) ? 2.4 + rnd(i) : 4.2 + rnd(i * 31) * 2.4;   // 每三根一根断柱
+      var cRad = 0.55 + rnd(i * 37) * 0.28;
+      var pillarG = new THREE.Group();
+      var pillar = new THREE.Mesh(new THREE.CylinderGeometry(cRad * 0.82, cRad, ch, 7), stoneMat);
+      pillar.position.y = ch / 2 - 0.4;
+      pillarG.add(pillar);
+      var pCap = new THREE.Mesh(new THREE.SphereGeometry(cRad * 1.12, 8, 6), snowMat);
+      pCap.scale.y = 0.34;
+      pCap.position.y = ch - 0.38;
+      pillarG.add(pCap);
+      pillarG.position.set(cx, groundY(cx, cz), cz);
+      pillarG.rotation.z = (rnd(i * 41) - 0.5) * 0.14;
+      pillarG.rotation.x = (rnd(i * 43) - 0.5) * 0.1;
+      this.scene.add(pillarG);
+    }
+
+    // ---- 西南（-x,+z）冻湖：扁圆冰面 + 雪岸 + 裂纹线 + 岸石 ----
+    var lake = new THREE.Group();
+    // 湖体加深：冰面抬至岸缘高程，低岸一侧靠深雪岸贴地，不悬空
+    var shore = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.05, 2.4, 36), snowMat);
+    shore.scale.set(13, 1, 9.5);
+    shore.position.y = -0.85;                 // 雪岸顶 y=0.35
+    lake.add(shore);
+    var ice = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1.04, 2.0, 36),
+      this._mat(0x9fc8dc, { transparent: true, opacity: 0.78, roughness: 0.16, metalness: 0.05 }));
+    ice.scale.set(12, 1, 8.5);
+    ice.position.y = -0.43;                   // 冰面顶 y=0.57，高于雪岸顶
+    lake.add(ice);
+    var crackMat = this._mat(0x2c4a5e, { roughness: 0.4 });
+    for (i = 0; i < 8; i++) {
+      var crack = new THREE.Mesh(new THREE.BoxGeometry(3 + rnd(i * 3) * 4.5, 0.03, 0.09), crackMat);
+      crack.position.set((rnd(i * 7) - 0.5) * 15, 0.59, (rnd(i * 11) - 0.5) * 10);
+      crack.rotation.y = rnd(i * 13) * Math.PI;
+      lake.add(crack);
+    }
+    for (i = 0; i < 3; i++) {                 // 冰面残雪斑
+      var patch = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 7), snowMat);
+      patch.scale.set(2 + rnd(i * 5) * 1.6, 0.12, 1.1 + rnd(i * 7));
+      patch.position.set((rnd(i * 17) - 0.5) * 13, 0.56, (rnd(i * 19) - 0.5) * 8);
+      patch.rotation.y = rnd(i * 23) * 3;
+      lake.add(patch);
+    }
+    for (i = 0; i < 6; i++) {                 // 岸石（避开北侧古道一线）
+      var sa = (0.35 + i * 0.95) % (Math.PI * 2);
+      var sx3 = Math.cos(sa) * 12.6, sz3 = Math.sin(sa) * 9.2;
+      if (sz3 < -6) sz3 = -6 - rnd(i) * 1.5;
+      var sSize = 0.55 + rnd(i * 29) * 0.7;
+      var sRock = new THREE.Mesh(new THREE.DodecahedronGeometry(sSize, 0), stoneMat);
+      sRock.position.set(sx3, 0.25, sz3);
+      sRock.rotation.set(rnd(i) * 3, rnd(i + 9) * 3, 0);
+      lake.add(sRock);
+    }
+    lake.position.set(-46, groundY(-46, 44) + 1.08, 44);   // 洼地湖心，冰面≈岸缘高程
+    lake.rotation.y = 0.42;
+    this.scene.add(lake);
+
+    // ---- 东南（+x,+z）旧站废墟：残墙 + 断柱 + 倒梁 + 瓦砾 ----
+    var ruins = new THREE.Group();
+    var ruinsBaseY = groundY(42, 44) - 0.25;
+    // 废墟占地内地面高差大，逐件按世界坐标落座（rotY=-0.4 的逆变换）
+    function seatY(lx, lz) {
+      var wx = 42 + lx * Math.cos(0.4) - lz * Math.sin(0.4);
+      var wz = 44 + lx * Math.sin(0.4) + lz * Math.cos(0.4);
+      return groundY(wx, wz) - ruinsBaseY;
+    }
+    var wallMat = this._texMat('stone', 0x8f99a6, 2.4, 1.2, 0.97);
+    // [x, z, 长, 高, rotY]：北墙留门洞、西墙半塌、南墙只剩墙基
+    var walls = [
+      [-4.6, -5, 5.2, 3.1, 0], [3.8, -5, 6.4, 2.5, 0],
+      [-7.2, -1.2, 7.6, 2.0, Math.PI / 2], [-7.2, 4.4, 3.6, 1.1, Math.PI / 2],
+      [7.2, -0.6, 8.8, 2.7, Math.PI / 2],
+      [-2.5, 5.2, 9.4, 0.85, 0], [5.6, 5.2, 3.2, 1.5, 0.06]
+    ];
+    for (i = 0; i < walls.length; i++) {
+      var w = walls[i];
+      var wall = new THREE.Mesh(new THREE.BoxGeometry(w[2], w[3], 0.72), wallMat);
+      wall.position.set(w[0], seatY(w[0], w[1]) + w[3] / 2 - 0.45, w[1]);
+      wall.rotation.y = w[4];
+      wall.rotation.z = (rnd(i * 7) - 0.5) * 0.03;
+      ruins.add(wall);
+    }
+    var colSpots = [[-3.6, -1.6, 3.4], [0.2, -1.6, 2.1], [4.0, -1.6, 3.9]];
+    for (i = 0; i < colSpots.length; i++) {
+      var col = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.46, colSpots[i][2], 9), wallMat);
+      col.position.set(colSpots[i][0], seatY(colSpots[i][0], colSpots[i][1]) + colSpots[i][2] / 2 - 0.3, colSpots[i][1]);
+      ruins.add(col);
+      var capital = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.34, 1.05), stoneMat);
+      capital.position.set(colSpots[i][0], seatY(colSpots[i][0], colSpots[i][1]) + colSpots[i][2] - 0.13, colSpots[i][1]);
+      capital.rotation.y = rnd(i * 11) * 0.5;
+      ruins.add(capital);
+    }
+    for (i = 0; i < 2; i++) {                 // 倒塌断柱两截
+      var fallen = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 2.2 - i * 0.7, 9), wallMat);
+      fallen.position.set(1.8 + i * 2.3, seatY(1.8 + i * 2.3, 2.2 + i * 0.9) + 0.05, 2.2 + i * 0.9);
+      fallen.rotation.z = Math.PI / 2;
+      fallen.rotation.y = 0.5 + i * 0.35;
+      ruins.add(fallen);
+    }
+    var lintelF = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, 0.8), wallMat);
+    lintelF.position.set(-1.2, seatY(-1.2, 3.6) + 0.02, 3.6);
+    lintelF.rotation.y = -0.38;
+    lintelF.rotation.z = 0.05;
+    ruins.add(lintelF);
+    for (i = 0; i < 10; i++) {                // 瓦砾
+      var rub = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.32 + rnd(i * 13) * 0.5, 0), stoneMat);
+      var rubX = (rnd(i * 17) - 0.5) * 13, rubZ = (rnd(i * 19) - 0.5) * 9;
+      rub.position.set(rubX, seatY(rubX, rubZ) + 0.02, rubZ);
+      rub.rotation.set(rnd(i) * 3, rnd(i + 5) * 3, 0);
+      ruins.add(rub);
+    }
+    ruins.position.set(42, ruinsBaseY, 44);
+    ruins.rotation.y = -0.4;
+    this.scene.add(ruins);
+
+    // ---- 南门古道：东西向土路带 z=30 横贯 x=-70..70，穿过南门轴线；
+    //      一条平坦支路自南门（z≈19）接至古道。分段贴合地面起伏 ----
+    var dirtMat = this._texMat('snow', 0x8a7a5e, 6, 1.6, 1);
+    var rutMat = this._mat(0x3d3326, { roughness: 1 });
+    function roadSeg(cx, cz, len, wid, alongX) {
+      var seg = new THREE.Group();
+      var band = new THREE.Mesh(
+        new THREE.BoxGeometry(alongX ? len : wid, 0.5, alongX ? wid : len), dirtMat);
+      seg.add(band);
+      for (var s2 = -1; s2 <= 1; s2 += 2) {   // 双车辙深色带
+        var rut = new THREE.Mesh(
+          new THREE.BoxGeometry(alongX ? len : 0.55, 0.05, alongX ? 0.55 : len), rutMat);
+        if (alongX) rut.position.set(0, 0.27, s2 * wid * 0.24);
+        else rut.position.set(s2 * wid * 0.24, 0.27, 0);
+        seg.add(rut);
+      }
+      seg.position.set(cx, groundY(cx, cz) + 0.15, cz);
+      if (alongX) seg.rotation.z = Math.atan((groundY(cx + len / 2, cz) - groundY(cx - len / 2, cz)) / len);
+      else seg.rotation.x = -Math.atan((groundY(cx, cz + len / 2) - groundY(cx, cz - len / 2)) / len);
+      self.scene.add(seg);
+    }
+    for (i = 0; i < 14; i++) roadSeg(-65 + i * 10, 30, 10.6, 5.2, true);
+    for (i = 0; i < 3; i++) roadSeg(0, 21 + i * 4, 4.4, 3.6, false);
+    for (i = 0; i < 10; i++) {                // 路边石（双侧，支路口两块作门柱石）
+      var ex = -63 + i * 14;
+      for (j = -1; j <= 1; j += 2) {
+        var ez = 30 + j * 3.1;
+        var eSize = 0.42 + rnd(i * 7 + j) * 0.35;
+        var eStone = new THREE.Mesh(new THREE.DodecahedronGeometry(eSize, 0), stoneMat);
+        eStone.position.set(ex, groundY(ex, ez) + eSize * 0.4, ez);
+        eStone.rotation.set(rnd(i + j) * 3, rnd(i * 3 + j) * 3, 0);
+        this.scene.add(eStone);
+      }
     }
   },
 

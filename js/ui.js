@@ -15,6 +15,7 @@ DL.UI = {
       title: id('title-screen'), game: id('game-screen'),
       day: id('hud-day'), goal: id('hud-goal'),
       phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'), remain: id('hud-remain'), sun: id('hud-sun'), actionHint: id('action-hint'),
+      clock: id('hud-clock'), clockOrbit: id('clock-orbit'), clockHand: id('clock-hand'),
       wood: id('hud-wood'), stone: id('hud-stone'), scrap: id('hud-scrap'),
       core: id('hud-core'), coreFill: id('hud-core-fill'),
       shield: id('hud-shield'), shieldFill: id('hud-shield-fill'), shieldChip: id('shield-chip'),
@@ -144,10 +145,11 @@ DL.UI = {
       e.sun.style.left = (sky.sunPos * 100) + '%';
     }
 
-    var prog;
+    var prog, clockMins = 720;
     if (day) {
       // HUD 显示游戏时钟（06:00–18:00），进度条为白天流逝比例
-      this._set('timer', e.timer, DL.Game.formatClock(DL.Game.clockMinutes(state)));
+      clockMins = DL.Game.clockMinutes(state);
+      this._set('timer', e.timer, DL.Game.formatClock(clockMins));
       prog = 1 - state.dayTimer / C.DAY_DURATION;
     } else if (state.wave) {
       // 剩余 = 还没刷出的 + 场上活着的；进度条 = 已击退比例
@@ -166,6 +168,23 @@ DL.UI = {
       }
     }
     e.bar.style.width = Math.max(0, Math.min(100, prog * 100)) + '%';
+
+    // 圆形钟表：太阳在轨道顶、月亮在底，整组绕盘心 (36,36) 顺时针转。
+    // 白天角度 = (clockMinutes - 720) / 4：06:00→-90° 太阳左地平、
+    // 12:00→0° 太阳顶、18:00→+90° 太阳右地平。
+    // 夜晚用 wave 已清比例 prog 映射 18:00→06:00：角度 = 90 + prog*180，
+    // prog=0.5（午夜）→180° 月亮到顶，prog=1→270°≡-90° 太阳回左地平，与白天衔接。
+    var clockAngle = day ? (clockMins - 720) / 4 : 90 + Math.max(0, Math.min(1, prog)) * 180;
+    var clockRot = 'rotate(' + clockAngle.toFixed(1) + ' 36 36)';
+    if (this._last.clockRot !== clockRot) {
+      this._last.clockRot = clockRot;
+      if (e.clockOrbit && e.clockOrbit.setAttribute) e.clockOrbit.setAttribute('transform', clockRot);
+      if (e.clockHand && e.clockHand.setAttribute) e.clockHand.setAttribute('transform', clockRot);
+    }
+    if (e.clock && e.clock.classList) {
+      e.clock.classList.toggle('is-day', day);
+      e.clock.classList.toggle('is-night', !day);
+    }
 
     // 诡火血条
     var ratio = Math.max(0, state.coreHp / state.coreMax);
