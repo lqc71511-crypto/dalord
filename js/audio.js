@@ -172,6 +172,7 @@ DL.Audio = {
           node.connect(g);
           g.connect(this.musicBus);
           el._gain = g;
+          el.volume = 1; // 音量交给 GainNode，元素本身拉满防二次衰减/静音（v5.6 修复）
         }
       } catch (e) { el._gain = null; }
       this._bgmEls[mode] = el;
