@@ -54,12 +54,84 @@
       </div>
 
       <div class="hud-center">
-        <div class="phase-row">
-          <span id="hud-phase" class="phase-tag day">伪昼 · 布防</span>
-          <span id="hud-timer" class="hud-timer">06:00</span>
-          <span id="hud-remain" class="hud-remain">距入夜 12时</span>
+        <!-- 圆形钟表：上半暖色昼弧、下半冷色夜弧；太阳在轨道顶、月亮在底，
+             整组随游戏时间转动（06时太阳左地平、12时顶、18时右、午夜月亮顶） -->
+        <svg id="hud-clock" class="hud-clock is-day" viewBox="0 0 72 72" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="clock-gold" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffd58a"/><stop offset="1" stop-color="#b97a2e"/>
+            </linearGradient>
+            <linearGradient id="clock-day-arc" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#e07840"/><stop offset="0.5" stop-color="#ffd58a"/><stop offset="1" stop-color="#e07840"/>
+            </linearGradient>
+            <linearGradient id="clock-night-arc" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#3a5a96"/><stop offset="0.5" stop-color="#8fc7ff"/><stop offset="1" stop-color="#3a5a96"/>
+            </linearGradient>
+            <radialGradient id="clock-sun-face" cx="0.42" cy="0.38" r="0.75">
+              <stop offset="0" stop-color="#fff3d0"/><stop offset="0.55" stop-color="#ffd58a"/><stop offset="1" stop-color="#e89a3c"/>
+            </radialGradient>
+            <mask id="clock-moon-mask">
+              <circle cx="36" cy="59" r="6" fill="#fff"/>
+              <circle cx="39.6" cy="56.4" r="5.2" fill="#000"/>
+            </mask>
+          </defs>
+          <circle cx="36" cy="36" r="34" fill="rgba(8,12,20,0.82)" stroke="url(#clock-gold)" stroke-width="2"/>
+          <circle cx="36" cy="36" r="27.5" fill="none" stroke="rgba(255,213,138,0.18)" stroke-width="1"/>
+          <!-- 昼弧（上半）/ 夜弧（下半），半径 23 与日月轨道重合 -->
+          <path class="clock-arc-day" d="M13,36 A23,23 0 0 1 59,36" fill="none" stroke="url(#clock-day-arc)" stroke-width="5"/>
+          <path class="clock-arc-night" d="M59,36 A23,23 0 0 1 13,36" fill="none" stroke="url(#clock-night-arc)" stroke-width="5"/>
+          <!-- 地平线 -->
+          <line x1="9" y1="36" x2="63" y2="36" stroke="rgba(233,239,246,0.28)" stroke-width="1" stroke-dasharray="3 3"/>
+          <!-- 夜空星点（下半盘面） -->
+          <g fill="#cfe2ff">
+            <circle cx="24" cy="47" r="1" opacity="0.8"/><circle cx="48" cy="47" r="0.8" opacity="0.6"/>
+            <circle cx="29" cy="55" r="0.7" opacity="0.5"/><circle cx="44" cy="54" r="1" opacity="0.7"/>
+          </g>
+          <!-- 刻度：每 30° 一格，四正方向加长 -->
+          <g stroke="rgba(255,224,170,0.55)" stroke-width="1.4" stroke-linecap="round">
+            <line x1="50.5" y1="10.9" x2="52.3" y2="7.9"/><line x1="61.1" y1="21.5" x2="64.1" y2="19.8"/>
+            <line x1="61.1" y1="50.5" x2="64.1" y2="52.3"/><line x1="50.5" y1="61.1" x2="52.3" y2="64.1"/>
+            <line x1="21.5" y1="61.1" x2="19.8" y2="64.1"/><line x1="10.9" y1="50.5" x2="7.9" y2="52.3"/>
+            <line x1="10.9" y1="21.5" x2="7.9" y2="19.8"/><line x1="21.5" y1="10.9" x2="19.8" y2="7.9"/>
+          </g>
+          <g stroke="#ffd58a" stroke-width="2" stroke-linecap="round">
+            <line x1="36" y1="7" x2="36" y2="3.6"/><line x1="65" y1="36" x2="68.4" y2="36"/>
+            <line x1="36" y1="65" x2="36" y2="68.4"/><line x1="7" y1="36" x2="3.6" y2="36"/>
+          </g>
+          <!-- 日月轨道组：JS 按时间 rotate（初始 06:00，太阳在左地平） -->
+          <g id="clock-orbit" transform="rotate(-90 36 36)">
+            <g class="clock-sun">
+              <circle cx="36" cy="13" r="8.6" fill="#ffb84d" opacity="0.22"/>
+              <g stroke="#ffd58a" stroke-width="1.8" stroke-linecap="round">
+                <line x1="36" y1="6.6" x2="36" y2="4.6"/><line x1="36" y1="19.4" x2="36" y2="21.4"/>
+                <line x1="29.6" y1="13" x2="27.6" y2="13"/><line x1="42.4" y1="13" x2="44.4" y2="13"/>
+                <line x1="31.5" y1="8.5" x2="30.1" y2="7.1"/><line x1="40.5" y1="8.5" x2="41.9" y2="7.1"/>
+                <line x1="31.5" y1="17.5" x2="30.1" y2="18.9"/><line x1="40.5" y1="17.5" x2="41.9" y2="18.9"/>
+              </g>
+              <circle cx="36" cy="13" r="5" fill="url(#clock-sun-face)" stroke="#b97a2e" stroke-width="0.8"/>
+            </g>
+            <g class="clock-moon">
+              <circle cx="36" cy="59" r="8.2" fill="#9cc2ff" opacity="0.16"/>
+              <circle cx="36" cy="59" r="6" fill="#e8f0fc" mask="url(#clock-moon-mask)"/>
+            </g>
+          </g>
+          <!-- 指针：金针指太阳、蓝尾指月亮，与轨道组同角度转动 -->
+          <g id="clock-hand" transform="rotate(-90 36 36)">
+            <line x1="36" y1="36" x2="36" y2="43" stroke="#8fb6e8" stroke-width="1.8" stroke-linecap="round"/>
+            <line x1="36" y1="36" x2="36" y2="21" stroke="#ffd58a" stroke-width="2.4" stroke-linecap="round"/>
+            <polygon points="36,17.6 33.7,21.4 38.3,21.4" fill="#ffd58a"/>
+          </g>
+          <circle cx="36" cy="36" r="3.1" fill="url(#clock-gold)" stroke="#1c1206" stroke-width="0.8"/>
+          <circle cx="36" cy="36" r="1.1" fill="#1c1206"/>
+        </svg>
+        <div class="hud-clock-side">
+          <div class="phase-row">
+            <span id="hud-phase" class="phase-tag day">伪昼 · 布防</span>
+            <span id="hud-timer" class="hud-timer">06:00</span>
+            <span id="hud-remain" class="hud-remain">距入夜 12时</span>
+          </div>
+          <div class="phase-bar"><i id="hud-bar"></i><span id="hud-sun" class="hud-sun">☀</span></div>
         </div>
-        <div class="phase-bar"><i id="hud-bar"></i><span id="hud-sun" class="hud-sun">☀</span></div>
       </div>
 
       <div class="hud-right">
