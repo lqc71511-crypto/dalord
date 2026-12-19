@@ -279,6 +279,7 @@ DL.UI = {
       e.bpStats.innerHTML = rows.map(function (r) {
         return '<div class="bp-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>';
       }).join('');
+      e.bpUpgrade.disabled = false;
       e.bpUpgrade.textContent = upText;
       e.bpUpgrade.classList.toggle('off', !!upOff);
     }

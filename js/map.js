@@ -46,7 +46,15 @@ DL.Map = {
         }
       }
       var rich = rng() < 0.22;
-      var amount = Math.round(C.NODES[type].amount * (rich ? 1.75 : (0.85 + rng() * 0.4)));
+      // 天数衰减：越往后荒原越被搜刮干净，下限 0.55
+      var dayDecay = Math.max(0.55, 1 - (Math.max(1, state.day || 1) - 1) * 0.045);
+      // 距离富集：越远离营地越肥（上限 +50%）
+      var distN = Math.hypot(x - C.CORE_X, (y - C.CORE_Y) / 0.72);
+      var farBonus = 1 + Math.min(0.5,
+        Math.max(0, (distN - minD) / ((maxD - minD) || 1)) * 0.5);
+      var amount = Math.max(3, Math.round(
+        C.NODES[type].amount * dayDecay * farBonus * (rich ? 1.75 : (0.85 + rng() * 0.4))
+      ));
       state.nodes.push({
         type: type, x: x, y: y, rich: rich,
         remain: amount, max: amount, cd: 0, pulse: 0

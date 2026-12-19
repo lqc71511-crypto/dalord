@@ -395,6 +395,7 @@ DL.Game = {
         kept: !!s.visitor.kept, x: s.visitor.x, y: s.visitor.y, seed: s.visitor.seed
       } : null,
       victoryShown: !!s.victoryShown,
+      fuelDay: s._fuelDay || 0, fuelStatus: s.fuelStatus || null,
       playerHp: Math.ceil(s.player.hp),
       dayTimer: Math.max(0, s.dayTimer), playerX: Math.round(s.player.x), playerY: Math.round(s.player.y)
     };
@@ -438,6 +439,8 @@ DL.Game = {
       s.weather = { kind: d.weatherKind, name: wk.name, icon: wk.icon, desc: wk.desc };
     }
     s.victoryShown = !!d.victoryShown;
+    s._fuelDay = d.fuelDay || 0; // 读档不重复扣当天日耗（旧档无此字段=0，黎明存档读回会补扣一次）
+    s.fuelStatus = d.fuelStatus || null;
     if (d.playerHp) s.player.hp = Math.max(1, Math.min(s.player.maxHp, d.playerHp));
     s.buildings = [];
     (d.buildings || []).forEach(function (b) {

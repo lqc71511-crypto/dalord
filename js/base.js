@@ -140,7 +140,7 @@ DL.Base = {
     var bonus = 0;
     for (var i = 0; i < state.buildings.length; i++) {
       var b = state.buildings[i];
-      if (b.type === 'wall') bonus += DL.CONFIG.BUILD.wall.shieldBonus * (b.level || 1);
+      if (b.type === 'wall') bonus += DL.Upgrade.stat(b).shieldBonus;
     }
     var oldMax = state.shieldMax || DL.CONFIG.SHIELD_MAX_HP;
     var newMax = DL.CONFIG.SHIELD_MAX_HP + bonus;
@@ -151,20 +151,14 @@ DL.Base = {
   },
 
   maxHpFor: function (type, level) {
-    var base = DL.CONFIG.BUILD[type].hp;
-    return Math.round(base * [1, 1.55, 2.25][(level || 1) - 1]);
+    // 与 upgrade.js 同一公式，读档血量上限不跳变
+    return DL.Upgrade.stat({ type: type, level: level || 1 }).hp;
   },
 
   upgradeCost: function (state, b) {
-    if (!b || (b.level || 1) >= 3) return null;
-    var cfg = DL.CONFIG.BUILD[b.type];
-    var f = (b.level || 1) === 1 ? 0.85 : 1.45;
-    var disc = DL.Heroes.buffs(state).buildDiscount;
-    return {
-      wood: Math.ceil(cfg.wood * f * (1 - disc)),
-      stone: Math.ceil(cfg.stone * f * (1 - disc)),
-      scrap: Math.ceil((cfg.scrap + ((b.level || 1) === 2 ? 4 : 2)) * (1 - disc))
-    };
+    // 面板显示与实际扣费共用 upgrade.js 造价（含建造折扣）
+    if (!b || b === 'core') return null;
+    return DL.Upgrade.costFor(state, b);
   },
 
   upgrade: function (state, b) {
@@ -175,11 +169,7 @@ DL.Base = {
       DL.UI.toast(state, '升级材料不足：需要 木' + c.wood + ' 石' + c.stone + ' 诡石' + c.scrap);
       return false;
     }
-    this.pay(state, c);
-    var oldMax = b.maxHp;
-    b.level = (b.level || 1) + 1;
-    b.maxHp = this.maxHpFor(b.type, b.level);
-    b.hp = Math.min(b.maxHp, b.hp + (b.maxHp - oldMax));
+    if (!DL.Upgrade.doUpgrade(state, b)) return false;
     if (b.type === 'wall') this.syncShieldMax(state, true);
     DL.Audio.build();
     DL.Map.addSparks(state, b.x, b.y, '#ffcf7a', 12);
@@ -199,7 +189,7 @@ DL.Base = {
       rows.push(['索敌', { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode || 'near']]);
       rows.push(['作用', '罩内迎敌，自动射击']);
     } else if (b.type === 'wall') {
-      rows.push(['护罩上限', '+' + cfg.shieldBonus * lv]);
+      rows.push(['护罩上限', '+' + DL.Upgrade.stat(b).shieldBonus]);
       rows.push(['作用', '撑起庇护罩；罩破后诡物优先啃城墙']);
     } else if (b.type === 'cannon' || b.type === 'frost') {
       var ts2 = this.towerStats(state, b);
@@ -239,13 +229,14 @@ DL.Base = {
     var cfg = C.BUILD.tower;
     var lv = building ? (building.level || 1) : 1;
     var wm = DL.weatherMods(state);
-    var baseCfg = building && DL.CONFIG.BUILD[building.type] ? DL.CONFIG.BUILD[building.type] : cfg;
+    // 等级缩放只走 upgrade.js stat() 一次（旧 0.45/级等倍率已移除，防双重缩放）
+    var baseCfg = building && DL.CONFIG.BUILD[building.type] ? DL.Upgrade.stat(building) : cfg;
     return {
-      dmg: baseCfg.dmg * (1 + 0.45 * (lv - 1))
+      dmg: baseCfg.dmg
         * (1 + buffs.towerDmg + genLv * C.GEN_DMG + (state.towerDmgBonus || 0)),
       cd: baseCfg.cd / (1 + genLv * C.GEN_RATE) / (1 + 0.12 * (lv - 1)) * wm.towerCd,
-      range: (baseCfg.range + 14 * (lv - 1)) * wm.towerRange,
-      splash: baseCfg.splash ? baseCfg.splash * (1 + 0.18 * (lv - 1)) : 0,
+      range: baseCfg.range * wm.towerRange,
+      splash: baseCfg.splash || 0,
       slow: baseCfg.slow || 0, slowDur: baseCfg.slowDur || 0
     };
   },

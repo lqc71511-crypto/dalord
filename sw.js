@@ -1,17 +1,18 @@
 // sw.js —— PWA 离线缓存（添加到主屏幕后全屏、断网也能玩）
-// v6.0 更新策略（修「打开没变化」）：
+// v6.1 更新策略（修「打开没变化」）：
 // 旧版 cache-first 先给旧版、后台才更新，必须开两次才见新版。
 // 新版：代码类（html/js/css/manifest）network-first，有网必拿最新，
 // 断网才回退缓存；图片 cache-first。安装时 cache:'reload' 绕 HTTP 缓存预缓存；
 // 激活后把已打开的旧页面导航到带版本号的 URL，强制换新版（每版只跳一次）。
-var VERSION = '6.0';
-var CACHE = 'dalingzhu-v6-0';
+var VERSION = '6.1';
+var CACHE = 'dalingzhu-v6-1';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/characters.js',
+  './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/fuel.js', './js/upgrade.js', './js/characters.js',
   './js/map.js', './js/base.js', './js/combat.js', './js/ui.js',
   './js/vendor/three.min.js', './js/camp3d.js', './js/main.js',
   './assets/portrait_ash.jpg', './assets/portrait_lin.jpg', './assets/portrait_mo.jpg',
+  './assets/地面底图.jpg', './assets/诡火祭坛.png',
 ];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

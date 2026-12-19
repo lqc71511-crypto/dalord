@@ -38,15 +38,56 @@ DL.Combat = {
     if (state.tracers.length > 60) state.tracers.shift();
   },
 
+  _sectorOf: function (ang) {
+    var k = Math.round((ang + Math.PI / 2) / (Math.PI / 4));
+    return ((k % 8) + 8) % 8;
+  },
+
+  // 最薄防御扇区：按塔 DPS 加权，相邻扇区吃 42% 溢出
+  weakestSector: function (state) {
+    var C = DL.CONFIG;
+    var score = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (var b = 0; b < state.buildings.length; b++) {
+      var bd = state.buildings[b], def = DL.Upgrade.stat(bd);
+      if (!def) continue;
+      var k = this._sectorOf(Math.atan2(bd.y - C.CORE_Y, bd.x - C.CORE_X));
+      var dps = def.dmg ? def.dmg / (def.cd || 1) : 0;
+      if (bd.type === 'wall')  dps += 5;
+      if (bd.type === 'medic') dps += 1.5;
+      score[k] += dps;
+      score[(k + 1) % 8] += dps * 0.42;
+      score[(k + 7) % 8] += dps * 0.42;
+    }
+    var minK = 0, i;
+    for (i = 1; i < 8; i++) if (score[i] < score[minK]) minK = i;
+    var ties = [];
+    for (i = 0; i < 8; i++) if (score[i] <= score[minK] + 0.001) ties.push(i);
+    var pick = ties[Math.floor(Math.random() * ties.length)];
+    return { sector: pick, angle: -Math.PI / 2 + pick * Math.PI / 4, scores: score };
+  },
+
+  // 本只诡物从哪个角度来：45% 最薄处 / 30% 夜潮异象 / 25% 随机
+  _attackAngle: function (state) {
+    if (!state.wave) return null;
+    if (!state.wave._weak) state.wave._weak = this.weakestSector(state);
+    var roll = Math.random();
+    if (roll < 0.45) return state.wave._weak.angle;
+    if (roll < 0.75 && state.nightMod && state.nightMod.dirAngle !== undefined) {
+      return state.nightMod.dirAngle;
+    }
+    return null;
+  },
+
   spawnEnemy: function (state) {
     var C = DL.CONFIG;
     var w = state.wave;
     var type = w.queue[w.spawned];
     var st = DL.enemyStats(type, state.day);
     var x, y, pad = st.r + 6;
-    if (state.nightMod && Math.random() < 0.62) {
-      // 主攻方向：多数诡物从今夜主攻方位涌来（布防有重点）
-      var da = state.nightMod.dirAngle + (Math.random() - 0.5) * 1.15;
+    var aim = this._attackAngle(state);
+    if (aim !== null) {
+      // 主攻方向：最薄防御处 / 夜潮异象方位
+      var da = aim + (Math.random() - 0.5) * 1.15;
       var dd = Math.max(C.WORLD_W, C.WORLD_H) * 0.62;
       x = Math.max(-pad, Math.min(C.WORLD_W + pad, C.CORE_X + Math.cos(da) * dd));
       y = Math.max(-pad, Math.min(C.WORLD_H + pad, C.CORE_Y + Math.sin(da) * dd));
@@ -250,6 +291,8 @@ DL.Combat = {
 
   update: function (state, dt) {
     var C = DL.CONFIG;
+    DL.state = state;
+    if (DL.FUEL) DL.FUEL.update(state, dt);
     // 弹道衰减（昼夜都跑，避免残留）
     for (var t = state.tracers.length - 1; t >= 0; t--) {
       state.tracers[t].life -= dt;

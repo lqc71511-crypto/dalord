@@ -435,6 +435,7 @@ try {
   DL.Base.build(st7, 'wall', 2);
   assert.strictEqual(st7.shieldMax, shieldBefore + 35, '城墙应+35护罩上限');
   var wall7 = DL.Base.buildingAtSlot(st7, 2);
+  st7.wood = 300; st7.stone = 300; st7.scrap = 100; // v5.7 升级造价提高（Claude 1.7×）
   DL.Base.upgrade(st7, wall7);
   assert.strictEqual(st7.shieldMax, shieldBefore + 70, '城墙Lv2应+70护罩上限');
   assert.strictEqual(DL.CONFIG.BUILD.wall.name, '石砌城墙');

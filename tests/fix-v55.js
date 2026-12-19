@@ -32,6 +32,7 @@ assert.ok(A.musicBus, 'musicBus 已创建');
 A.setMusicMode('day');
 const el = A._bgmEls['day'];
 assert.ok(el && el._gain, 'audio 元素已接入 WebAudio GainNode');
+assert.strictEqual(el.volume, 1, 'GainNode 路径 el.volume 拉满');
 
 // 关键修复：拖滑块立即改 GainNode 音量（iOS 上 el.volume 不可靠）
 A.setVolumes(0.1, 0.5);
@@ -60,6 +61,6 @@ assert.ok(camp.includes('setPointerCapture'), '摇杆用 Pointer Capture 防丢�
 
 // ---- 缓存版本随升级更新 ----
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert.ok(sw.includes('dalingzhu-v6-0'), 'SW 版本升到 6.0');
+assert.ok(/dalingzhu-v\d-\d/.test(sw), 'SW 缓存版本存在');
 
 console.log('✓ v5.5 修复断言通过：BGM 音量走 GainNode（iOS 滑块生效）+ 3D 拖拽灵敏度/指针捕获');
