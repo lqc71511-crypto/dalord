@@ -1037,25 +1037,36 @@ DL.Base = {
       ctx.fill();
     }
     ctx.restore();
-    // 石圈：逐块石头（朝向/明暗/苔藓/雪顶/暖光面）
-    for (i = 0; i < 13; i++) {
-      var a = i / 13 * Math.PI * 2 + 0.14;
-      var sx2 = C.CORE_X + Math.cos(a) * 40, sy2 = C.CORE_Y + Math.sin(a) * 27 + 2;
-      ctx.save(); ctx.translate(sx2, sy2); ctx.rotate(a + Math.PI / 2);
-      var stoneG = ctx.createLinearGradient(-8, 0, 8, 0);
-      stoneG.addColorStop(0, '#79848f'); stoneG.addColorStop(0.55, '#525c68'); stoneG.addColorStop(1, '#343d49');
-      ctx.fillStyle = stoneG;
-      ctx.beginPath();
-      ctx.moveTo(-8, 4); ctx.lineTo(-7, -3.4); ctx.lineTo(-2.5, -6.4);
-      ctx.lineTo(4.5, -5.6); ctx.lineTo(8, -1); ctx.lineTo(7, 4.6);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,170,100,' + (0.10 + nb * 0.22) + ')';   // 朝火暖面
-      ctx.beginPath(); ctx.ellipse(0, 3.4, 6.4, 2, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(96,124,84,0.5)';
-      ctx.beginPath(); ctx.ellipse(-4.6, 2.6, 2.8, 1.4, 0.3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(238,246,252,0.8)';
-      ctx.beginPath(); ctx.ellipse(-1, -5.6, 4.4, 1.7, -0.12, 0, Math.PI * 2); ctx.fill();
+    // v6 高清祭坛贴图：八角石圈+雕刻+火盆（AI 素材），加载失败时降级为下方程序石圈。
+    var _altarTex = (DL.Assets && DL.Assets.img && DL.Assets.img.altar);
+    if (_altarTex && _altarTex.naturalWidth > 0 && ctx.drawImage) {
+      ctx.save();
+      ctx.globalAlpha = 0.96 - nb * 0.10;
+      // 俯视略压扁贴合地面透视；贴图中心对准祭坛，留程序火焰在上层跳动
+      var aw = 108, ah = 92;
+      ctx.drawImage(_altarTex, C.CORE_X - aw / 2, C.CORE_Y + 5 - ah / 2, aw, ah);
       ctx.restore();
+    } else {
+      // 石圈：逐块石头（朝向/明暗/苔藓/雪顶/暖光面）
+      for (i = 0; i < 13; i++) {
+        var a = i / 13 * Math.PI * 2 + 0.14;
+        var sx2 = C.CORE_X + Math.cos(a) * 40, sy2 = C.CORE_Y + Math.sin(a) * 27 + 2;
+        ctx.save(); ctx.translate(sx2, sy2); ctx.rotate(a + Math.PI / 2);
+        var stoneG = ctx.createLinearGradient(-8, 0, 8, 0);
+        stoneG.addColorStop(0, '#79848f'); stoneG.addColorStop(0.55, '#525c68'); stoneG.addColorStop(1, '#343d49');
+        ctx.fillStyle = stoneG;
+        ctx.beginPath();
+        ctx.moveTo(-8, 4); ctx.lineTo(-7, -3.4); ctx.lineTo(-2.5, -6.4);
+        ctx.lineTo(4.5, -5.6); ctx.lineTo(8, -1); ctx.lineTo(7, 4.6);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,170,100,' + (0.10 + nb * 0.22) + ')';   // 朝火暖面
+        ctx.beginPath(); ctx.ellipse(0, 3.4, 6.4, 2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(96,124,84,0.5)';
+        ctx.beginPath(); ctx.ellipse(-4.6, 2.6, 2.8, 1.4, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(238,246,252,0.8)';
+        ctx.beginPath(); ctx.ellipse(-1, -5.6, 4.4, 1.7, -0.12, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
     }
     // 诡石镶嵌（石圈间红晶，脉冲）
     for (i = 0; i < 6; i++) {
@@ -1074,26 +1085,28 @@ DL.Base = {
       ctx.moveTo(gx2, gy2 - 6.4); ctx.lineTo(gx2 + 1.9, gy2 - 1); ctx.lineTo(gx2, gy2 + 0.6);
       ctx.closePath(); ctx.fill();
     }
-    // 柴堆：交叉原木（树皮纹+年轮端面）
-    var logDefs = [[-16, 8, -0.5], [15, 9, 0.45], [-9, 12, 0.16], [10, 13, -0.2], [0, 15, 0.02]];
-    for (i = 0; i < logDefs.length; i++) {
-      var lg = logDefs[i];
-      ctx.save(); ctx.translate(C.CORE_X + lg[0], C.CORE_Y + lg[1]); ctx.rotate(lg[2]);
-      var logG = ctx.createLinearGradient(0, -4, 0, 4);
-      logG.addColorStop(0, '#6e4a2c'); logG.addColorStop(0.6, '#4a3018'); logG.addColorStop(1, '#2e1e10');
-      ctx.fillStyle = logG;
-      ctx.beginPath(); ctx.ellipse(0, 0, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(20,12,6,0.7)'; ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(-13, -1.6); ctx.quadraticCurveTo(0, -2.6, 13, -1.4);
-      ctx.moveTo(-13, 1.2); ctx.quadraticCurveTo(0, 0.2, 13, 1.4);
-      ctx.stroke();
-      ctx.fillStyle = '#c9a876';
-      ctx.beginPath(); ctx.ellipse(14.6, 0, 3, 3.9, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.ellipse(14.6, 0, 1.9, 2.6, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(14.6, 0, 0.9, 1.3, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
+    // 柴堆：交叉原木（树皮纹+年轮端面）——贴图模式跳过（贴图已含柴堆），降级时绘制
+    if (!_altarTex || !_altarTex.naturalWidth) {
+      var logDefs = [[-16, 8, -0.5], [15, 9, 0.45], [-9, 12, 0.16], [10, 13, -0.2], [0, 15, 0.02]];
+      for (i = 0; i < logDefs.length; i++) {
+        var lg = logDefs[i];
+        ctx.save(); ctx.translate(C.CORE_X + lg[0], C.CORE_Y + lg[1]); ctx.rotate(lg[2]);
+        var logG = ctx.createLinearGradient(0, -4, 0, 4);
+        logG.addColorStop(0, '#6e4a2c'); logG.addColorStop(0.6, '#4a3018'); logG.addColorStop(1, '#2e1e10');
+        ctx.fillStyle = logG;
+        ctx.beginPath(); ctx.ellipse(0, 0, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(20,12,6,0.7)'; ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-13, -1.6); ctx.quadraticCurveTo(0, -2.6, 13, -1.4);
+        ctx.moveTo(-13, 1.2); ctx.quadraticCurveTo(0, 0.2, 13, 1.4);
+        ctx.stroke();
+        ctx.fillStyle = '#c9a876';
+        ctx.beginPath(); ctx.ellipse(14.6, 0, 3, 3.9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.ellipse(14.6, 0, 1.9, 2.6, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(14.6, 0, 0.9, 1.3, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
     }
     // 火焰：多舌贝塞尔（外橙红/中金/内浅金/蓝芯），各舌错相摆动
     var fireH = (30 + coreRatio * 34) * (1 + nb * 0.14);
@@ -1113,6 +1126,8 @@ DL.Base = {
     ctx.globalCompositeOperation = 'lighter';
     // 火焰辉光底
     this._glow(ctx, C.CORE_X, C.CORE_Y - fireH * 0.34, fireH * 1.5, '255,150,60', 0.16 + nb * 0.22);
+    // 贴图模式下外层程序火焰半透明：贴图自带精美火焰，程序火焰只补动态
+    if (_altarTex && _altarTex.naturalWidth) ctx.globalAlpha = 0.42;
     for (var li = 0; li < layers.length; li++) {
       var lay = layers[li];
       for (var tj = 0; tj < tongues.length; tj++) {
@@ -1134,6 +1149,8 @@ DL.Base = {
         ctx.closePath(); ctx.fill();
       }
     }
+    // 蓝芯前恢复不透明度（蓝芯/火星是诡火标志，保持清晰）
+    if (_altarTex && _altarTex.naturalWidth) ctx.globalAlpha = 1;
     // 蓝芯（诡火标志）：根部幽蓝焰心
     var blueSway = Math.sin(t * 8.6) * 1.6;
     var blueG = ctx.createLinearGradient(C.CORE_X, C.CORE_Y + 10, C.CORE_X + blueSway, C.CORE_Y - fireH * 0.42);

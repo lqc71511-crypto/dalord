@@ -8,6 +8,9 @@ DL.Assets = {
   // v2 古代化：现代底图/主视觉/怪物概念图已停用，地形与场景全部程序绘制；
   // 仅保留三名角色立绘（文案已古代化，立绘待后续国漫风重绘）
   LIST: {
+    // v6 高清美术：地面质感底图 + 诡火祭坛贴图（加载失败自动降级为程序绘制）
+    ground: 'assets/地面底图.jpg',
+    altar: 'assets/诡火祭坛.png',
     ash: 'assets/portrait_ash.jpg',
     lin: 'assets/portrait_lin.jpg',
     mo: 'assets/portrait_mo.jpg',

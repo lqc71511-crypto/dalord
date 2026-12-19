@@ -60,6 +60,6 @@ assert.ok(camp.includes('setPointerCapture'), '摇杆用 Pointer Capture 防丢�
 
 // ---- 缓存版本随升级更新 ----
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert.ok(sw.includes('dalingzhu-v5-5'), 'SW 版本升到 5.5');
+assert.ok(sw.includes('dalingzhu-v6-0'), 'SW 版本升到 6.0');
 
 console.log('✓ v5.5 修复断言通过：BGM 音量走 GainNode（iOS 滑块生效）+ 3D 拖拽灵敏度/指针捕获');

@@ -685,6 +685,20 @@ DL.Map = {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
 
+    // v6 高清质感底层：AI 生成的裂纹冻土图铺底，保留上方程序分区/道路/雪堆层次。
+    // 未加载（测试/离线降级）时整段跳过，完全走原程序绘制。
+    var _tex = (DL.Assets && DL.Assets.img && DL.Assets.img.ground);
+    if (_tex && _tex.naturalWidth > 0 && ctx.drawImage) {
+      ctx.save();
+      // 白天保留较多质感，夜里压低让暖光与冷色分区主导
+      ctx.globalAlpha = 0.85 - nb * 0.28;
+      ctx.drawImage(_tex, 0, 0, C.WORLD_W, C.WORLD_H);
+      ctx.restore();
+      // 贴图偏冷，叠一层土黄调让它融入荒原基调（夜里转冷蓝）
+      ctx.fillStyle = nb > 0.5 ? 'rgba(20,30,52,0.20)' : 'rgba(74,58,36,0.22)';
+      ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
+    }
+
     // 干裂土地纹：种子固定的裂纹折线
     ctx.strokeStyle = 'rgba(30,24,16,' + (0.35 - nb * 0.12) + ')';
     ctx.lineWidth = 1.2;
@@ -983,11 +997,17 @@ DL.Map = {
     var coreRatio = Math.max(0.25, (state.coreHp || 100) / (state.coreMax || 120));
     var fr = (210 + nb * 130) * flick * (0.7 + coreRatio * 0.45);
     var fg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, 0, C.CORE_X, C.CORE_Y, fr);
-    fg.addColorStop(0, 'rgba(255,170,80,' + (0.16 + nb * 0.22) + ')');
-    fg.addColorStop(0.45, 'rgba(255,130,55,' + (0.07 + nb * 0.10) + ')');
+    fg.addColorStop(0, 'rgba(255,175,88,' + (0.28 + nb * 0.20) + ')');
+    fg.addColorStop(0.4, 'rgba(255,138,58,' + (0.13 + nb * 0.10) + ')');
     fg.addColorStop(1, 'rgba(255,110,40,0)');
     ctx.fillStyle = fg;
     ctx.fillRect(C.CORE_X - fr, C.CORE_Y - fr, fr * 2, fr * 2);
+    // v6 暖金高光晕：中心一圈柔和金光，强化"庇护所是荒原唯一暖源"的焦点
+    var hg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, 0, C.CORE_X, C.CORE_Y, 120);
+    hg.addColorStop(0, 'rgba(255,196,110,' + (0.12 + nb * 0.14) + ')');
+    hg.addColorStop(1, 'rgba(255,170,80,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(C.CORE_X - 120, C.CORE_Y - 120, 240, 240);
     // 林夜提灯小辉光
     if (state.player) {
       var pg = ctx.createRadialGradient(state.player.x, state.player.y - 8, 0, state.player.x, state.player.y - 8, 66);
@@ -1033,9 +1053,10 @@ DL.Map = {
       ctx.stroke(); ctx.restore(); ctx.lineCap = 'butt';
     }
     // 暗角：四角压暗，视线收束到营地（夜里更重）
-    var vg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, C.WORLD_H * 0.42, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.66);
-    vg.addColorStop(0, 'rgba(2,4,10,0)');
-    vg.addColorStop(1, 'rgba(2,4,10,' + (0.34 + nb * 0.3) + ')');
+    var vg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, C.WORLD_H * 0.40, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.64);
+    vg.addColorStop(0, 'rgba(4,10,26,0)');
+    vg.addColorStop(0.6, 'rgba(6,14,34,' + (0.10 + nb * 0.12) + ')');
+    vg.addColorStop(1, 'rgba(3,8,24,' + (0.44 + nb * 0.26) + ')');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
   },
