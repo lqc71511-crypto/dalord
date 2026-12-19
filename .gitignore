@@ -3,6 +3,8 @@
 
 # 美术原始大图与预览缩略图不入库（游戏只引用压缩后的 jpg）
 assets/*.png
+# 例外：诡火祭坛需要透明羽化边缘（JPG 不支持透明），必须入库
+!assets/诡火祭坛.png
 assets/preview/
 *.miora
 
