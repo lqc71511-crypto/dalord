@@ -108,6 +108,12 @@ DL.Map = {
         ctx.beginPath(); ctx.moveTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14); ctx.stroke();
         ctx.fillStyle = 'rgba(232,242,250,' + (0.8 - nb * 0.25) + ')';
         ctx.beginPath(); ctx.ellipse(-3, -17.5, 9, 3.4, -0.12, 0, Math.PI * 2); ctx.fill();
+        // 背风雪舌（东南侧）+ 岩面裂缝沿下厚边
+        ctx.fillStyle = 'rgba(214,226,238,' + (0.5 - nb * 0.18) + ')';
+        ctx.beginPath(); ctx.ellipse(15, 8.5, 13, 4, 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(16,20,26,0.7)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-16, 7); ctx.lineTo(-7, 5.4); ctx.lineTo(1, 7.2); ctx.lineTo(10, 8.4);
+        ctx.moveTo(-7, 5.4); ctx.lineTo(-4.6, 1.6); ctx.stroke();
       } else if (d.kind === 'ruin') {
         ctx.fillStyle = '#4c4438';
         ctx.fillRect(-20, -6, 40, 14);
@@ -120,8 +126,17 @@ DL.Map = {
         ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(-7, 8); ctx.moveTo(8, -22); ctx.lineTo(8, 8); ctx.stroke();
         ctx.fillStyle = 'rgba(232,242,250,' + (0.75 - nb * 0.25) + ')';
         ctx.fillRect(-21, -18.5, 15, 3); ctx.fillRect(7, -24.5, 14, 3);
-        ctx.fillStyle = 'rgba(255,176,90,' + (0.25 + nb * 0.5) + ')';
+        // 残垣窗洞只留暗缝+霜边：无暖光/无光圈，避免误认成可采集/可交互物
+        ctx.fillStyle = 'rgba(12,14,18,0.9)';
         ctx.fillRect(11, -14, 5, 7);
+        ctx.strokeStyle = 'rgba(226,234,240,' + (0.45 - nb * 0.15) + ')'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(10.4, -14.4); ctx.lineTo(16.6, -14.4); ctx.stroke();
+        // 石板裂缝沿厚边走：下缘厚边先裂，再向板面分叉
+        ctx.strokeStyle = 'rgba(20,16,12,0.75)'; ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-19, 7.4); ctx.lineTo(-11, 6.2); ctx.lineTo(-6, 7.6); ctx.lineTo(2, 6.4); ctx.lineTo(12, 7.5);
+        ctx.moveTo(-11, 6.2); ctx.lineTo(-9, 2.4); ctx.moveTo(2, 6.4); ctx.lineTo(4.4, 2.8);
+        ctx.stroke();
       } else if (d.kind === 'bones') {
         ctx.strokeStyle = 'rgba(222,212,188,' + (0.92 - nb * 0.2) + ')';
         ctx.lineWidth = 3; ctx.lineCap = 'round';
@@ -137,7 +152,9 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(21, 3, 7.5, 5.5, 0.3, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#14100c';
         ctx.beginPath(); ctx.arc(23.5, 1.5, 1.8, 0, Math.PI * 2); ctx.fill();
-      } else { // drift 雪丘
+      } else { // drift 背风雪堆：西北风把雪堆在东南背风面，尾巴向东南拖，霜脊同向
+        ctx.fillStyle = 'rgba(198,212,226,' + (0.35 - nb * 0.12) + ')';
+        ctx.beginPath(); ctx.ellipse(16, 6, 20, 6.5, 0.32, 0, Math.PI * 2); ctx.fill();
         var dg = ctx.createRadialGradient(-6, -4, 2, 0, 2, 30);
         dg.addColorStop(0, 'rgba(238,246,252,' + (0.85 - nb * 0.3) + ')');
         dg.addColorStop(1, 'rgba(190,205,220,' + (0.25 - nb * 0.1) + ')');
@@ -145,6 +162,14 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(0, 2, 29, 10.5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 - nb * 0.2) + ')'; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.ellipse(-4, -1, 17, 5.5, -0.08, Math.PI * 1.05, Math.PI * 1.8); ctx.stroke();
+        // 霜脊：短弧线一律西北→东南排布，给荒原一个统一风向
+        ctx.strokeStyle = 'rgba(240,248,255,' + (0.4 - nb * 0.15) + ')'; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (var fr3 = 0; fr3 < 4; fr3++) {
+          ctx.moveTo(-16 + fr3 * 8, -3 + fr3 * 2.2);
+          ctx.quadraticCurveTo(-11 + fr3 * 8, -5.4 + fr3 * 2.2, -5 + fr3 * 8, -2.4 + fr3 * 2.2);
+        }
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -424,15 +449,60 @@ DL.Map = {
       ctx.lineTo(pk[0] + 4, pk[1] + 8); ctx.lineTo(pk[0], pk[1] + 12); ctx.lineTo(pk[0] - 5, pk[1] + 7);
       ctx.closePath(); ctx.fill();
     });
-    // 石板路：南门 → 祭坛的踏石 + 环祭坛小径
-    for (i = 0; i < 11; i++) {
-      var py2 = C.CORE_Y + 52 + i * 26;
+    // 石板路：南门踏石引向诡火——越近火越暖、越远越冷；板有厚边，裂缝沿厚边走
+    for (i = 0; i < 12; i++) {
+      var py2 = C.CORE_Y + 42 + i * 24;
       var px2 = C.CORE_X + Math.sin(i * 1.15) * 9;
-      ctx.fillStyle = 'rgba(104,110,118,' + (0.75 - nb * 0.3) + ')';
-      ctx.beginPath(); ctx.ellipse(px2, py2, 15 - i * 0.5, 6.5, Math.sin(i) * 0.14, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(205,216,226,' + (0.28 - nb * 0.1) + ')';
-      ctx.beginPath(); ctx.ellipse(px2 - 4, py2 - 2, 7, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+      var pw2 = 15.5 - i * 0.45, warm2 = 1 - i / 12;
+      // 石间冻土裂缝（霜白描一边、暗裂描另一边，方向朝南门放射）
+      if (i > 0) {
+        ctx.strokeStyle = 'rgba(24,19,13,' + (0.5 - nb * 0.18) + ')'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(px2 - 13, py2 - 11); ctx.lineTo(px2 - 4, py2 - 13.5); ctx.lineTo(px2 + 5, py2 - 11.5); ctx.lineTo(px2 + 14, py2 - 13);
+        ctx.moveTo(px2 - 4, py2 - 13.5); ctx.lineTo(px2 - 7, py2 - 18);
+        ctx.moveTo(px2 + 5, py2 - 11.5); ctx.lineTo(px2 + 9, py2 - 17);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(222,234,244,' + (0.34 - nb * 0.1) + ')'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px2 - 13, py2 - 12.2); ctx.lineTo(px2 - 4, py2 - 14.7); ctx.lineTo(px2 + 5, py2 - 12.7); ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      // 厚边（下缘暗面）→ 板面（近火暖灰、远门冷灰）→ 北缘霜脊
+      ctx.fillStyle = 'rgba(38,42,50,' + (0.85 - nb * 0.25) + ')';
+      ctx.beginPath(); ctx.ellipse(px2, py2 + 2.6, pw2, 6.4, Math.sin(i) * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(' + Math.round(104 + warm2 * 52) + ',' + Math.round(108 + warm2 * 30) + ',' +
+        Math.round(118 - warm2 * 26) + ',' + (0.88 - nb * 0.28) + ')';
+      ctx.beginPath(); ctx.ellipse(px2, py2, pw2, 6.4, Math.sin(i) * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(28,30,36,' + (0.65 - nb * 0.2) + ')'; ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(px2 - pw2 * 0.82, py2 + 3.4);
+      ctx.lineTo(px2 - pw2 * 0.3, py2 + 5.2); ctx.lineTo(px2 + pw2 * 0.18, py2 + 4.2); ctx.lineTo(px2 + pw2 * 0.8, py2 + 3.2);
+      ctx.moveTo(px2 - pw2 * 0.3, py2 + 5.2); ctx.lineTo(px2 - pw2 * 0.16, py2 + 1.4);
+      ctx.moveTo(px2 + pw2 * 0.18, py2 + 4.2); ctx.lineTo(px2 + pw2 * 0.34, py2 + 0.8);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(235,244,252,' + (0.38 - nb * 0.12) + ')'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(px2, py2 - 0.6, pw2 * 0.88, 5.6, Math.sin(i) * 0.12, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+      ctx.lineCap = 'butt';
+      if (warm2 > 0.45) { // 近火三块石面吃到暖光
+        ctx.fillStyle = 'rgba(255,176,90,' + ((warm2 - 0.45) * 0.4 * (0.55 + nb * 0.45)) + ')';
+        ctx.beginPath(); ctx.ellipse(px2 - 3, py2 - 1.6, pw2 * 0.55, 3.4, -0.15, 0, Math.PI * 2); ctx.fill();
+      }
     }
+    // 背风雪堆沿篱笆东南弧积聚（西北风）+ 霜脊方向统一向东南
+    ctx.save(); ctx.lineCap = 'round';
+    for (i = 0; i < 15; i++) {
+      var la2 = -0.25 + i * 0.19;                    // 东→南→西南弧（背风侧）
+      var lx2 = C.CORE_X + Math.cos(la2) * (fenceR + 13 + (i % 3) * 5);
+      var ly2 = C.CORE_Y + Math.sin(la2) * (fenceR + 13) * 0.94 + 5;
+      if (Math.abs(la2 - Math.PI / 2) < 0.16) continue; // 南门踏石不被雪埋
+      ctx.fillStyle = 'rgba(206,220,234,' + (0.34 - nb * 0.12) + ')';
+      ctx.beginPath(); ctx.ellipse(lx2 + 7, ly2 + 4, 21, 6.4, la2 + 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(240,248,255,' + (0.42 - nb * 0.14) + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(lx2 - 9, ly2 - 2); ctx.quadraticCurveTo(lx2 + 2, ly2 - 5.5, lx2 + 13, ly2 + 1.5);
+      ctx.moveTo(lx2 - 4, ly2 + 3); ctx.quadraticCurveTo(lx2 + 6, ly2, lx2 + 16, ly2 + 5.5);
+      ctx.stroke();
+    }
+    ctx.restore();
     ctx.strokeStyle = 'rgba(170,148,108,' + (0.20 - nb * 0.08) + ')';
     ctx.lineWidth = 13; ctx.setLineDash([9, 7]);
     ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, 140, 140 * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
@@ -704,9 +774,30 @@ DL.Map = {
         ctx.beginPath(); ctx.arc(-22 + ti2 * 5.5, -1.6, 2.2, Math.PI, 0); ctx.fill();
       }
       ctx.fillStyle = '#4a3421'; ctx.fillRect(-25, -2.4, 50, 4.8);
-      ctx.fillStyle = 'rgba(226,234,240,0.75)';
-      ctx.beginPath(); ctx.ellipse(-13, -10, 11, 4.4, -0.25, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(15, 10, 9, 3.8, 0.2, 0, Math.PI * 2); ctx.fill();
+      // 屋脊梁木纹顺梁长走（横纹），与墙板竖纹区分构件
+      ctx.strokeStyle = 'rgba(214,178,120,0.4)'; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-24, -1.2); ctx.quadraticCurveTo(0, -0.2, 24, -1.4);
+      ctx.moveTo(-24, 1.1); ctx.quadraticCurveTo(2, 2, 24, 0.9);
+      ctx.stroke();
+      // 屋顶积雪顺坡：脊上最厚，雪舌沿坡面下滑向檐口收细，檐口挂冰凌
+      ctx.fillStyle = 'rgba(232,240,248,0.66)';
+      ctx.beginPath(); ctx.ellipse(0, -2.2, 24, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(232,240,248,0.4)'; ctx.lineCap = 'round';
+      for (var sn2 = -4; sn2 <= 4; sn2++) {
+        if (sn2 === 1 || sn2 === -3) continue;       // 留化雪露草处，雪不是整片贴图
+        ctx.lineWidth = 2.5 - Math.abs(sn2) * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(sn2 * 5.6, -3.4); ctx.lineTo(sn2 * 6.8, -13.5);   // 北坡雪舌
+        ctx.moveTo(sn2 * 5.6 + 2, 1.6); ctx.lineTo(sn2 * 6.8 + 2.4, 13.8); // 南坡雪舌
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      ctx.fillStyle = 'rgba(205,228,244,0.85)';
+      for (var ic2 = 0; ic2 < 6; ic2++) {
+        var icx = -24 + ic2 * 9.6;
+        ctx.beginPath(); ctx.moveTo(icx, 17.6); ctx.lineTo(icx + 1.7, 17.6); ctx.lineTo(icx + 0.85, 21.5 + (ic2 % 3)); ctx.closePath(); ctx.fill();
+      }
       // 暖窗（十字窗棂）+ 木门
       ctx.fillStyle = '#ffc06a'; ctx.fillRect(9, 11, 8, 6);
       ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1.2; ctx.strokeRect(9, 11, 8, 6);
@@ -714,6 +805,17 @@ DL.Map = {
       ctx.fillStyle = '#3c2a18'; ctx.fillRect(-17, 6, 9, 11);
       ctx.strokeStyle = '#241708'; ctx.strokeRect(-17, 6, 9, 11);
       ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(-9.6, 11.5, 1.2, 0, Math.PI * 2); ctx.fill();
+      // 门板木纹顺门高竖走 + 门闩横木纹横走；旧铁铰链冷反光 vs 皮拉手哑光
+      ctx.strokeStyle = 'rgba(140,104,64,0.55)'; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-14.6, 6.6); ctx.quadraticCurveTo(-13.8, 11, -14.8, 16.4);
+      ctx.moveTo(-11.4, 6.6); ctx.quadraticCurveTo(-10.8, 11, -11.6, 16.4);
+      ctx.moveTo(-16.6, 9.2); ctx.lineTo(-8.6, 9.2);
+      ctx.stroke();
+      ctx.fillStyle = '#39424e'; ctx.fillRect(-17, 7.4, 3.4, 1.5); ctx.fillRect(-17, 14.2, 3.4, 1.5);
+      ctx.fillStyle = 'rgba(214,230,244,0.85)'; ctx.fillRect(-17, 7.4, 3.4, 0.55); ctx.fillRect(-17, 14.2, 3.4, 0.55);
+      ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-9.6, 12.4); ctx.quadraticCurveTo(-8.4, 14.4, -9.8, 15.6); ctx.stroke(); ctx.lineCap = 'butt';
       // 石烟囱
       ctx.fillStyle = '#5a6068'; ctx.fillRect(15, -15, 7, 9);
       ctx.fillStyle = '#454b54'; ctx.fillRect(14, -16.5, 9, 2.6);
@@ -753,8 +855,26 @@ DL.Map = {
         var a = i / 6 * Math.PI * 2;
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23); ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(226,234,240,0.6)';
-      ctx.beginPath(); ctx.ellipse(-8, -10, 8, 4, -0.5, 0, Math.PI * 2); ctx.fill();
+      // 帐顶积雪顺锥面放射下滑（近顶厚、向裙边收细），东南背风裙边堆雪
+      ctx.fillStyle = 'rgba(232,240,248,0.55)';
+      ctx.beginPath(); ctx.ellipse(0, -1, 7.6, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(232,240,248,0.34)'; ctx.lineCap = 'round';
+      for (var ts3 = 0; ts3 < 7; ts3++) {
+        var tsa = ts3 / 7 * Math.PI * 2 + 0.4;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(tsa) * 6, Math.sin(tsa) * 4.6);
+        ctx.lineTo(Math.cos(tsa) * 19, Math.sin(tsa) * 19);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      ctx.fillStyle = 'rgba(214,226,238,0.6)';
+      ctx.beginPath(); ctx.ellipse(15, 13, 12, 4.6, 0.6, 0, Math.PI * 2); ctx.fill();
+      // 皮绳系带（哑光暖棕+针脚，无金属高光）压住毛边织物帐裙
+      ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 20.5, 0.25, 2.75); ctx.stroke();
+      ctx.strokeStyle = 'rgba(232,214,178,0.75)'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2.4]);
+      ctx.beginPath(); ctx.arc(0, 0, 20.5, 0.25, 2.75); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#ffb45e';   // 帐口暖光
       ctx.beginPath(); ctx.moveTo(-5, 21); ctx.lineTo(0, 9); ctx.lineTo(5, 21); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#4a3421'; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
@@ -787,6 +907,10 @@ DL.Map = {
         ctx.strokeStyle = '#2e333b'; ctx.lineWidth = 1.7;
         ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 6.8, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 3.6, 0, Math.PI * 2); ctx.stroke();
+        // 旧铁箍冷色窄高光（西北受光）——与皮革的哑光暖面一眼分开
+        ctx.strokeStyle = 'rgba(214,230,244,0.9)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 6.8, Math.PI * 1.08, Math.PI * 1.52); ctx.stroke();
+        ctx.lineCap = 'butt';
         ctx.fillStyle = 'rgba(226,234,240,0.55)';
         ctx.beginPath(); ctx.ellipse(x + o[0] - 2, y + o[1] - 3, 4.5, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
       });
@@ -801,7 +925,14 @@ DL.Map = {
         ctx.fillStyle = '#c9a876'; ctx.beginPath(); ctx.arc(lx, ly, 2.7, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(90,64,36,0.8)'; ctx.lineWidth = 0.8;
         ctx.beginPath(); ctx.arc(lx, ly, 1.4, 0, Math.PI * 2); ctx.stroke();
+        // 树皮裂纹顺原木轴向（截面外圈短弧），年轮只在截面内
+        ctx.strokeStyle = 'rgba(24,16,9,0.8)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.arc(lx, ly, 4.1, 0.5, 1.7); ctx.stroke();
+        ctx.beginPath(); ctx.arc(lx, ly, 4.1, 3.4, 4.5); ctx.stroke();
       }
+      // 柴堆背风侧（东南）压雪，雪不盖截面年轮
+      ctx.fillStyle = 'rgba(226,236,246,0.55)';
+      ctx.beginPath(); ctx.ellipse(14, 11, 15, 4.2, 0.25, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     function well(x, y) {
@@ -836,6 +967,18 @@ DL.Map = {
         ctx.fillStyle = '#4a3018'; ctx.fillRect(-20 + (l % 2) * 4, -10 + l * 5.5, 34, 4.4);
         ctx.fillStyle = '#c9a876'; ctx.beginPath(); ctx.arc(15 + (l % 2) * 4, -7.8 + l * 5.5, 2.4, 0, Math.PI * 2); ctx.fill();
       }
+      // 车板木纹顺板长（横走）+ 皮绳捆柴（哑光+针脚，压在原木上）
+      ctx.strokeStyle = 'rgba(46,30,16,0.6)'; ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-22, -9); ctx.quadraticCurveTo(-2, -10.4, 16, -9.2);
+      ctx.moveTo(-22, 9.4); ctx.quadraticCurveTo(-2, 8.2, 16, 9.6);
+      ctx.stroke();
+      [-13, 8].forEach(function (sx4) {
+        ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(sx4, -13); ctx.lineTo(sx4, 13); ctx.stroke();
+        ctx.strokeStyle = 'rgba(232,214,178,0.8)'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2.2]);
+        ctx.beginPath(); ctx.moveTo(sx4, -13); ctx.lineTo(sx4, 13); ctx.stroke(); ctx.setLineDash([]);
+      });
       ctx.strokeStyle = '#43301e'; ctx.lineWidth = 3.4;
       [-16, 16].forEach(function (wy) {
         ctx.beginPath(); ctx.arc(-6, wy, 8, 0, Math.PI * 2); ctx.stroke();
@@ -933,6 +1076,84 @@ DL.Map = {
     [[-122, -104], [122, -104], [-122, 96], [122, 96]].forEach(function (fp, fi) {
       flag(cx + fp[0], cy + fp[1], fi * 1.3);
     });
+    // ---- 南门：风化门柱 + 破边拒马 + 风标（风向西北→东南，与霜脊/背风雪一致）----
+    (function southGate() {
+      var gy = cy + (C.SHIELD_RADIUS - 14) * 0.94;   // 篱笆南门缺口处
+      [-30, 30].forEach(function (gx) {
+        shadow(cx + gx, gy + 4, 10, 4);
+        // 门柱：竖木纹顺柱身 + 柱顶斜切露年轮 + 柱脚背风雪
+        ctx.fillStyle = gx < 0 ? '#5d4026' : '#54381f';
+        ctx.fillRect(cx + gx - 3.6, gy - 34, 7.2, 40);
+        ctx.strokeStyle = 'rgba(30,20,11,0.7)'; ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(cx + gx - 1.6, gy - 32); ctx.quadraticCurveTo(cx + gx - 0.8, gy - 14, cx + gx - 1.8, gy + 4);
+        ctx.moveTo(cx + gx + 1.7, gy - 32); ctx.quadraticCurveTo(cx + gx + 2.4, gy - 16, cx + gx + 1.5, gy + 4);
+        ctx.stroke();
+        ctx.fillStyle = '#c9a876';
+        ctx.beginPath(); ctx.ellipse(cx + gx, gy - 34, 3.8, 1.7, gx < 0 ? -0.16 : 0.16, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(90,64,36,0.85)'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.ellipse(cx + gx, gy - 34, 2.1, 0.95, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(226,236,246,0.75)';
+        ctx.beginPath(); ctx.ellipse(cx + gx + 6, gy + 6.5, 9.5, 3.4, 0.35, 0, Math.PI * 2); ctx.fill();
+        // 旧铁箍（冷高光）+ 皮绳（哑光针脚）各一道，材质分开
+        ctx.fillStyle = '#333943'; ctx.fillRect(cx + gx - 4, gy - 24, 8, 3);
+        ctx.fillStyle = 'rgba(214,230,244,0.9)'; ctx.fillRect(cx + gx - 4, gy - 24, 8, 0.9);
+        ctx.fillStyle = '#5a3d28'; ctx.fillRect(cx + gx - 4, gy - 10, 8, 2.6);
+        ctx.strokeStyle = 'rgba(232,214,178,0.8)'; ctx.lineWidth = 0.7; ctx.setLineDash([1.8, 1.8]);
+        ctx.beginPath(); ctx.moveTo(cx + gx - 4, gy - 8.7); ctx.lineTo(cx + gx + 4, gy - 8.7); ctx.stroke(); ctx.setLineDash([]);
+      });
+      // 横梁（木纹顺梁）+ 破边：右端朽断垂下一截毛边织物帘
+      ctx.fillStyle = '#4e3520'; ctx.fillRect(cx - 34, gy - 33, 68, 5.4);
+      ctx.strokeStyle = 'rgba(190,150,96,0.45)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(cx - 33, gy - 30.6); ctx.quadraticCurveTo(cx, gy - 29.6, cx + 33, gy - 30.8); ctx.stroke();
+      ctx.fillStyle = 'rgba(226,236,246,0.8)'; ctx.fillRect(cx - 34, gy - 35, 68, 2.2);
+      var sway2 = Math.sin(t * 2.6) * 2.4;
+      ctx.fillStyle = '#7a5a44';
+      ctx.beginPath();
+      ctx.moveTo(cx + 19, gy - 27.6); ctx.lineTo(cx + 32, gy - 27.6);
+      ctx.lineTo(cx + 30 + sway2, gy - 13); ctx.lineTo(cx + 25 + sway2, gy - 17);
+      ctx.lineTo(cx + 21 + sway2 * 0.6, gy - 12.5);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(230,220,195,0.55)'; ctx.fillRect(cx + 23, gy - 22, 4.4, 3.6);
+      // 风标：旧铜箭头顺风指向东南、破布尾向西北抖（铜面暖反光，不同于铁的冷光）
+      var va = 0.62 + Math.sin(t * 1.9) * 0.14 + Math.sin(t * 5.3) * 0.03;
+      ctx.save(); ctx.translate(cx - 30, gy - 38); ctx.rotate(va);
+      ctx.strokeStyle = '#8a6a34'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(13, 0); ctx.stroke();
+      ctx.fillStyle = '#c9973f';
+      ctx.beginPath(); ctx.moveTo(13, -3.6); ctx.lineTo(20, 0); ctx.lineTo(13, 3.6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,226,170,0.95)'; ctx.fillRect(12.6, -3.4, 4.6, 1.1);
+      ctx.fillStyle = '#7e3a32';
+      ctx.beginPath(); ctx.moveTo(-13, -3); ctx.lineTo(-20, -1 + Math.sin(t * 7) * 1.6); ctx.lineTo(-13, 3); ctx.closePath(); ctx.fill();
+      ctx.restore(); ctx.lineCap = 'butt';
+      // 破边拒马：削尖木桩斜指罩外、两根已断（纯防御装饰，贴篱笆、无光圈不误认采集物）
+      for (var sp5 = -3; sp5 <= 3; sp5++) {
+        if (sp5 === 0) continue;
+        var sx5 = cx + sp5 * 17, broken5 = (sp5 === -2 || sp5 === 3);
+        ctx.strokeStyle = broken5 ? '#4a3421' : '#5d4026';
+        ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx5, gy + 15);
+        ctx.lineTo(sx5 + sp5 * 1.6, gy + (broken5 ? 4 : -7));
+        ctx.stroke(); ctx.lineCap = 'butt';
+        if (!broken5) {
+          ctx.fillStyle = '#c9a876';
+          ctx.beginPath();
+          ctx.moveTo(sx5 + sp5 * 1.6 - 1.9, gy - 6); ctx.lineTo(sx5 + sp5 * 1.6 + 1.9, gy - 6);
+          ctx.lineTo(sx5 + sp5 * 1.6, gy - 11.5); ctx.closePath(); ctx.fill();
+        }
+      }
+      // 门外霜脊：短弧一律西北→东南，把视线/风向引回踏石
+      ctx.strokeStyle = 'rgba(235,244,252,' + (0.4 - nb * 0.14) + ')';
+      ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (var fg5 = 0; fg5 < 7; fg5++) {
+        var fx5 = cx - 66 + fg5 * 21, fy5 = gy + 26 + (fg5 % 3) * 13;
+        ctx.moveTo(fx5, fy5);
+        ctx.quadraticCurveTo(fx5 + 8, fy5 - 3.4, fx5 + 16, fy5 + 3.2);
+      }
+      ctx.stroke(); ctx.lineCap = 'butt';
+    })();
     // ---- 流民小人：围火而坐 + 环营走动（2D 不显示名字，画面简洁；3D 才有名字牌） ----
     var robeCols = ['#c96a2b', '#4a5a6e', '#7a6a4a', '#5c4a3a', '#6e5a3a', '#4a4e3a', '#5a4a6e', '#3a4a5c'];
     function person(x, y, col, seated, faceA, variant) {
@@ -942,10 +1163,14 @@ DL.Map = {
       var skins = ['#e0b48c', '#c98f5f', '#eec39b', '#d9a878', '#c98f5f', '#e0b48c', '#b57e52', '#eec39b'];
       var skin = skins[v % skins.length];
       var walkPh = Math.sin(t * 7 + v * 2.1);
-      shadow(x, y + 5, 9.5, 3.4);
+      // 三类剪影（2D 不显示名字，靠体型辨认）：瘦窄匠人 / 矮小孩童 / 披肩守夜人
+      var arch = (v % 3 === 2) ? 'child' : (v % 3 === 0 ? 'watch' : 'artisan');
+      shadow(x, y + 5, arch === 'child' ? 7.5 : (arch === 'watch' ? 11 : 8.6), 3.4);
       ctx.save(); ctx.translate(x, y);
       var flipP = Math.cos(faceA || 0) < -0.2 ? -1 : 1;
-      ctx.scale(flipP, 1);
+      if (arch === 'artisan') ctx.scale(flipP * 0.84, 1.07);       // 瘦窄高挑
+      else if (arch === 'child') ctx.scale(flipP * 0.9, 0.74);     // 矮小（头另放大）
+      else ctx.scale(flipP * 1.14, 1.0);                           // 守夜人宽肩披肩
       var topY = seated ? -6 : -10;
       // 腿与布鞋（走动交替，坐时盘腿）
       if (!seated) {
@@ -957,10 +1182,33 @@ DL.Map = {
         ctx.fillStyle = '#241a10';
         ctx.beginPath(); ctx.ellipse(-2.6 + walkPh * 3.4, 11.2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.ellipse(3.6 - walkPh * 3.4, 11.2, 3, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (arch === 'artisan') {
+        // 匠人坐石墩：臀贴石面、双脚平踏地面（接触点不悬空）
+        ctx.fillStyle = '#565d66';
+        ctx.beginPath(); ctx.ellipse(0, 9.6, 7.6, 3.1, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(24,28,34,0.7)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-6.4, 10.6); ctx.lineTo(-2, 11.8); ctx.lineTo(3, 11); ctx.lineTo(6.6, 10.4); ctx.stroke();
+        ctx.strokeStyle = '#33291d'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-3.4, 5); ctx.lineTo(-5.6, 8.6); ctx.lineTo(-5.4, 11.6);
+        ctx.moveTo(3.6, 5); ctx.lineTo(5.8, 8.6); ctx.lineTo(6, 11.6);
+        ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = '#241a10';
+        ctx.beginPath(); ctx.ellipse(-4.6, 12.2, 3.1, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(6.8, 12.2, 3.1, 1.5, 0, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.fillStyle = '#3a2f22';
-        ctx.beginPath(); ctx.ellipse(-4.4, 8, 4.6, 2.4, 0.35, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(4.4, 8, 4.6, 2.4, -0.35, 0, Math.PI * 2); ctx.fill();
+        // 守夜人/孩童蹲姿：膝外张、脚跟离地脚尖撑地、臀近脚跟
+        ctx.strokeStyle = '#33291d'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-2.6, 4.6); ctx.lineTo(-7.2, 7.6); ctx.lineTo(-5.6, 11.4);
+        ctx.moveTo(2.8, 4.6); ctx.lineTo(7.4, 7.6); ctx.lineTo(6, 11.4);
+        ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = '#241a10';
+        ctx.beginPath(); ctx.ellipse(-4.4, 12, 3.2, 1.5, -0.28, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(7.2, 12, 3.2, 1.5, -0.28, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(226,236,246,0.5)';   // 脚尖前雪被踩实
+        ctx.beginPath(); ctx.ellipse(-1.6, 12.6, 2.6, 1, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(9.8, 12.6, 2.6, 1, 0, 0, Math.PI * 2); ctx.fill();
       }
       // 长袍（渐变+下摆破边+衣纹+补丁）
       var robeG = ctx.createLinearGradient(-7, topY, 7, 9);
@@ -997,22 +1245,115 @@ DL.Map = {
       ctx.strokeStyle = '#8a6a3e'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(3.4, 3.9); ctx.quadraticCurveTo(4.4, 6.4, 3.6, 8.2); ctx.stroke();
       ctx.lineCap = 'butt';
-      // 手臂（坐时伸向篝火取暖，走时摆动）+ 手
-      var armSw = seated ? Math.sin(t * 1.7 + v) * 0.7 : walkPh * 2.6;
-      ctx.strokeStyle = col; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+      // 腰包（旧皮哑光+翻盖针脚+铜扣暖点）：匠人工具包最大、孩童最小
+      var pouchW = arch === 'artisan' ? 5.2 : (arch === 'child' ? 3.6 : 4.4);
+      ctx.fillStyle = '#5a3d28';
       ctx.beginPath();
-      if (seated) {
-        ctx.moveTo(-4.6, topY + 3.4); ctx.quadraticCurveTo(-6.4, 1.5, -3.4, 4.6 + armSw * 0.4);
-        ctx.moveTo(4.6, topY + 3.4); ctx.quadraticCurveTo(6.6, 1.5, 3.8, 4.6 - armSw * 0.4);
-      } else {
-        ctx.moveTo(-4.8, topY + 3.4); ctx.lineTo(-6.6, 1 + armSw);
-        ctx.moveTo(4.8, topY + 3.4); ctx.lineTo(6.6, 1 - armSw);
+      ctx.moveTo(-5.8, 3.6); ctx.lineTo(-5.8 + pouchW, 3.6);
+      ctx.lineTo(-5.4 + pouchW, 8); ctx.quadraticCurveTo(-5.8 + pouchW / 2, 9, -5.4, 8);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#6e4c30'; ctx.fillRect(-5.8, 3.6, pouchW, 1.9);
+      ctx.strokeStyle = 'rgba(232,214,178,0.8)'; ctx.lineWidth = 0.7; ctx.setLineDash([1.6, 1.6]);
+      ctx.beginPath(); ctx.moveTo(-5.6, 5.5); ctx.lineTo(-6 + pouchW, 5.5); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(-5.8 + pouchW / 2, 5.9, 0.85, 0, Math.PI * 2); ctx.fill();
+      if (arch === 'watch') {
+        // 守夜人披肩：毛边织物覆双肩垂到腰，雪压肩头、破边齿口
+        var shawlG = ctx.createLinearGradient(-8, topY, 8, 4);
+        shawlG.addColorStop(0, '#4c4438'); shawlG.addColorStop(0.55, '#3c352b'); shawlG.addColorStop(1, '#29241d');
+        ctx.fillStyle = shawlG;
+        ctx.beginPath();
+        ctx.moveTo(-2.6, topY - 0.6);
+        ctx.quadraticCurveTo(-8.6, topY + 1.6, -8.8, 3.4);
+        ctx.lineTo(-6.2, 2.2); ctx.lineTo(-4, 4.2); ctx.lineTo(-1.4, 2.6);
+        ctx.lineTo(1.2, 4.4); ctx.lineTo(3.8, 2.6); ctx.lineTo(6.2, 4.2); ctx.lineTo(8.8, 3.2);
+        ctx.quadraticCurveTo(8.6, topY + 1.6, 2.8, topY - 0.6);
+        ctx.quadraticCurveTo(0, topY + 2.2, -2.6, topY - 0.6);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(190,170,140,0.5)'; ctx.lineWidth = 0.9; ctx.setLineDash([2.2, 2]);
+        ctx.beginPath(); ctx.moveTo(-8.2, 1.6); ctx.quadraticCurveTo(0, 4.6, 8.2, 1.6); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(232,240,248,0.7)';
+        ctx.beginPath(); ctx.ellipse(-5.6, topY + 1.2, 3.6, 1.5, -0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(5.8, topY + 1.2, 3.4, 1.4, 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#8a6a34';   // 披肩铜别针（暖反光）
+        ctx.beginPath(); ctx.arc(0.2, topY + 3.4, 1.25, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,226,170,0.95)'; ctx.fillRect(-0.6, topY + 2.7, 1.5, 0.6);
       }
+      // 手臂+道具贴手：先算双手坐标，道具握柄穿过手心，再画手压住握柄
+      var armSw = seated ? Math.sin(t * 1.7 + v) * 0.7 : walkPh * 2.6;
+      var hx1, hy1, hx2, hy2;   // 左手 / 右手（本地坐标，+x 为朝向）
+      if (arch === 'child' && !seated) {          // 孩童搂柴：双手托在柴捆下
+        hx1 = -2.6; hy1 = 3.4 + Math.abs(walkPh) * 0.5; hx2 = 4.6; hy2 = 3.2 + Math.abs(walkPh) * 0.5;
+      } else if (seated) {
+        hx1 = -3.2; hy1 = 5.2 + armSw * 0.4; hx2 = 4; hy2 = 5.2 - armSw * 0.4;
+      } else {
+        hx1 = -6.6; hy1 = 1.8 + armSw; hx2 = 6.6; hy2 = 1.8 - armSw;
+      }
+      if (arch === 'watch') { hx2 = 7.6; hy2 = seated ? 3.4 : 0.6; }  // 右手握矛定点
+      ctx.strokeStyle = col; ctx.lineWidth = arch === 'child' ? 3 : 3.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4.6, topY + 3.4); ctx.quadraticCurveTo(-6.6, (topY + hy1) / 2 + 1, hx1, hy1);
+      ctx.moveTo(4.6, topY + 3.4); ctx.quadraticCurveTo(6.8, (topY + hy2) / 2 + 1, hx2, hy2);
       ctx.stroke(); ctx.lineCap = 'butt';
+      // 旧皮护腕（哑光+绑绳）：守夜人双腕、匠人右腕，贴在手腕处
+      function wristGuard(hx, hy) {
+        ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(hx * 0.82, hy - 1.7); ctx.lineTo(hx * 0.94, hy - 0.5); ctx.stroke();
+        ctx.strokeStyle = 'rgba(232,214,178,0.85)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(hx * 0.84, hy - 1.9); ctx.lineTo(hx * 0.96, hy - 0.7); ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      if (arch === 'watch') { wristGuard(hx1, hy1); wristGuard(hx2, hy2); }
+      else if (arch === 'artisan') wristGuard(hx2, hy2);
+      // 道具（握柄必穿手心）
+      if (arch === 'watch') {
+        // 长矛：矛杆穿过右手，矛尖旧铁冷光，杆尾杵地（蹲时）/ 随步轻晃（走时）
+        var spearTilt = seated ? 0.06 : Math.sin(t * 3.5 + v) * 0.05;
+        ctx.save(); ctx.translate(hx2, hy2); ctx.rotate(spearTilt);
+        ctx.strokeStyle = '#4a3421'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(0, seated ? 9.4 : 11.6); ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = '#6a7684';
+        ctx.beginPath(); ctx.moveTo(-2, -18.6); ctx.lineTo(0, -26); ctx.lineTo(2, -18.6); ctx.lineTo(0, -16.8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(224,238,250,0.95)';
+        ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(1.1, -20); ctx.lineTo(0, -18.4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 2.6;   // 矛缨皮绳
+        ctx.beginPath(); ctx.moveTo(0, -16.4); ctx.quadraticCurveTo(2.6, -13.6, 1.6, -11.4); ctx.stroke();
+        ctx.restore();
+      } else if (arch === 'artisan') {
+        // 匠人斧：走时右手挥斧劈柴节奏，坐时斧刃朝下抵石墩磨刃
+        var chop = seated ? 0.5 : Math.sin(t * 4.6 + v * 1.9) * 0.85 - 0.35;
+        ctx.save(); ctx.translate(hx2, hy2); ctx.rotate(chop);
+        ctx.strokeStyle = '#6e5230'; ctx.lineWidth = 2.3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 3.4); ctx.lineTo(0, -8.6); ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = '#4c5766';
+        ctx.beginPath();
+        ctx.moveTo(0, -9.4); ctx.quadraticCurveTo(6.4, -9.8, 7.2, -5.4);
+        ctx.quadraticCurveTo(3.6, -4.2, 0, -4.6); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(224,238,250,0.95)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(6.9, -8.6); ctx.quadraticCurveTo(7.3, -6.4, 6.4, -4.9); ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.restore();
+      } else if (!seated) {
+        // 孩童搂柴：三根短柴横抱胸前，双手托底、柴端年轮朝外
+        ctx.save(); ctx.translate(1, 0.6 + Math.abs(walkPh) * 0.5); ctx.rotate(-0.1);
+        for (var lg6 = 0; lg6 < 3; lg6++) {
+          ctx.fillStyle = lg6 % 2 ? '#5c3d20' : '#4a3018';
+          ctx.fillRect(-5.4, -2.6 + lg6 * 2.7, 11.4, 2.5);
+          ctx.fillStyle = '#c9a876';
+          ctx.beginPath(); ctx.ellipse(6.1, -1.35 + lg6 * 2.7, 1.15, 1.25, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(90,64,36,0.85)'; ctx.lineWidth = 0.6;
+          ctx.beginPath(); ctx.ellipse(6.1, -1.35 + lg6 * 2.7, 0.55, 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 1.6;   // 捆柴皮绳
+        ctx.beginPath(); ctx.moveTo(-2.6, -3); ctx.lineTo(-2.6, 5.4); ctx.moveTo(2.8, -3); ctx.lineTo(2.8, 5.4); ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = skin;
-      var handY = seated ? 5.2 : 1.8;
-      ctx.beginPath(); ctx.arc(seated ? -3.2 : -6.6, handY + (seated ? armSw * 0.4 : armSw), 1.9, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(seated ? 4 : 6.6, handY + (seated ? -armSw * 0.4 : -armSw), 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(hx1, hy1, 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(hx2, hy2, 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,80,50,0.75)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+      ctx.beginPath();   // 指节线压在握柄上
+      ctx.moveTo(hx2 - 1.3, hy2 - 0.5); ctx.lineTo(hx2 + 1.3, hy2 - 0.5);
+      ctx.moveTo(hx2 - 1.3, hy2 + 0.7); ctx.lineTo(hx2 + 1.3, hy2 + 0.7);
+      ctx.stroke(); ctx.lineCap = 'butt';
       // 配饰：背篓/包袱/斗笠/拐杖（按 variant）
       if (v === 4) { // 搬柴背篓+柴
         ctx.fillStyle = '#6e5230';
@@ -1036,8 +1377,9 @@ DL.Map = {
       }
       // 头：脸（眼/眉/腮）+ 发型变体
       var headY = seated ? -10.4 : -14.4;
+      var headR = arch === 'child' ? 1.28 : 1;   // 孩童头身比大，矮小剪影成立
       ctx.fillStyle = skin;
-      ctx.beginPath(); ctx.ellipse(0.4, headY, 4.6, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0.4, headY, 4.6 * headR, 5.2 * headR, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(190,110,80,0.4)';
       ctx.beginPath(); ctx.ellipse(2.9, headY + 1.7, 1.5, 1, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#241a12';
@@ -1058,9 +1400,9 @@ DL.Map = {
         ctx.closePath(); ctx.fill();
         ctx.beginPath(); ctx.arc(-4.9, headY - 1.4, 1.7, 0, Math.PI * 2); ctx.fill();
       } else if (v === 2) { // 小孩：短发呆毛
-        ctx.beginPath(); ctx.arc(0, headY - 1.6, 4.7, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, headY - 2, 5.7, Math.PI, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = hair; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(0.4, headY - 6); ctx.quadraticCurveTo(1.8, headY - 8.6, 3.4, headY - 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0.4, headY - 7.4); ctx.quadraticCurveTo(1.8, headY - 10.2, 3.6, headY - 9.4); ctx.stroke();
         ctx.lineCap = 'butt';
       } else if (v === 5) { // 斗笠
         ctx.beginPath(); ctx.arc(0, headY - 1.4, 4.7, Math.PI, Math.PI * 2); ctx.fill();
@@ -1085,6 +1427,24 @@ DL.Map = {
           ctx.fillStyle = '#a83a44';
           ctx.beginPath(); ctx.arc(-5.6, headY + 8.8, 1.3, 0, Math.PI * 2); ctx.fill();
         }
+      }
+      if (arch === 'artisan' && v !== 1) {
+        // 匠人头巾：毛边布巾包髻、侧边打结垂尾，干活不散发
+        ctx.fillStyle = v % 2 ? '#6e5a44' : '#5c6650';
+        ctx.beginPath();
+        ctx.moveTo(-5, headY - 2.2);
+        ctx.quadraticCurveTo(0, headY - 8.8, 5.2, headY - 2.4);
+        ctx.lineTo(4.2, headY - 0.9);
+        ctx.quadraticCurveTo(0, headY - 5.4, -4, headY - 1.1);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(240,228,200,0.55)'; ctx.lineWidth = 0.8; ctx.setLineDash([1.8, 1.8]);
+        ctx.beginPath(); ctx.moveTo(-4.4, headY - 2); ctx.quadraticCurveTo(0, headY - 5.6, 4.6, headY - 2.2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = v % 2 ? '#6e5a44' : '#5c6650';
+        ctx.beginPath(); ctx.arc(-4.8, headY - 1.6, 1.6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-5.4, headY - 1); ctx.lineTo(-3.9, headY - 0.8);
+        ctx.lineTo(-4.4 + Math.sin(t * 3 + v) * 0.7, headY + 4.6); ctx.lineTo(-6 + Math.sin(t * 3 + v) * 0.7, headY + 4);
+        ctx.closePath(); ctx.fill();
       }
       if (v === 1) { // 老账房白须
         ctx.fillStyle = '#d8d8d2';
@@ -1120,125 +1480,318 @@ DL.Map = {
     }
   },
 
-  // 副手张西号专属模型（2D 不显示名字，靠绷带/短须/长刀/暖色光圈辨认）
+  // 副手张西号专属模型（2D 不显示名字）：高髻散发短须、宽肩厚灰黑交领战袍、
+  // 右肩后刀柄+绕肩背皮带（旧铜边缘光）、前臂绷带补丁；养伤贴原木坐/跟随走/守夜站
   drawZhang: function (ctx, state) {
     var z = state.zhang;
     if (!z) return;
     var t = state.time || 0;
     var seated = z.mode === 'rest';
-    var bob = z.moving ? Math.abs(Math.sin(t * 9)) * -2.2 : Math.sin(t * 1.8) * 0.7;
-    // 脚下暖色辨认圈
+    var guard = z.mode === 'guard';
+    var moving = !!z.moving && !seated;
+    var stepPh = Math.sin(t * 9);
+    var bob = moving ? Math.abs(Math.cos(t * 9)) * -1.9
+      : (seated ? Math.sin(t * 1.5) * 0.45 : Math.sin(t * 1.8) * 0.55);
+    // 脚下暖色辨认圈（诡火色，与冷色荒原分开）+ 落地影
     ctx.strokeStyle = 'rgba(255,205,130,' + (0.4 + 0.18 * Math.sin(t * 3)) + ')';
     ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.ellipse(z.x, z.y + 11, 15, 5.4, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.beginPath(); ctx.ellipse(z.x + 2, z.y + 11, 12, 4.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(z.x, z.y + 13, 16, 5.6, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(z.x + 3, z.y + 13, 13, 4.6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.save(); ctx.translate(z.x, z.y + bob);
     var flip = (z.faceX || 1) < 0 ? -1 : 1;
-    ctx.scale(flip * 1.28, 1.28);
-    if (seated) { // 养伤：盘坐 + 原木靠背
-      ctx.fillStyle = '#5c3d20';
-      ctx.beginPath(); ctx.ellipse(0, 8.5, 13, 4.4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#c9a876';
-      ctx.beginPath(); ctx.ellipse(12.4, 8.5, 2.6, 3.8, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    // 腿与靴（站立行走交替，坐时盘腿）
-    if (!seated) {
-      var zSwing = z.moving ? Math.sin(t * 9) * 3.6 : 0;
-      ctx.strokeStyle = '#2c2c30'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.scale(flip * 1.3, 1.3);
+    var hipY = seated ? 3.4 : 5.6;
+    var shoulderY = seated ? -6.4 : (guard ? -7.6 : -8.8);   // 守夜微沉肩蓄势
+    var headY = seated ? -12.4 : (guard ? -13.6 : -14.8);
+    var lean = seated ? -0.06 : (guard ? 0.05 : (moving ? 0.07 : 0.01));
+    ctx.rotate(lean);
+
+    // ---- 背后刀柄（右肩后露出）先画，压在肩后只露柄+铜镡 ----
+    var handleBob = moving ? Math.sin(t * 9 + 0.7) * 0.7 : Math.sin(t * 1.8) * 0.25;
+    ctx.save(); ctx.translate(-7.6, shoulderY - 1.6 + handleBob); ctx.rotate(-0.62);
+    ctx.fillStyle = '#2e2015'; ctx.fillRect(-1.5, -8.6, 3, 8.6);          // 柄身缠绳
+    ctx.strokeStyle = 'rgba(196,164,110,0.8)'; ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (var hw = 0; hw < 4; hw++) { ctx.moveTo(-1.5, -7.8 + hw * 2); ctx.lineTo(1.5, -6.6 + hw * 2); }
+    ctx.stroke();
+    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-2.7, -1.4, 5.4, 1.9);       // 旧铜镡
+    ctx.fillStyle = 'rgba(255,226,170,0.95)'; ctx.fillRect(-2.7, -1.4, 5.4, 0.65); // 铜边缘光
+    ctx.fillStyle = '#6e5226'; ctx.beginPath(); ctx.arc(0, -9.3, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,226,170,0.9)'; ctx.fillRect(-1.6, -10.6, 2.6, 0.7);
+    ctx.restore();
+
+    // ---- 养伤原木：横木贴背臀后，截面年轮+树皮纹，雪压木背 ----
+    if (seated) {
+      ctx.fillStyle = '#4a3018';
+      ctx.beginPath(); ctx.ellipse(-1, 9.4, 14.5, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(24,16,9,0.85)'; ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(-2.6, 6); ctx.lineTo(-3.4 + zSwing, 12.6);
-      ctx.moveTo(2.8, 6); ctx.lineTo(3.6 - zSwing, 12.6);
+      ctx.moveTo(-13, 7.6); ctx.quadraticCurveTo(0, 6.2, 12, 7.4);
+      ctx.moveTo(-13.6, 10.6); ctx.quadraticCurveTo(0, 12, 12.6, 10.4);
+      ctx.stroke();
+      ctx.fillStyle = '#c9a876';
+      ctx.beginPath(); ctx.ellipse(13.2, 9.4, 2.9, 4.3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,64,36,0.9)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.ellipse(13.2, 9.4, 1.8, 2.8, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(13.2, 9.4, 0.8, 1.4, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(232,240,248,0.65)';
+      ctx.beginPath(); ctx.ellipse(-6, 5.6, 7.5, 2, -0.12, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ---- 腿与靴 ----
+    if (seated) {
+      // 贴原木坐：臀压木面、双膝屈起、双脚平踏地面为支点
+      ctx.strokeStyle = '#2c2c30'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-3.4, hipY); ctx.lineTo(-7.6, 7.4); ctx.lineTo(-7.2, 12.2);
+      ctx.moveTo(3.6, hipY); ctx.lineTo(8, 7.2); ctx.lineTo(8.4, 12.2);
       ctx.stroke(); ctx.lineCap = 'butt';
       ctx.fillStyle = '#1a120a';
-      ctx.beginPath(); ctx.ellipse(-3 + zSwing, 13.4, 3.4, 1.7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(4 - zSwing, 13.4, 3.4, 1.7, 0, 0, Math.PI * 2); ctx.fill();
-      // 绑腿
-      ctx.strokeStyle = 'rgba(200,180,140,0.65)'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(-6.2, 13.1, 3.8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(9.6, 13.1, 3.8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(226,236,246,0.55)';   // 脚掌前雪踩实
+      ctx.beginPath(); ctx.ellipse(-2.8, 13.8, 2.8, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(12.8, 13.8, 2.8, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // 跟随走：脚掌下摆（蹬地脚跟抬起脚尖下压、落地脚平）；守夜：双脚分开钉地
+      var sw1 = moving ? stepPh * 4.2 : (guard ? -4.6 : -1.4);
+      var sw2 = moving ? -stepPh * 4.2 : (guard ? 5.2 : 1.8);
+      var lift1 = moving ? Math.max(0, Math.cos(t * 9)) * 2.6 : 0;
+      var lift2 = moving ? Math.max(0, -Math.cos(t * 9)) * 2.6 : 0;
+      var kneeBend = guard ? 1.6 : 0.6;
+      ctx.strokeStyle = '#2c2c30'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-4.4 + zSwing, 10.6); ctx.lineTo(-2.2 + zSwing, 11.8);
-      ctx.moveTo(2.6 - zSwing, 10.6); ctx.lineTo(4.8 - zSwing, 11.8);
-      ctx.stroke();
+      ctx.moveTo(-2.8, hipY); ctx.lineTo(-3.6 + sw1 * 0.55, 9.4 + kneeBend * 0.4); ctx.lineTo(-3.4 + sw1, 12.8 - lift1);
+      ctx.moveTo(3, hipY); ctx.lineTo(3.8 + sw2 * 0.55, 9.4 + kneeBend * 0.4); ctx.lineTo(3.6 + sw2, 12.8 - lift2);
+      ctx.stroke(); ctx.lineCap = 'butt';
+      // 靴：脚掌角度随步态下摆/上翘，靴底厚边可见
+      function boot(bx, by, pitch) {
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(pitch);
+        ctx.fillStyle = '#1a120a';
+        ctx.beginPath();
+        ctx.moveTo(-2.6, -1.4); ctx.lineTo(2.2, -1.4); ctx.quadraticCurveTo(4.6, -0.6, 4.4, 0.9);
+        ctx.lineTo(-2.8, 1.1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#3a2a18'; ctx.fillRect(-2.9, 0.9, 7.4, 1.15);   // 厚靴底
+        ctx.strokeStyle = 'rgba(200,180,140,0.7)'; ctx.lineWidth = 1;   // 绑腿绳
+        ctx.beginPath(); ctx.moveTo(-2.4, -3.4); ctx.lineTo(1.8, -2.2); ctx.stroke();
+        ctx.restore();
+      }
+      boot(-3.4 + sw1, 13.2 - lift1, moving ? Math.cos(t * 9) * 0.42 : 0);
+      boot(3.6 + sw2, 13.2 - lift2, moving ? -Math.cos(t * 9) * 0.42 : 0);
     }
-    // 灰袍（明暗+衣纹）
-    var robeG = ctx.createLinearGradient(-8, 0, 8, 0);
-    robeG.addColorStop(0, '#5d646e'); robeG.addColorStop(0.55, '#454b54'); robeG.addColorStop(1, '#2e333b');
+
+    // ---- 刀鞘：腰侧悬挂，走路随步摆动（与同侧腿反相），守夜手压鞘口 ----
+    var scabSwing = moving ? Math.sin(t * 9 - 0.9) * 0.34 : (guard ? 0.1 : 0.04);
+    ctx.save(); ctx.translate(-6.4, hipY - 1.4); ctx.rotate(0.42 + scabSwing);
+    ctx.fillStyle = '#33241a';
+    ctx.beginPath();
+    ctx.moveTo(-1.7, 0); ctx.lineTo(1.7, 0); ctx.lineTo(1.25, 11.6);
+    ctx.quadraticCurveTo(0, 13, -1.25, 11.6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,110,70,0.55)'; ctx.lineWidth = 0.8;   // 皮鞘磨损纹（哑光）
+    ctx.beginPath(); ctx.moveTo(-0.7, 2.4); ctx.lineTo(-0.4, 10.4); ctx.stroke();
+    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-1.85, -0.4, 3.7, 1.7);   // 铜鞘口
+    ctx.fillStyle = 'rgba(255,226,170,0.95)'; ctx.fillRect(-1.85, -0.4, 3.7, 0.6);
+    ctx.fillStyle = '#6e5226'; ctx.fillRect(-1.35, 10.8, 2.7, 1.5);   // 铜鞘尾
+    ctx.restore();
+
+    // ---- 宽肩厚战袍：灰黑衣层（外袍/内衬/下摆），肩宽于腰 ----
+    var robeG = ctx.createLinearGradient(-9, shoulderY, 9, 10);
+    robeG.addColorStop(0, '#626a74'); robeG.addColorStop(0.45, '#454b54'); robeG.addColorStop(1, '#262b32');
     ctx.fillStyle = robeG;
     ctx.beginPath();
-    ctx.moveTo(0, seated ? -7 : -10);
-    ctx.lineTo(8, 9); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(-2.8, seated ? -4 : -7); ctx.lineTo(-4.4, 8);
-    ctx.moveTo(3, seated ? -4 : -7); ctx.lineTo(4.6, 8); ctx.stroke();
-    // 交领内衬 + 肩甲（旧铁）+ 手臂
-    ctx.strokeStyle = 'rgba(235,225,200,0.8)'; ctx.lineWidth = 1.6;
+    ctx.moveTo(-8.6, shoulderY + 1.2);
+    ctx.quadraticCurveTo(0, shoulderY - 2.2, 8.6, shoulderY + 1.2);   // 宽肩线
+    ctx.quadraticCurveTo(8.2, hipY + 1, 8.8, 9.6);
+    ctx.lineTo(5.4, 8.4); ctx.lineTo(2.6, 10); ctx.lineTo(-0.4, 8.6);
+    ctx.lineTo(-3.6, 10.2); ctx.lineTo(-6, 8.4); ctx.lineTo(-8.8, 9.8);  // 毛边下摆
+    ctx.quadraticCurveTo(-8.2, hipY + 1, -8.6, shoulderY + 1.2);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+    // 衣层：内衬交领（双层领口）+ 袍面竖纹 + 肩头雪
+    ctx.strokeStyle = 'rgba(235,225,200,0.85)'; ctx.lineWidth = 1.7;
     ctx.beginPath();
-    ctx.moveTo(-3.6, seated ? -6.4 : -9.4); ctx.lineTo(0.8, seated ? -1.4 : -4.4);
-    ctx.moveTo(3.8, seated ? -6.4 : -9.4); ctx.lineTo(0.8, seated ? -1.4 : -4.4);
+    ctx.moveTo(-4.2, shoulderY + 0.4); ctx.lineTo(1, shoulderY + 6.2);
+    ctx.moveTo(4.4, shoulderY + 0.4); ctx.lineTo(1, shoulderY + 6.2);
     ctx.stroke();
-    ctx.fillStyle = '#3c4149';
-    ctx.beginPath(); ctx.ellipse(-7.4, seated ? -4.6 : -7.6, 4.2, 3, -0.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(7.4, seated ? -4.6 : -7.6, 4.2, 3, 0.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(220,230,240,0.4)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(-7.4, seated ? -5.4 : -8.4, 3.8, 2.2, -0.5, Math.PI, Math.PI * 2); ctx.stroke();
-    var zArm = z.moving ? Math.sin(t * 9) * 2.6 : Math.sin(t * 1.8) * 0.8;
-    ctx.strokeStyle = '#454b54'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(190,178,150,0.55)'; ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(-7, seated ? -4 : -7);
-    ctx.lineTo(-9.6, (seated ? 2.6 : 1.6) + zArm);
-    ctx.stroke(); ctx.lineCap = 'butt';
-    ctx.fillStyle = '#d9a878';
-    ctx.beginPath(); ctx.arc(-9.6, (seated ? 3.4 : 2.4) + zArm, 2.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#2a2118'; ctx.fillRect(-5.4, 2.2, 10.8, 2.1);   // 腰带
-    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-1.6, 2.6, 3.2, 1.4);     // 铜扣
-    // 刀鞘（腰侧）
-    ctx.save(); ctx.rotate(0.5);
-    ctx.fillStyle = '#33241a'; ctx.fillRect(-11.5, 1.5, 3, 10);
-    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-11.5, 1.5, 3, 1.6);
-    ctx.restore();
-    // 绷带斜挎（标志）
-    ctx.save(); ctx.rotate(-0.62);
-    ctx.fillStyle = '#ece4d2'; ctx.fillRect(-9, -3.4, 18, 4.6);
-    ctx.fillStyle = 'rgba(180,60,50,0.55)'; ctx.fillRect(1.5, -3.4, 3.4, 4.6);
-    ctx.strokeStyle = 'rgba(150,138,112,0.8)'; ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(-6, -3.4); ctx.lineTo(-6, 1.2); ctx.moveTo(-2.6, -3.4); ctx.lineTo(-2.6, 1.2);
-    ctx.moveTo(5.4, -3.4); ctx.lineTo(5.4, 1.2);
+    ctx.moveTo(-5.6, shoulderY + 0.8); ctx.lineTo(0.6, shoulderY + 7.4);
+    ctx.moveTo(5.8, shoulderY + 0.8); ctx.lineTo(0.6, shoulderY + 7.4);
     ctx.stroke();
-    ctx.restore();
-    // 头 + 短须 + 发髻
-    ctx.fillStyle = '#d9a878';
-    ctx.beginPath(); ctx.arc(0, seated ? -11 : -14, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#241c14';
-    ctx.beginPath(); ctx.arc(0, (seated ? -12.8 : -15.8), 4.2, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(0, (seated ? -16.4 : -19.4), 2.2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); // 短须
-    ctx.moveTo(-3.4, seated ? -8.6 : -11.6);
-    ctx.quadraticCurveTo(0, seated ? -4.6 : -7.6, 3.4, seated ? -8.6 : -11.6);
-    ctx.quadraticCurveTo(0, seated ? -7 : -10, -3.4, seated ? -8.6 : -11.6);
-    ctx.fill();
-    // 眼/浓眉/鼻（忠厚脸）
-    ctx.fillStyle = '#241a12';
-    ctx.beginPath(); ctx.ellipse(2.9, seated ? -11.2 : -14.2, 0.85, 1.15, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#241c14'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(1.2, seated ? -13 : -16); ctx.lineTo(4.6, seated ? -12.7 : -15.7); ctx.stroke();
+    ctx.fillStyle = '#394048';   // 交领下露出的深色内衣三角
+    ctx.beginPath();
+    ctx.moveTo(-3.4, shoulderY + 1.2); ctx.lineTo(3.6, shoulderY + 1.2); ctx.lineTo(1, shoulderY + 5.6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(16,20,26,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-5.4, shoulderY + 4); ctx.quadraticCurveTo(-6.4, hipY + 2, -6.2, 8.8);
+    ctx.moveTo(5.8, shoulderY + 4); ctx.quadraticCurveTo(6.6, hipY + 2, 6.4, 8.8);
+    ctx.moveTo(0.4, shoulderY + 7.6); ctx.lineTo(-0.2, 9);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,214,160,0.4)'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';  // 诡火暖边（朝火侧）
+    ctx.beginPath(); ctx.moveTo(7.8, shoulderY + 2.4); ctx.quadraticCurveTo(8.4, hipY + 2, 8.2, 8.6); ctx.stroke();
     ctx.lineCap = 'butt';
-    ctx.fillStyle = 'rgba(160,105,65,0.5)';
-    ctx.beginPath(); ctx.ellipse(4.3, seated ? -9.6 : -12.6, 1.1, 1.5, 0, 0, Math.PI * 2); ctx.fill();
-    // 长刀（守夜/跟随握刀，养伤插地）
-    if (seated) {
-      ctx.strokeStyle = '#b8c2cc'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(11, 10); ctx.lineTo(13.5, -8); ctx.stroke();
-      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(13.5, -8); ctx.lineTo(14.6, -12); ctx.stroke();
+    // 袍面补丁（针脚）
+    ctx.fillStyle = 'rgba(122,106,82,0.85)'; ctx.fillRect(3.4, hipY + 2.2, 3.6, 3);
+    ctx.strokeStyle = 'rgba(235,222,190,0.8)'; ctx.lineWidth = 0.75; ctx.setLineDash([1.5, 1.5]);
+    ctx.strokeRect(3.4, hipY + 2.2, 3.6, 3); ctx.setLineDash([]);
+    // 肩甲旧铁（冷反光弧）+ 肩头积雪
+    [-7.8, 7.8].forEach(function (px3) {
+      ctx.fillStyle = '#3c4149';
+      ctx.beginPath(); ctx.ellipse(px3, shoulderY + 1.4, 4.4, 3.1, px3 < 0 ? -0.5 : 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,234,246,0.75)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(px3, shoulderY + 0.6, 3.9, 2.3, px3 < 0 ? -0.5 : 0.5, Math.PI * 1.05, Math.PI * 1.72); ctx.stroke();
       ctx.lineCap = 'butt';
-    } else {
-      ctx.strokeStyle = '#d6dee6'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(6.5, 1); ctx.lineTo(15.5, -7.5); ctx.stroke();
-      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(4.2, 3.4); ctx.lineTo(6.5, 1); ctx.stroke();
+      ctx.fillStyle = 'rgba(232,240,248,0.7)';
+      ctx.beginPath(); ctx.ellipse(px3 - 0.8, shoulderY - 0.9, 3, 1.25, -0.3, 0, Math.PI * 2); ctx.fill();
+    });
+    // ---- 绕肩背皮带：右肩斜跨到左腰（哑光皮面+针脚），旧铜扣/铆钉暖边缘光 ----
+    ctx.fillStyle = '#4e3520';
+    ctx.beginPath();
+    ctx.moveTo(-8.2, shoulderY + 0.6); ctx.lineTo(7.6, hipY + 0.6);
+    ctx.lineTo(5.2, hipY + 3.4); ctx.lineTo(-6.4, shoulderY + 3.6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(232,214,178,0.75)'; ctx.lineWidth = 0.85; ctx.setLineDash([2.2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(-7.6, shoulderY + 1.7); ctx.lineTo(6.8, hipY + 1.2);
+    ctx.moveTo(-6.2, shoulderY + 3.3); ctx.lineTo(5.4, hipY + 3);
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-1.9, (shoulderY + hipY) / 2 + 0.4, 4.4, 3.2);  // 铜带扣
+    ctx.fillStyle = 'rgba(255,226,170,0.95)'; ctx.fillRect(-1.9, (shoulderY + hipY) / 2 + 0.4, 4.4, 0.85);
+    ctx.fillStyle = '#2e2114'; ctx.fillRect(-0.7, (shoulderY + hipY) / 2 + 1.5, 2, 1.2);
+    // 绷带斜挎（伤员标志，压在皮带下层只露胸前一段，避免与皮带混成一条）
+    ctx.save(); ctx.rotate(-0.5);
+    ctx.fillStyle = 'rgba(236,228,210,0.92)'; ctx.fillRect(-8.6, shoulderY + 6.4, 9.5, 3.6);
+    ctx.fillStyle = 'rgba(180,60,50,0.5)'; ctx.fillRect(-3.4, shoulderY + 6.4, 2.6, 3.6);
+    ctx.restore();
+    // 腰带 + 铜扣
+    ctx.fillStyle = '#2a2118'; ctx.fillRect(-6.6, hipY - 0.6, 13.2, 2.4);
+    ctx.fillStyle = '#8a6a34'; ctx.fillRect(-1.7, hipY - 0.2, 3.4, 1.6);
+    ctx.fillStyle = 'rgba(255,226,170,0.9)'; ctx.fillRect(-1.7, hipY - 0.2, 3.4, 0.55);
+
+    // ---- 双臂：养伤手落膝侧 / 跟随摆臂 / 守夜一手压鞘一手抬起戒备 ----
+    var armSw2 = moving ? stepPh * 2.8 : Math.sin(t * 1.8) * 0.6;
+    var lh, rh;
+    if (seated) { lh = [-8.6, 8.2]; rh = [9, 8]; }                        // 双手搭膝外侧
+    else if (guard) { lh = [-7.4, hipY - 0.6]; rh = [9.6, shoulderY + 5.4 + Math.sin(t * 2.2) * 0.5]; }
+    else { lh = [-9.4, 2.2 + armSw2]; rh = [9.4, 2.2 - armSw2]; }
+    function arm(sx, sy, hx, hy, bandaged) {
+      var ex = (sx + hx) / 2 + (hx < 0 ? -1.6 : 1.6), ey = (sy + hy) / 2 + 1.4;
+      ctx.strokeStyle = '#454b54'; ctx.lineWidth = 4.8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,214,160,0.35)'; ctx.lineWidth = 1.2;   // 袖口暖边
+      ctx.beginPath(); ctx.moveTo(ex, ey - 1.6); ctx.quadraticCurveTo((ex + hx) / 2, (ey + hy) / 2 - 1.4, hx, hy - 1.2); ctx.stroke();
+      ctx.lineCap = 'butt';
+      if (bandaged) {
+        // 前臂绷带：一圈圈缠到腕，带血渍+松脱布尾
+        var bx = ex + (hx - ex) * 0.42, by = ey + (hy - ey) * 0.42;
+        ctx.strokeStyle = '#ece4d2'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(hx * 0.96, hy - 0.4); ctx.stroke();
+        ctx.strokeStyle = 'rgba(150,138,112,0.9)'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (var bw = 1; bw <= 3; bw++) {
+          var wx = bx + (hx - bx) * bw / 4, wy = by + (hy - by) * bw / 4;
+          ctx.moveTo(wx - 1.9, wy - 1.4); ctx.lineTo(wx + 1.9, wy + 1.2);
+        }
+        ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.fillStyle = 'rgba(180,60,50,0.55)';
+        ctx.beginPath(); ctx.ellipse((bx + hx) / 2, (by + hy) / 2, 1.7, 1.25, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ece4d2'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(hx * 0.94, hy + 0.6);
+        ctx.quadraticCurveTo(hx * 0.94 + 1.4, hy + 3, hx * 0.9 + Math.sin(t * 3.4) * 0.8, hy + 4.6);
+        ctx.stroke(); ctx.lineCap = 'butt';
+      }
+      ctx.fillStyle = '#d9a878';
+      ctx.beginPath(); ctx.arc(hx, hy, 2.25, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,80,50,0.8)'; ctx.lineWidth = 0.85; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(hx - 1.4, hy - 0.4); ctx.lineTo(hx + 1.4, hy - 0.4); ctx.stroke();
       ctx.lineCap = 'butt';
     }
+    arm(-7.6, shoulderY + 2.6, lh[0], lh[1], false);
+    arm(7.6, shoulderY + 2.6, rh[0], rh[1], true);      // 右前臂绷带（伤臂）
+    if (guard) {
+      // 守夜：右手虚握刀柄方向的戒备势 + 左手压鞘口；呼出白气、目光扫罩外
+      ctx.strokeStyle = 'rgba(214,222,230,0.9)'; ctx.lineWidth = 2.1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(rh[0], rh[1]); ctx.lineTo(rh[0] + 5.6, rh[1] - 4.6); ctx.stroke();
+      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(rh[0] - 2, rh[1] + 1.7); ctx.lineTo(rh[0], rh[1]); ctx.stroke();
+      ctx.lineCap = 'butt';
+      var bp2 = (t * 0.5) % 1;
+      ctx.fillStyle = 'rgba(235,242,248,' + (0.38 * (1 - bp2)) + ')';
+      ctx.beginPath();
+      ctx.ellipse(6.4 + bp2 * 6, headY + 2.6 - bp2 * 3, 2.2 + bp2 * 3, 1.5 + bp2 * 1.9, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (seated) {
+      // 养伤：长刀插地靠原木，刀柄在右手边（伸手可及）
+      ctx.strokeStyle = '#b8c2cc'; ctx.lineWidth = 2.1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(12.6, 12.6); ctx.lineTo(14.6, -3.4); ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,248,255,0.9)'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(13.4, 8); ctx.lineTo(14.9, -3); ctx.stroke();
+      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(14.6, -3.4); ctx.lineTo(15.6, -7.6); ctx.stroke();
+      ctx.fillStyle = '#8a6a34'; ctx.fillRect(13.4, -4.4, 3.4, 1.5);
+      ctx.lineCap = 'butt';
+    }
+
+    // ---- 头：高髻 + 太阳穴散发 + 短须 + 浓眉 ----
+    var scan = guard ? Math.sin(t * 0.9) * 0.9 : 0;      // 守夜左右扫视
+    ctx.save(); ctx.translate(scan, 0);
+    ctx.fillStyle = '#d9a878';
+    ctx.beginPath(); ctx.ellipse(0.4, headY, 5, 5.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(190,110,80,0.38)';
+    ctx.beginPath(); ctx.ellipse(3.2, headY + 1.9, 1.6, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#241c14';
+    // 发盖 + 高髻（束发带铜环）
+    ctx.beginPath(); ctx.ellipse(-0.2, headY - 2.5, 5.1, 4, 0, Math.PI * 0.92, Math.PI * 2.04); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-0.5, headY - 7.6, 2.35, 2.7, 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#8a6a34'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(-0.5, headY - 5.7, 2.15, 1.05, 0.1, 0.15, Math.PI - 0.15); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,226,170,0.9)'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.ellipse(-0.5, headY - 5.9, 2.15, 1.05, 0.1, Math.PI * 1.1, Math.PI * 1.55); ctx.stroke();
+    ctx.strokeStyle = '#241c14'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    ctx.beginPath();   // 髻尾散发
+    ctx.moveTo(-1.8, headY - 9.6); ctx.quadraticCurveTo(-4.6, headY - 8.6, -5.6, headY - 5.8);
+    ctx.moveTo(0.8, headY - 10); ctx.quadraticCurveTo(2.8, headY - 9.2, 3.4, headY - 7);
+    ctx.stroke();
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();   // 太阳穴散发（两侧鬓角碎发，风里轻飘）
+    var strand = Math.sin(t * 3.1) * 0.7;
+    ctx.moveTo(4.3, headY - 3.2); ctx.quadraticCurveTo(5.7, headY - 0.6, 5.1 + strand, headY + 2.6);
+    ctx.moveTo(3.7, headY - 3.8); ctx.quadraticCurveTo(5, headY - 1.4, 4.5 + strand, headY + 1.6);
+    ctx.moveTo(-4.5, headY - 3); ctx.quadraticCurveTo(-5.8, headY - 0.4, -5.2 + strand, headY + 2.8);
+    ctx.stroke(); ctx.lineCap = 'butt';
+    // 短须（下颌一圈，不遮嘴）+ 须上霜
+    ctx.fillStyle = '#241c14';
+    ctx.beginPath();
+    ctx.moveTo(-3.9, headY + 1.8);
+    ctx.quadraticCurveTo(-3.4, headY + 6.4, 0.6, headY + 6.9);
+    ctx.quadraticCurveTo(4.4, headY + 6.4, 4.7, headY + 1.6);
+    ctx.quadraticCurveTo(2.6, headY + 4.3, 0.4, headY + 4.4);
+    ctx.quadraticCurveTo(-2.2, headY + 4.3, -3.9, headY + 1.8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(226,236,246,0.65)'; ctx.lineWidth = 0.95; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-2.4, headY + 5.6); ctx.lineTo(-1.4, headY + 6.4);
+    ctx.moveTo(1.6, headY + 6); ctx.lineTo(2.6, headY + 6.5);
+    ctx.stroke(); ctx.lineCap = 'butt';
+    // 眼/浓眉/鼻/嘴（忠厚脸，守夜眼神更利）
+    ctx.fillStyle = '#241a12';
+    ctx.beginPath(); ctx.ellipse(3.1, headY - 0.1, 0.9, guard ? 0.95 : 1.2, 0, 0, Math.PI * 2); ctx.fill();
+    if (guard) {
+      ctx.fillStyle = 'rgba(255,214,160,0.95)';
+      ctx.beginPath(); ctx.arc(3.45, headY - 0.45, 0.34, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = '#241c14'; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(1.1, headY - 2.1); ctx.lineTo(4.8, headY - (guard ? 1.5 : 1.85));
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,70,50,0.85)'; ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(4.9, headY + 0.7); ctx.quadraticCurveTo(5.5, headY + 2, 4.7, headY + 2.7);
+    ctx.moveTo(2.4, headY + 3.9); ctx.quadraticCurveTo(3.4, headY + 4.25, 4.4, headY + 3.85);
+    ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.restore();
     ctx.restore();
   },
 
