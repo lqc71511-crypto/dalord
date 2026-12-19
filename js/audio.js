@@ -15,6 +15,12 @@ DL.Audio = {
   _bgmEls: {},
   _bgmFade: null,
   _unlocked: false,
+  // 音量协调（Evan 反馈：BGM 太大声盖住音效）
+  BGM_VOL: 0.3,        // 背景音乐音量（原 0.55）
+  SFX_VOL: 0.9,        // 音效总线增益（原 0.5），经压缩器防爆音
+  DUCK_FACTOR: 0.4,    // 战斗 ducking 时 BGM 压到 40%（0.3→0.12）
+  _duckUntil: 0,
+  _duckTimer: null,
 
   init: function () {
     this._unlocked = true;
@@ -25,8 +31,20 @@ DL.Audio = {
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.5;
-      this.master.connect(this.ctx.destination);
+      this.master.gain.value = this.muted ? 0 : this.SFX_VOL;
+      // 压缩器做限幅：音效增益抬高后多音叠加不爆音
+      if (this.ctx.createDynamicsCompressor) {
+        var comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 8;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.18;
+        this.master.connect(comp);
+        comp.connect(this.ctx.destination);
+      } else {
+        this.master.connect(this.ctx.destination);
+      }
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0.9;
       this.musicGain.connect(this.master);
@@ -42,7 +60,7 @@ DL.Audio = {
 
   toggleMute: function () {
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.SFX_VOL;
     this._applyMusic(true);
     return this.muted;
   },
@@ -113,17 +131,36 @@ DL.Audio = {
     this._applyMusic();
     return this.musicMode;
   },
+  // 当前 BGM 目标音量：静音 0 / 战斗 ducking 压低 / 平时 BGM_VOL
+  _bgmTargetVol: function () {
+    if (this.muted) return 0;
+    return Date.now() < this._duckUntil ? this.BGM_VOL * this.DUCK_FACTOR : this.BGM_VOL;
+  },
+  // 战斗 ducking：战斗音效触发，BGM 临时压低，holdMs 内无新战斗自动恢复；
+  // 夜战射击/命中频繁触发会持续保持压低，战斗结束才回升
+  duck: function (holdMs) {
+    var wasDucked = Date.now() < this._duckUntil;
+    this._duckUntil = Date.now() + (holdMs || 600);
+    if (this._duckTimer) clearTimeout(this._duckTimer);
+    var self = this;
+    this._duckTimer = setTimeout(function () {
+      self._duckTimer = null;
+      self._applyMusic();
+    }, holdMs || 600);
+    if (this._duckTimer && this._duckTimer.unref) this._duckTimer.unref();
+    if (!wasDucked) this._applyMusic();
+  },
   _applyMusic: function (instant) {
     if (!this._unlocked) return;  // 首次点击 init 后才播，避开自动播放限制
     var target = this.musicMode === 'off' ? null : this._bgmEl(this.musicMode);
-    var targetVol = this.muted ? 0 : 0.55;
+    var targetVol = this._bgmTargetVol();
     var self = this;
     if (target && target.paused) {
       var p = target.play();
       if (p && p.catch) p.catch(function () {});
     }
     if (this._bgmFade) { clearInterval(this._bgmFade); this._bgmFade = null; }
-    var step = instant ? 1 : 0.06;
+    var step = instant ? 1 : 0.04;
     var tick = function () {
       var done = true;
       for (var mode in self._bgmEls) {
@@ -160,16 +197,18 @@ DL.Audio = {
     else this.tone(520 + Math.random() * 80, 0.04, 'sine', 0.035, 640);
   },
   build: function () { this.noise(0.14, 0.2, 320); this.tone(96, 0.18, 'sine', 0.16, 55); this.tone(392, 0.22, 'triangle', 0.05, 392, 0.1); },
-  shoot: function () { if (this._throttle('shoot', 70)) return; this.noise(0.08, 0.05, 2800); this.tone(720, 0.1, 'triangle', 0.035, 190); },  // 箭塔弓弦破空
-  hit:   function () { if (this._throttle('hit', 60)) return; this.noise(0.05, 0.07, 1600); },
+  shoot: function () { if (this._throttle('shoot', 70)) return; this.duck(500); this.noise(0.08, 0.08, 2800); this.tone(720, 0.1, 'triangle', 0.055, 190); },  // 箭塔弓弦破空
+  hit:   function () { if (this._throttle('hit', 60)) return; this.duck(400); this.noise(0.05, 0.1, 1600); },
   // 诡物撞罩：闷响 + 结界嗡鸣涟漪
   shieldHit: function () {
     if (this._throttle('shieldHit', 110)) return;
-    this.noise(0.12, 0.14, 420);
+    this.duck(800);
+    this.noise(0.12, 0.18, 420);
     this.tone(196, 0.34, 'sine', 0.09, 147);
     this.tone(587, 0.22, 'sine', 0.035, 440, 0.02);
   },
   shieldBreak: function () {
+    this.duck(1600);
     this.noise(0.55, 0.22, 2600);
     this.tone(880, 0.6, 'sawtooth', 0.08, 110);
     this.tone(65, 0.8, 'sine', 0.18, 34, 0.05);
@@ -180,8 +219,8 @@ DL.Audio = {
     this.tone(784, 0.42, 'sine', 0.05, 784, 0.12);
     this.noise(0.18, 0.05, 1800, 0.05);
   },
-  coreHurt: function () { if (this._throttle('core', 220)) return; this.tone(130, 0.32, 'sawtooth', 0.11, 46); this.noise(0.14, 0.12, 240); },
-  death: function () { if (this._throttle('death', 80)) return; this.noise(0.12, 0.09, 900); this.tone(220, 0.14, 'sawtooth', 0.045, 70); },
+  coreHurt: function () { if (this._throttle('core', 220)) return; this.duck(1000); this.tone(130, 0.32, 'sawtooth', 0.14, 46); this.noise(0.14, 0.15, 240); },
+  death: function () { if (this._throttle('death', 80)) return; this.duck(500); this.noise(0.12, 0.12, 900); this.tone(220, 0.14, 'sawtooth', 0.06, 70); },
   night: function () {
     this.setMusicMode('night');
     this.tone(110, 1.0, 'sawtooth', 0.075, 72); this.tone(82, 1.3, 'sine', 0.1, 55); this.noise(1.0, 0.05, 200);
