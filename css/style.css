@@ -2044,3 +2044,35 @@ body.css-landscape .hud-center { max-width: 252px; min-width: 216px; }
 .weather-chip { left: auto; right: calc(18px + env(safe-area-inset-right)); top: 118px; }
 .btn-codex { right: calc(18px + env(safe-area-inset-right)); }
 .btn-skill { right: calc(18px + env(safe-area-inset-right)); }
+
+/* v5.4 设置面板 + 版本号 */
+.version-tag { margin-top: 6px; font-size: 11px; letter-spacing: .18em; color: rgba(200,190,180,.55); }
+.btn-settings { padding: 8px 11px; font-size: 12px; border-radius: 12px; color: #dfe8f2;
+  border: 1px solid rgba(190,210,235,.35); background: rgba(255,255,255,0.05); }
+.btn-settings:active { transform: scale(0.96); }
+body.ui-collapsed .btn-settings { display: none; }
+.settings-overlay { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+  background: rgba(4,7,14,.74); backdrop-filter: blur(4px); padding: 16px; }
+.settings-overlay.hidden { display: none; }
+.settings-panel { position: relative; width: min(430px, 94vw); max-height: 90dvh; overflow: auto;
+  padding: 20px 22px; border-radius: 14px; border: 1px solid rgba(255,213,138,.4);
+  background: linear-gradient(180deg, #131c2c, #0a111e); color: #e6eef8;
+  box-shadow: 0 24px 70px rgba(0,0,0,.65); }
+.settings-head { display: flex; align-items: baseline; gap: 12px; font-size: 21px; font-weight: 700;
+  letter-spacing: .35em; color: #ffd58a; margin-bottom: 12px; }
+.settings-head small { font-size: 12px; letter-spacing: .08em; color: #9db4cc; }
+.settings-head .bp-close { margin-left: auto; position: static; flex: 0 0 auto; }
+.settings-info { font-size: 13px; color: #b9c9dc; padding: 10px 12px; border-radius: 8px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(190,210,235,.18); margin-bottom: 14px; }
+.settings-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.settings-actions .btn-gold, .settings-actions .btn-line { flex: 1 1 0; padding: 12px 10px; font-size: 14px; white-space: nowrap; }
+.settings-actions .off { opacity: .45; filter: saturate(.4); }
+.vol-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; font-size: 14px; color: #dfe8f2; }
+.vol-row span { flex: 0 0 72px; letter-spacing: .08em; }
+.vol-row b { flex: 0 0 44px; text-align: right; color: #ffd58a; font-variant-numeric: tabular-nums; }
+.vol-row input[type="range"] { flex: 1 1 auto; min-width: 0; height: 28px; accent-color: #eda94e; }
+.settings-note { font-size: 12px; line-height: 1.7; color: #8fa3ba; margin: 2px 0 0; }
+@media (orientation: portrait) and (max-width: 820px) {
+  .btn-settings { order: 6; }
+  .settings-panel { padding: 18px 16px; }
+}

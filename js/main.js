@@ -340,7 +340,10 @@ DL.Game = {
     // PWA 离线缓存（仅 https / localhost；单文件版自动跳过）
     try {
       if ('serviceWorker' in nav && /^https?:$/.test(location.protocol)) {
-        nav.serviceWorker.register('sw.js').catch(function () {});
+        // updateViaCache:'none' 绕 HTTP 缓存查新版；新 SW 激活后会导航刷新旧页面
+        nav.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          if (reg && reg.update) reg.update().catch(function () {});
+        }).catch(function () {});
       }
     } catch (e) {}
   },

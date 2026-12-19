@@ -35,6 +35,10 @@ DL.UI = {
       bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade'),
       bpTarget: id('bp-target'), btnSkill: id('btn-skill'), skillCd: id('skill-cd'),
       btnCodex: id('btn-codex'), weatherChip: id('weather-chip'),
+      settingsOverlay: id('settings-overlay'), settingsInfo: id('settings-save-info'),
+      volBgm: id('vol-bgm'), volSfx: id('vol-sfx'),
+      volBgmVal: id('vol-bgm-val'), volSfxVal: id('vol-sfx-val'),
+      settingsMute: id('settings-mute'), settingsContinue: id('settings-continue'),
       codexOverlay: id('codex-overlay'), codexGrid: id('codex-grid'),
       codexDetail: id('codex-detail'), codexProgress: id('codex-progress')
     };
@@ -59,6 +63,55 @@ DL.UI = {
       var m = DL.Audio.toggleMute();
       DL.UI.els.btnMute.textContent = m ? '×' : '♪';
     });
+    // 设置面板：标题页 + 游戏内两个入口
+    ['btn-settings', 'btn-settings-title'].forEach(function (bid) {
+      var b = document.getElementById(bid);
+      if (b) b.addEventListener('click', function () { DL.UI.unlockAudio(); DL.UI.showSettings(); });
+    });
+    var sc = document.getElementById('settings-close');
+    if (sc) sc.addEventListener('click', function () { DL.UI.hideSettings(); });
+    if (this.els.settingsOverlay) this.els.settingsOverlay.addEventListener('click', function (ev) {
+      if (ev.target === DL.UI.els.settingsOverlay) DL.UI.hideSettings();
+    });
+    var onVol = function () {
+      DL.UI.unlockAudio();
+      DL.Audio.setVolumes((+DL.UI.els.volBgm.value) / 100, (+DL.UI.els.volSfx.value) / 100);
+      DL.UI.refreshSettings();
+    };
+    if (this.els.volBgm) this.els.volBgm.addEventListener('input', onVol);
+    if (this.els.volSfx) this.els.volSfx.addEventListener('input', function () { onVol(); DL.Audio.click(); });
+    var sSave = document.getElementById('settings-save');
+    if (sSave) sSave.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      if (!DL.Game.state) { DL.UI.toast(null, '还没开局 · 先点火守夜'); return; }
+      DL.Game.manualSave();
+      DL.UI.refreshSettings();
+    });
+    if (this.els.settingsContinue) this.els.settingsContinue.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var d = DL.Game.readSave();
+      if (!d) { DL.UI.toast(null, '暂无存档'); return; }
+      DL.UI.hideSettings();
+      if (DL.Game.state) {
+        DL.UI.showModal({
+          kicker: '读取存档', title: '继续第 ' + d.day + ' 夜？',
+          desc: '当前未存档的进度会被存档覆盖。', stats: [],
+          primary: { label: '继续游戏', fn: function () { DL.UI.hideModal(); DL.Game.continueGame(); } },
+          secondary: { label: '取消', fn: function () { DL.UI.hideModal(); } }
+        });
+      } else {
+        DL.Game.continueGame();
+      }
+    });
+    if (this.els.settingsMute) this.els.settingsMute.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var m = DL.Audio.toggleMute();
+      DL.UI.els.btnMute.textContent = m ? '×' : '♪';
+      DL.UI.refreshSettings();
+    });
+    var sUpd = document.getElementById('settings-update');
+    if (sUpd) sUpd.addEventListener('click', function () { DL.UI.forceUpdate(); });
+    this.refreshSettings();
     this.els.cinematic.addEventListener('click', function () { self.hideCinematic(); });
   },
 
@@ -465,5 +518,56 @@ DL.UI = {
 
   hideModal: function () {
     this.els.modalOverlay.classList.remove('show');
+  },
+
+  // ---------- 设置面板 ----------
+  showSettings: function () {
+    this.refreshSettings();
+    if (this.els.settingsOverlay) this.els.settingsOverlay.classList.remove('hidden');
+  },
+  hideSettings: function () {
+    if (this.els.settingsOverlay) this.els.settingsOverlay.classList.add('hidden');
+  },
+  refreshSettings: function () {
+    var e = this.els; if (!e) return;
+    var v = DL.Audio.loadSettings();
+    if (e.volBgm) e.volBgm.value = Math.round(v.bgm * 100);
+    if (e.volSfx) e.volSfx.value = Math.round(v.sfx * 100);
+    if (e.volBgmVal) e.volBgmVal.textContent = Math.round(v.bgm * 100) + '%';
+    if (e.volSfxVal) e.volSfxVal.textContent = Math.round(v.sfx * 100) + '%';
+    if (e.settingsMute) e.settingsMute.textContent = '静音：' + (v.muted ? '开' : '关');
+    if (e.btnMute) e.btnMute.textContent = v.muted ? '×' : '♪';
+    var d = (DL.Game && DL.Game.readSave) ? DL.Game.readSave() : null;
+    if (e.settingsInfo) {
+      e.settingsInfo.textContent = d
+        ? '存档：第 ' + d.day + ' 夜' + (d.savedAt ? ' · ' + new Date(d.savedAt).toLocaleString() : '')
+        : '暂无存档 · 开局后自动存档';
+    }
+    if (e.settingsContinue) {
+      e.settingsContinue.textContent = d ? '继续游戏 · 第' + d.day + '夜' : '继续游戏（无存档）';
+      e.settingsContinue.classList.toggle('off', !d);
+    }
+  },
+  // 强制更新：清 SW 缓存 + 注销 SW + 带时间戳重载，绕开一切旧缓存
+  forceUpdate: function () {
+    var done = function () {
+      var u = location.pathname + '?v=' + Date.now();
+      if (location.replace) location.replace(u); else location.href = u;
+    };
+    try {
+      var jobs = [];
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        }));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }));
+      }
+      if (jobs.length && window.Promise) Promise.all(jobs).then(done, done);
+      else done();
+    } catch (e) { done(); }
   }
 };

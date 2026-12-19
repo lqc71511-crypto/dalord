@@ -21,8 +21,38 @@ DL.Audio = {
   DUCK_FACTOR: 0.4,    // 战斗 ducking 时 BGM 压到 40%（0.3→0.12）
   _duckUntil: 0,
   _duckTimer: null,
+  SETTINGS_KEY: 'dl_settings_v1',
+
+  // 音量设置持久化：滑杆改完存 localStorage，下次打开自动恢复
+  loadSettings: function () {
+    try {
+      var d = JSON.parse(localStorage.getItem(this.SETTINGS_KEY) || 'null');
+      if (d) {
+        if (typeof d.bgm === 'number') this.BGM_VOL = Math.max(0, Math.min(1, d.bgm));
+        if (typeof d.sfx === 'number') this.SFX_VOL = Math.max(0, Math.min(1, d.sfx));
+        if (typeof d.muted === 'boolean') this.muted = d.muted;
+      }
+    } catch (e) {}
+    return { bgm: this.BGM_VOL, sfx: this.SFX_VOL, muted: this.muted };
+  },
+  saveSettings: function () {
+    try {
+      localStorage.setItem(this.SETTINGS_KEY, JSON.stringify(
+        { bgm: this.BGM_VOL, sfx: this.SFX_VOL, muted: this.muted }));
+    } catch (e) {}
+  },
+  // 滑杆入口：0~1，立即生效（BGM 即时、音效总线即时）并持久化
+  setVolumes: function (bgm, sfx) {
+    if (typeof bgm === 'number' && isFinite(bgm)) this.BGM_VOL = Math.max(0, Math.min(1, bgm));
+    if (typeof sfx === 'number' && isFinite(sfx)) this.SFX_VOL = Math.max(0, Math.min(1, sfx));
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.SFX_VOL;
+    this._applyMusic(true);
+    this.saveSettings();
+    return { bgm: this.BGM_VOL, sfx: this.SFX_VOL, muted: this.muted };
+  },
 
   init: function () {
+    this.loadSettings();
     this._unlocked = true;
     this._applyMusic();
     if (this.ctx) { this.resume(); return; }
@@ -62,6 +92,7 @@ DL.Audio = {
     this.muted = !this.muted;
     if (this.master) this.master.gain.value = this.muted ? 0 : this.SFX_VOL;
     this._applyMusic(true);
+    this.saveSettings();
     return this.muted;
   },
 
@@ -239,3 +270,5 @@ DL.Audio = {
     for (var i = 0; i < notes.length; i++) this.tone(notes[i], 0.6, 'triangle', 0.06, notes[i], i * 0.14);
   }
 };
+
+DL.Audio.loadSettings();
