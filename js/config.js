@@ -195,3 +195,40 @@ DL.rollNightMod = function (state) {
     dir: dirs[dirIdx], dirAngle: -Math.PI / 2 + dirIdx * Math.PI / 4 };
   return state.nightMod;
 };
+
+// ---- 画质档位（v6.2）：3D 营地 + 2D 画布渲染精度，设置面板可切换 ----
+// 数字只在档位表里调；dpr 越高越清晰也越耗电，shadow 是阴影贴图边长，
+// aniso 是纹理各向异性过滤（斜视角地面更清晰）。默认高清，老旧手机可切流畅。
+DL.QUALITY_KEY = 'dl_quality_v1';
+DL.QUALITY = {
+  low:  { name: '流畅', dpr3d: 1,   dpr2d: 1,   shadow: 512,  aniso: 1, exposure: 1.12 },
+  mid:  { name: '标准', dpr3d: 1.5, dpr2d: 1.5, shadow: 1024, aniso: 4, exposure: 1.18 },
+  high: { name: '高清', dpr3d: 2,   dpr2d: 2,   shadow: 2048, aniso: 8, exposure: 1.22 }
+};
+DL.QUALITY_ORDER = ['low', 'mid', 'high'];
+DL.Quality = {
+  load: function () {
+    var lv = 'high';                       // 默认高清
+    try { lv = localStorage.getItem(DL.QUALITY_KEY) || 'high'; } catch (e) {}
+    if (!DL.QUALITY[lv]) lv = 'high';      // 脏数据兜底
+    return lv;
+  },
+  save: function (lv) {
+    if (!DL.QUALITY[lv]) return;
+    try { localStorage.setItem(DL.QUALITY_KEY, lv); } catch (e) {}
+  },
+  get: function () { return DL.QUALITY[this.load()]; },
+  level: function () { return this.load(); },
+  cycle: function () {                     // 点一次换下一档，循环
+    var i = DL.QUALITY_ORDER.indexOf(this.load());
+    var next = DL.QUALITY_ORDER[(i + 1) % DL.QUALITY_ORDER.length];
+    this.save(next);
+    return next;
+  },
+  // 把当前档位应用到所有渲染模块（模块可能尚未构建，各自做存在性判断）
+  apply: function () {
+    var q = this.get();
+    if (DL.Camp3D && DL.Camp3D.applyQuality) DL.Camp3D.applyQuality(q);
+    if (DL.Game && DL.Game.resizeCanvas) DL.Game.resizeCanvas();
+  }
+};

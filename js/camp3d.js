@@ -69,6 +69,31 @@ DL.Camp3D = {
     this.camera.updateProjectionMatrix();
   },
 
+  // 切换画质档位：运行时调整像素比/阴影贴图/曝光/各向异性，无需重建场景
+  applyQuality: function (q) {
+    if (!this.renderer) return;   // 还没进过 3D，下次 _build 会按新档位建
+    q = q || (DL.Quality ? DL.Quality.get() : DL.QUALITY.high);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr3d));
+    this.renderer.shadowMap.enabled = true;
+    if (THREE.ACESFilmicToneMapping !== undefined) this.renderer.toneMappingExposure = q.exposure;
+    // 阴影贴图改尺寸后必须丢弃旧纹理，否则 three 不会重建 depth map
+    if (this._moon && this._moon.shadow && this._moon.shadow.mapSize.x !== q.shadow) {
+      this._moon.shadow.mapSize.set(q.shadow, q.shadow);
+      if (this._moon.shadow.map) { this._moon.shadow.map.dispose(); this._moon.shadow.map = null; }
+      this._moon.shadow.needsUpdate = true;
+    }
+    // 已建纹理的 anisotropy 同步（缓存 + 已克隆的材质贴图）
+    var self = this;
+    Object.keys(this._texCache).forEach(function (k) {
+      var t = self._texCache[k]; if (t && t.anisotropy !== q.aniso) { t.anisotropy = q.aniso; t.needsUpdate = true; }
+    });
+    Object.keys(this._matCache).forEach(function (k) {
+      var m = self._matCache[k];
+      if (m && m.map && m.map.anisotropy !== q.aniso) { m.map.anisotropy = q.aniso; m.map.needsUpdate = true; }
+    });
+    this.resize();
+  },
+
   // ---------- 场景构建（只建一次） ----------
   // 材质缓存：同参数只建一份（旧实现每次调用新建，建筑重建/流民批量建模时
   // 材质数无上限增长）。缓存材质标记 shared，释放几何时不误杀。
@@ -232,7 +257,7 @@ DL.Camp3D = {
     }
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    tex.anisotropy = DL.Quality ? DL.Quality.get().aniso : 4;
     if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
     this._texCache[kind] = tex;
     return tex;
@@ -281,15 +306,16 @@ DL.Camp3D = {
   _build: function () {
     var self = this;
     var canvas = document.getElementById('camp3d');
-    this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.high;
+    this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: q.dpr3d > 1 });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr3d));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // 电影级色调：sRGB 输出 + ACES 胶片曲线，火光高光不死白、暗部有层次
     if (THREE.sRGBEncoding !== undefined) this.renderer.outputEncoding = THREE.sRGBEncoding;
     if (THREE.ACESFilmicToneMapping !== undefined) {
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.18;
+      this.renderer.toneMappingExposure = q.exposure;
     }
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1220);          // 墨夜蓝
@@ -302,7 +328,8 @@ DL.Camp3D = {
     var moon = new THREE.DirectionalLight(0xaac4e8, 0.95);
     moon.position.set(-30, 42, -18);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(1024, 1024);
+    moon.shadow.mapSize.set(q.shadow, q.shadow);
+    this._moon = moon;   // 存引用：切换画质档位时可调阴影贴图尺寸
     moon.shadow.camera.left = -26; moon.shadow.camera.right = 26;
     moon.shadow.camera.top = 26; moon.shadow.camera.bottom = -26;
     moon.shadow.camera.far = 110; moon.shadow.bias = -0.0008;

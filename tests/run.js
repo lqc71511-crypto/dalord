@@ -370,6 +370,24 @@ try {
   assert.strictEqual(typeof DL.Map.drawLighting, 'function', '缺 2D 光影罩层');
   console.log('v4.3画质断言通过 | 五种程序化材质/菲涅尔护罩/ACES/辉光雾效/2D光影');
 
+  // ---- v6.2 画质档位断言：三档参数/默认高清/循环切换/持久化/渲染模块已接入 ----
+  var Q = S.DL.Quality;
+  assert.strictEqual(typeof Q, 'object', '缺画质档位模块 DL.Quality');
+  assert.ok(S.DL.QUALITY.low && S.DL.QUALITY.mid && S.DL.QUALITY.high, '缺三档画质参数');
+  assert.ok(S.DL.QUALITY.high.dpr3d > S.DL.QUALITY.mid.dpr3d &&
+            S.DL.QUALITY.mid.dpr3d > S.DL.QUALITY.low.dpr3d, '像素比应按档位递增');
+  assert.ok(S.DL.QUALITY.high.shadow > S.DL.QUALITY.low.shadow, '高清阴影贴图应更精细');
+  S.localStorage._d['dl_quality_v1'] = '';  // 清空 → 默认高清
+  assert.strictEqual(Q.level(), 'high', '画质默认应为高清');
+  assert.strictEqual(Q.cycle(), 'low', '高清下一档应为流畅');
+  assert.strictEqual(Q.cycle(), 'mid', '流畅下一档应为标准');
+  assert.strictEqual(Q.cycle(), 'high', '标准下一档应回到高清');
+  assert.strictEqual(S.localStorage.getItem('dl_quality_v1'), 'high', '画质档位应持久化');
+  assert.ok(campSrc.includes('applyQuality') && campSrc.includes('q.dpr3d'), '3D 渲染未接入画质档位');
+  var mainSrc = fsx.readFileSync(__dirname + '/../js/main.js', 'utf8');
+  assert.ok(mainSrc.includes('dpr2d'), '2D 画布未接入画质档位');
+  console.log('v6.2画质档位断言通过 | 三档参数/默认高清/循环切换/持久化/2D+3D接入');
+
   // ---- v4.4 断言：相机缩放/平移、UI收起、2D无名、城墙/灯塔/升级/信息面板、昼夜UI、厚涂材质 ----
   var fs4 = require('fs');
   var html4 = fs4.readFileSync('index.html', 'utf8');

@@ -40,6 +40,7 @@ DL.UI = {
       volBgm: id('vol-bgm'), volSfx: id('vol-sfx'),
       volBgmVal: id('vol-bgm-val'), volSfxVal: id('vol-sfx-val'),
       settingsMute: id('settings-mute'), settingsContinue: id('settings-continue'),
+      settingsQuality: id('settings-quality'),
       codexOverlay: id('codex-overlay'), codexGrid: id('codex-grid'),
       codexDetail: id('codex-detail'), codexProgress: id('codex-progress')
     };
@@ -109,6 +110,14 @@ DL.UI = {
       var m = DL.Audio.toggleMute();
       DL.UI.els.btnMute.textContent = m ? '×' : '♪';
       DL.UI.refreshSettings();
+    });
+    // 画质档位：流畅 ⇄ 标准 ⇄ 高清，切换即时应用到 2D/3D 渲染并持久化
+    if (this.els.settingsQuality) this.els.settingsQuality.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var lv = DL.Quality.cycle();
+      DL.Quality.apply();
+      DL.UI.refreshSettings();
+      DL.UI.toast(null, '画质已切换 · ' + DL.QUALITY[lv].name);
     });
     var sUpd = document.getElementById('settings-update');
     if (sUpd) sUpd.addEventListener('click', function () { DL.UI.forceUpdate(); });
@@ -557,6 +566,7 @@ DL.UI = {
     if (e.volSfxVal) e.volSfxVal.textContent = Math.round(v.sfx * 100) + '%';
     if (e.settingsMute) e.settingsMute.textContent = '静音：' + (v.muted ? '开' : '关');
     if (e.btnMute) e.btnMute.textContent = v.muted ? '×' : '♪';
+    if (e.settingsQuality && DL.Quality) e.settingsQuality.textContent = '画质：' + DL.QUALITY[DL.Quality.level()].name;
     var d = (DL.Game && DL.Game.readSave) ? DL.Game.readSave() : null;
     if (e.settingsInfo) {
       e.settingsInfo.textContent = d
