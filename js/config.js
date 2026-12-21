@@ -199,18 +199,22 @@ DL.rollNightMod = function (state) {
 // ---- 画质档位（v6.2）：3D 营地 + 2D 画布渲染精度，设置面板可切换 ----
 // 数字只在档位表里调；dpr 越高越清晰也越耗电，shadow 是阴影贴图边长，
 // aniso 是纹理各向异性过滤（斜视角地面更清晰）。默认高清，老旧手机可切流畅。
-DL.QUALITY_KEY = 'dl_quality_v1';
+// v6.3 终极画质：默认「极致」= 全程拉满——超采样 DPR、4096 阴影、16x 各向异性、
+// 真实法线贴图、几何细分翻倍、辉光后处理。低端机可在设置里切「流畅/标准」保帧率。
+// dprMul = 对设备像素比的超采样倍率（>1 即超采样，普通 1x 屏也变清晰）；dprCap = 绝对上限。
+DL.QUALITY_KEY = 'dl_quality_v2';
 DL.QUALITY = {
-  low:  { name: '流畅', dpr3d: 1,   dpr2d: 1,   shadow: 512,  aniso: 1, exposure: 1.12 },
-  mid:  { name: '标准', dpr3d: 1.5, dpr2d: 1.5, shadow: 1024, aniso: 4, exposure: 1.18 },
-  high: { name: '高清', dpr3d: 2,   dpr2d: 2,   shadow: 2048, aniso: 8, exposure: 1.22 }
+  low:  { name: '流畅', dprMul: 1,   dprCap: 1,   shadow: 512,  aniso: 1,  exposure: 1.14, bloom: false, subdiv: 1 },
+  mid:  { name: '标准', dprMul: 1,   dprCap: 1.5, shadow: 1024, aniso: 4,  exposure: 1.20, bloom: false, subdiv: 1 },
+  high: { name: '高清', dprMul: 1.5, dprCap: 2.5, shadow: 2048, aniso: 8,  exposure: 1.24, bloom: true,  subdiv: 2 },
+  ultra:{ name: '极致', dprMul: 2,   dprCap: 3,   shadow: 4096, aniso: 16, exposure: 1.28, bloom: true,  subdiv: 3 }
 };
-DL.QUALITY_ORDER = ['low', 'mid', 'high'];
+DL.QUALITY_ORDER = ['low', 'mid', 'high', 'ultra'];
 DL.Quality = {
   load: function () {
-    var lv = 'high';                       // 默认高清
-    try { lv = localStorage.getItem(DL.QUALITY_KEY) || 'high'; } catch (e) {}
-    if (!DL.QUALITY[lv]) lv = 'high';      // 脏数据兜底
+    var lv = 'ultra';                      // 默认极致（画质拉满）
+    try { lv = localStorage.getItem(DL.QUALITY_KEY) || 'ultra'; } catch (e) {}
+    if (!DL.QUALITY[lv]) lv = 'ultra';     // 脏数据兜底
     return lv;
   },
   save: function (lv) {
@@ -224,6 +228,12 @@ DL.Quality = {
     var next = DL.QUALITY_ORDER[(i + 1) % DL.QUALITY_ORDER.length];
     this.save(next);
     return next;
+  },
+  // 实际渲染像素比：设备像素比 × 超采样倍率，再压到上限内
+  dpr: function (q) {
+    q = q || this.get();
+    var base = window.devicePixelRatio || 1;
+    return Math.min(Math.max(base, 1) * (q.dprMul || 1), q.dprCap || 1);
   },
   // 把当前档位应用到所有渲染模块（模块可能尚未构建，各自做存在性判断）
   apply: function () {

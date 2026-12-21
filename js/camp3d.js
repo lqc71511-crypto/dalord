@@ -65,6 +65,7 @@ DL.Camp3D = {
     var wrap = document.getElementById('camp3d-wrap');
     var w = wrap.clientWidth || 960, h = wrap.clientHeight || 540;
     this.renderer.setSize(w, h, false);
+    if (this._composer) { try { this._composer.setSize(w, h); } catch (e) {} }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   },
@@ -72,10 +73,14 @@ DL.Camp3D = {
   // 切换画质档位：运行时调整像素比/阴影贴图/曝光/各向异性，无需重建场景
   applyQuality: function (q) {
     if (!this.renderer) return;   // 还没进过 3D，下次 _build 会按新档位建
-    q = q || (DL.Quality ? DL.Quality.get() : DL.QUALITY.high);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr3d));
+    q = q || (DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra);
+    this.renderer.setPixelRatio(DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     if (THREE.ACESFilmicToneMapping !== undefined) this.renderer.toneMappingExposure = q.exposure;
+    // 辉光后处理随档位开关（极低档省电关闭）；低档进 3D 时没建 composer，
+    // 切回高档要补建，否则辉光要等重进才生效（Muse 接入 v6.3 时补）
+    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q);
+    if (this._bloomPass) this._bloomPass.enabled = !!q.bloom;
     // 阴影贴图改尺寸后必须丢弃旧纹理，否则 three 不会重建 depth map
     if (this._moon && this._moon.shadow && this._moon.shadow.mapSize.x !== q.shadow) {
       this._moon.shadow.mapSize.set(q.shadow, q.shadow);
@@ -86,12 +91,83 @@ DL.Camp3D = {
     var self = this;
     Object.keys(this._texCache).forEach(function (k) {
       var t = self._texCache[k]; if (t && t.anisotropy !== q.aniso) { t.anisotropy = q.aniso; t.needsUpdate = true; }
+      var n = self._normalCache[k]; if (n && n.anisotropy !== q.aniso) { n.anisotropy = q.aniso; n.needsUpdate = true; }
     });
     Object.keys(this._matCache).forEach(function (k) {
       var m = self._matCache[k];
       if (m && m.map && m.map.anisotropy !== q.aniso) { m.map.anisotropy = q.aniso; m.map.needsUpdate = true; }
+      if (m && m.normalMap && m.normalMap.anisotropy !== q.aniso) { m.normalMap.anisotropy = q.aniso; m.normalMap.needsUpdate = true; }
     });
     this.resize();
+  },
+
+  // 终极画质：UnrealBloom 辉光后处理——篝火/灯笼/护罩/火眼自然泛光。
+  // 后处理脚本由 index.html 在 three.min.js 之后按需加载；缺失或 WebGL 不支持时静默降级直出。
+  _setupPostFX: function (q) {
+    this._composer = null; this._bloomPass = null;
+    if (!q.bloom || typeof THREE.EffectComposer === 'undefined' || typeof THREE.UnrealBloomPass === 'undefined') return;
+    try {
+      var composer = new THREE.EffectComposer(this.renderer);
+      composer.addPass(new THREE.RenderPass(this.scene, this.camera));
+      var bloom = new THREE.UnrealBloomPass(new THREE.Vector2(960, 540), 0.62, 0.55, 0.82);
+      bloom.threshold = 0.82; bloom.strength = 0.62; bloom.radius = 0.55;
+      composer.addPass(bloom);
+      this._composer = composer; this._bloomPass = bloom;
+    } catch (e) {
+      this._composer = null; this._bloomPass = null;
+      try { console.warn('辉光后处理不可用，已降级为直出:', e && e.message); } catch (e2) {}
+    }
+  },
+
+  // 终极画质：把低模几何体按 parameters 换成高分段版本（圆滑建模）。
+  // Three 的几何体都保留构造参数，可用原参数重建高分段版本；只对已知类型处理，
+  // 且只提高分段数、不改尺寸/形状，缓存复用避免重复创建。
+  _subdivCache: {},
+  _subdivide: function (root) {
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
+    var f = q.subdiv || 1;
+    if (f <= 1) return;
+    var self = this;
+    var cap = function (v, hi) { return Math.max(2, Math.min(Math.round(v * f), hi)); };
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.geometry) return;
+      var g = o.geometry, p = g.parameters;
+      if (!p) return;                       // 程序化/自定义几何无参数，跳过
+      var ng = null, key = '';
+      try {
+        // 圆柱/圆台：径向段 ×f；球：经纬段 ×f；圆锥：径向段 ×f
+        if (g.type === 'CylinderGeometry') {
+          var rs = cap(p.radialSegments || 8, 96), hs = cap(p.heightSegments || 1, 8);
+          key = 'C' + p.radiusTop + '_' + p.radiusBottom + '_' + p.height + '_' + rs + '_' + hs + '_' + p.openEnded + '_' + p.thetaStart + '_' + p.thetaLength;
+          ng = self._subdivCache[key] || (self._subdivCache[key] = new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, rs, hs, p.openEnded, p.thetaStart, p.thetaLength));
+        } else if (g.type === 'SphereGeometry') {
+          var ws = cap(p.widthSegments || 8, 96), hseg = cap(p.heightSegments || 6, 64);
+          key = 'S' + p.radius + '_' + ws + '_' + hseg + '_' + p.phiStart + '_' + p.phiLength + '_' + p.thetaStart + '_' + p.thetaLength;
+          ng = self._subdivCache[key] || (self._subdivCache[key] = new THREE.SphereGeometry(p.radius, ws, hseg, p.phiStart, p.phiLength, p.thetaStart, p.thetaLength));
+        } else if (g.type === 'ConeGeometry') {
+          var cs = cap(p.radialSegments || 8, 96), ch = cap(p.heightSegments || 1, 8);
+          key = 'N' + p.radius + '_' + p.height + '_' + cs + '_' + ch + '_' + p.openEnded;
+          ng = self._subdivCache[key] || (self._subdivCache[key] = new THREE.ConeGeometry(p.radius, p.height, cs, ch, p.openEnded, p.thetaStart, p.thetaLength));
+        } else if (g.type === 'TorusGeometry') {
+          var tr = cap(p.radialSegments || 8, 64), tt = cap(p.tubularSegments || 24, 160);
+          key = 'T' + p.radius + '_' + p.tube + '_' + tr + '_' + tt + '_' + p.arc;
+          ng = self._subdivCache[key] || (self._subdivCache[key] = new THREE.TorusGeometry(p.radius, p.tube, tr, tt, p.arc));
+        } else if (g.type === 'CircleGeometry') {
+          var cg = cap(p.segments || 32, 160);
+          key = 'G' + p.radius + '_' + cg + '_' + p.thetaStart + '_' + p.thetaLength;
+          ng = self._subdivCache[key] || (self._subdivCache[key] = new THREE.CircleGeometry(p.radius, cg, p.thetaStart, p.thetaLength));
+        } else if (g.type === 'PlaneGeometry') {
+          var pw = cap(p.widthSegments || 1, 16), ph = cap(p.heightSegments || 1, 16);
+          key = 'P' + p.width + '_' + p.height + '_' + pw + '_' + ph;
+          ng = self._subdivCache[key] || (self._subdivCache[key] = new THREE.PlaneGeometry(p.width, p.height, pw, ph));
+        }
+      } catch (e) { ng = null; }
+      if (ng && ng !== g) {
+        // 地形做了顶点位移：保留原几何，避免抹平地貌起伏
+        if (o.userData && o.userData.noSubdivide) return;
+        o.geometry = ng;
+      }
+    });
   },
 
   // ---------- 场景构建（只建一次） ----------
@@ -138,12 +214,16 @@ DL.Camp3D = {
     });
   },
 
-  // 程序化材质纹理（木纹/石墙/茅草/帆布/雪地）：256px canvas，带 bump 凹凸感
+  // 程序化材质纹理（木纹/石墙/茅草/帆布/雪地/皮革/旧铁）：512px canvas（原 256，终极画质翻倍），
+  // 绘图坐标沿用原 256 基准，靠 ctx.scale(2,2) 让线条/曲线按 2x 精度抗锯齿渲染，更细腻。
   _texCache: {},
+  _normalCache: {},
   _procTex: function (kind) {
     if (this._texCache[kind]) return this._texCache[kind];
-    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var TEX = 512;                         // 终极画质：4 倍像素
+    var c = document.createElement('canvas'); c.width = c.height = TEX;
     var x = c.getContext('2d'), i, j;
+    x.scale(TEX / 256, TEX / 256);         // 沿用原 256 坐标，2x 精度绘制
     function rnd(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
     if (kind === 'wood' || kind === 'woodV') {
       // woodV：整图旋转 90°，木纹沿构件长轴（立柱/矛杆/门柱用），
@@ -262,6 +342,46 @@ DL.Camp3D = {
     this._texCache[kind] = tex;
     return tex;
   },
+  // 从色图亮度用 Sobel 差分生成切线空间法线贴图（终极画质：真实法线 > 弱 bump）
+  _normalFromCanvas: function (src, strength) {
+    var w = src.width, h = src.height;
+    var sctx = src.getContext('2d');
+    var data;
+    try { data = sctx.getImageData(0, 0, w, h).data; } catch (e) { return null; }
+    var nc = document.createElement('canvas'); nc.width = w; nc.height = h;
+    var nctx = nc.getContext('2d');
+    var out = nctx.createImageData(w, h), od = out.data;
+    var lum = new Float32Array(w * h);
+    for (var p = 0; p < w * h; p++) {
+      lum[p] = (data[p * 4] * 0.299 + data[p * 4 + 1] * 0.587 + data[p * 4 + 2] * 0.114) / 255;
+    }
+    var S = strength || 2.2;
+    function L(x, y) { x = (x + w) % w; y = (y + h) % h; return lum[y * w + x]; }
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      // Sobel 梯度
+      var gx = -L(x-1,y-1) - 2*L(x-1,y) - L(x-1,y+1) + L(x+1,y-1) + 2*L(x+1,y) + L(x+1,y+1);
+      var gy = -L(x-1,y-1) - 2*L(x,y-1) - L(x+1,y-1) + L(x-1,y+1) + 2*L(x,y+1) + L(x+1,y+1);
+      var nx = gx * S, ny = gy * S, nz = 1;
+      var len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      var idx = (y * w + x) * 4;
+      od[idx]     = (nx / len * 0.5 + 0.5) * 255;
+      od[idx + 1] = (ny / len * 0.5 + 0.5) * 255;
+      od[idx + 2] = (nz / len * 0.5 + 0.5) * 255;
+      od[idx + 3] = 255;
+    }
+    nctx.putImageData(out, 0, 0);
+    var nt = new THREE.CanvasTexture(nc);
+    nt.wrapS = nt.wrapT = THREE.RepeatWrapping;
+    nt.anisotropy = DL.Quality ? DL.Quality.get().aniso : 4;
+    return nt;
+  },
+  _normalTex: function (kind) {
+    if (this._normalCache[kind]) return this._normalCache[kind];
+    var nt = this._normalFromCanvas(this._texCache[kind] ? this._procTex(kind) : null, 2.0);
+    if (!nt) nt = new THREE.Texture(); // 降级：空法线图
+    this._normalCache[kind] = nt;
+    return nt;
+  },
   // 带纹理+bump 的 PBR 材质（同纹理克隆设 repeat，避免互相污染）
   _matCache: {},
   _texMat: function (kind, color, rx, ry, rough, metal) {
@@ -270,12 +390,17 @@ DL.Camp3D = {
     var tex = this._procTex(kind).clone();
     tex.needsUpdate = true;
     tex.repeat.set(rx || 1, ry || 1);
+    // 终极画质：真实法线贴图（共享法线图 clone 后同 repeat），保留轻 bump 叠加细节
+    var ntex = this._normalTex(kind).clone();
+    ntex.needsUpdate = true;
+    ntex.repeat.set(rx || 1, ry || 1);
     var mat = new THREE.MeshStandardMaterial({
-      map: tex, bumpMap: tex, bumpScale: 0.55,
+      map: tex, normalMap: ntex, bumpMap: tex, bumpScale: 0.28,
       color: color === undefined ? 0xffffff : color,
       roughness: rough === undefined ? 0.92 : rough,
       metalness: metal === undefined ? 0.02 : metal
     });
+    if (THREE.Vector2 !== undefined) mat.normalScale = new THREE.Vector2(0.85, 0.85);
     mat.userData.shared = true;
     this._matCache[key] = mat;
     return mat;
@@ -283,13 +408,13 @@ DL.Camp3D = {
   // 径向辉光精灵（灯笼/火焰/窗光的空气感）
   _glowSprite: function (color, scale, opacity) {
     if (!this._glowTex) {
-      var c = document.createElement('canvas'); c.width = c.height = 128;
+      var c = document.createElement('canvas'); c.width = c.height = 256; // 终极画质：辉光贴图 256²（原 128²）
       var x = c.getContext('2d');
-      var g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      var g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
       g.addColorStop(0, 'rgba(255,255,255,1)');
       g.addColorStop(0.28, 'rgba(255,255,255,0.42)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      x.fillStyle = g; x.fillRect(0, 0, 256, 256);
       this._glowTex = new THREE.CanvasTexture(c);
     }
     var sm = new THREE.SpriteMaterial({
@@ -306,9 +431,9 @@ DL.Camp3D = {
   _build: function () {
     var self = this;
     var canvas = document.getElementById('camp3d');
-    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.high;
-    this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: q.dpr3d > 1 });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr3d));
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
+    this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // 电影级色调：sRGB 输出 + ACES 胶片曲线，火光高光不死白、暗部有层次
@@ -317,6 +442,9 @@ DL.Camp3D = {
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = q.exposure;
     }
+    // 物理正确光照：光强按距离平方衰减，火光更真实
+    if ('physicallyCorrectLights' in this.renderer) this.renderer.physicallyCorrectLights = false; // 关闭以保留原美术光强，靠补光增强
+    this._setupPostFX(q);   // 终极画质：UnrealBloom 辉光后处理（失败自动降级到直出）
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1220);          // 墨夜蓝
     this.scene.fog = new THREE.FogExp2(0x141c2a, 0.016);
@@ -368,6 +496,7 @@ DL.Camp3D = {
     this._buildGroup = new THREE.Group();
     this.scene.add(this._buildGroup);
     this._bindInput(canvas);
+    this._subdivide(this.scene);   // 终极画质：低模几何体按档位细分（圆滑建模）
     this.built = true;
   },
 
@@ -439,8 +568,9 @@ DL.Camp3D = {
   // 干裂荒原地面纹理（程序绘制 CanvasTexture）
   _groundTexture: function () {
     var c = document.createElement('canvas');
-    c.width = c.height = 512;
+    c.width = c.height = 1024;                 // 终极画质：地面 1024²（原 512²）
     var x = c.getContext('2d');
+    x.scale(2, 2);                             // 沿用原 512 绘图坐标，2x 精度
     x.fillStyle = '#5d4f3a';
     x.fillRect(0, 0, 512, 512);
     var i, j;
@@ -472,6 +602,7 @@ DL.Camp3D = {
     var tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(9, 9);
+    tex.anisotropy = DL.Quality ? DL.Quality.get().aniso : 4; // 终极画质：斜视地面更清晰
     return tex;
   },
 
@@ -492,6 +623,7 @@ DL.Camp3D = {
       new THREE.MeshStandardMaterial({ map: this._groundTexture(), bumpMap: this._procTex('snow'), bumpScale: 0.35, roughness: 0.96 })
     );
     ground.rotation.x = -Math.PI / 2;
+    ground.userData.noSubdivide = true;   // 顶点位移地貌：保留原始网格，细分会抹平起伏
     this.scene.add(ground);
     // 营地夯土圈
     var yardTex = this._groundTexture();
@@ -2789,6 +2921,7 @@ DL.Camp3D = {
       this._buildGroup.add(model);
       if (b.type === 'gen') this._buildGroup.add(this._fireVein(p.x, p.z));
     }
+    this._subdivide(this._buildGroup);   // 终极画质：新建建筑同样细分
     this._syncDome(state);
   },
 
@@ -3736,6 +3869,11 @@ DL.Camp3D = {
     this._domeWire.rotation.y = t * 0.014;
     if (this._runeRing) this._runeRing.rotation.y = t * 0.05;
 
-    this.renderer.render(this.scene, this.camera);
+    // 终极画质：辉光后处理合成（失败降级直出）
+    if (this._composer && this._bloomPass && this._bloomPass.enabled) {
+      try { this._composer.render(dt); } catch (e) { this._composer = null; this.renderer.render(this.scene, this.camera); }
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 };

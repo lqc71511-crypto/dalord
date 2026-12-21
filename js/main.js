@@ -187,8 +187,7 @@ DL.Game = {
     var w = (stage && stage.clientWidth) || window.innerWidth;
     var h = (stage && stage.clientHeight) || window.innerHeight;
     if (!w || !h) return;
-    var dprCap = DL.Quality ? DL.Quality.get().dpr2d : 2;   // 画质档位：2D 画布清晰度上限
-    var dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    var dpr = DL.Quality ? DL.Quality.dpr() : Math.min(window.devicePixelRatio || 1, 2); // 终极画质：2D 超采样
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     var C = DL.CONFIG;

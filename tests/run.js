@@ -370,23 +370,28 @@ try {
   assert.strictEqual(typeof DL.Map.drawLighting, 'function', '缺 2D 光影罩层');
   console.log('v4.3画质断言通过 | 五种程序化材质/菲涅尔护罩/ACES/辉光雾效/2D光影');
 
-  // ---- v6.2 画质档位断言：三档参数/默认高清/循环切换/持久化/渲染模块已接入 ----
+  // ---- v6.3 终极画质断言：四档参数/默认极致/循环/持久化/超采样/法线/细分/辉光/2D+3D接入 ----
   var Q = S.DL.Quality;
   assert.strictEqual(typeof Q, 'object', '缺画质档位模块 DL.Quality');
-  assert.ok(S.DL.QUALITY.low && S.DL.QUALITY.mid && S.DL.QUALITY.high, '缺三档画质参数');
-  assert.ok(S.DL.QUALITY.high.dpr3d > S.DL.QUALITY.mid.dpr3d &&
-            S.DL.QUALITY.mid.dpr3d > S.DL.QUALITY.low.dpr3d, '像素比应按档位递增');
-  assert.ok(S.DL.QUALITY.high.shadow > S.DL.QUALITY.low.shadow, '高清阴影贴图应更精细');
-  S.localStorage._d['dl_quality_v1'] = '';  // 清空 → 默认高清
-  assert.strictEqual(Q.level(), 'high', '画质默认应为高清');
-  assert.strictEqual(Q.cycle(), 'low', '高清下一档应为流畅');
+  assert.ok(S.DL.QUALITY.low && S.DL.QUALITY.mid && S.DL.QUALITY.high && S.DL.QUALITY.ultra, '缺四档画质参数');
+  assert.ok(S.DL.QUALITY.ultra.shadow >= 4096 && S.DL.QUALITY.ultra.aniso >= 16, '极致档阴影/各向异性应拉满');
+  assert.ok(S.DL.QUALITY.ultra.bloom && S.DL.QUALITY.ultra.subdiv >= 3, '极致档应开辉光与几何细分');
+  S.localStorage._d['dl_quality_v2'] = '';  // 清空 → 默认极致
+  assert.strictEqual(Q.level(), 'ultra', '画质默认应为极致');
+  assert.strictEqual(Q.cycle(), 'low', '极致下一档应为流畅');
   assert.strictEqual(Q.cycle(), 'mid', '流畅下一档应为标准');
-  assert.strictEqual(Q.cycle(), 'high', '标准下一档应回到高清');
-  assert.strictEqual(S.localStorage.getItem('dl_quality_v1'), 'high', '画质档位应持久化');
-  assert.ok(campSrc.includes('applyQuality') && campSrc.includes('q.dpr3d'), '3D 渲染未接入画质档位');
+  assert.strictEqual(Q.cycle(), 'high', '标准下一档应为高清');
+  assert.strictEqual(Q.cycle(), 'ultra', '高清下一档应回到极致');
+  assert.strictEqual(S.localStorage.getItem('dl_quality_v2'), 'ultra', '画质档位应持久化');
+  S.localStorage._d['dl_quality_v2'] = 'ultra';
+  assert.ok(typeof Q.dpr === 'function' && Q.dpr() >= 1, '应有超采样 DPR 计算');
+  assert.ok(campSrc.includes('applyQuality') && campSrc.includes('_subdivide') &&
+            campSrc.includes('_normalFromCanvas') && campSrc.includes('_setupPostFX'), '3D 未接入终极画质系统');
   var mainSrc = fsx.readFileSync(__dirname + '/../js/main.js', 'utf8');
-  assert.ok(mainSrc.includes('dpr2d'), '2D 画布未接入画质档位');
-  console.log('v6.2画质档位断言通过 | 三档参数/默认高清/循环切换/持久化/2D+3D接入');
+  assert.ok(mainSrc.includes('DL.Quality.dpr()'), '2D 画布未接入超采样');
+  var htmlQ = fsx.readFileSync('index.html', 'utf8');
+  assert.ok(htmlQ.includes('UnrealBloomPass.js') && htmlQ.includes('EffectComposer.js'), '未加载辉光后处理脚本');
+  console.log('v6.3终极画质断言通过 | 四档/默认极致/超采样/法线/细分/辉光/持久化/2D+3D接入');
 
   // ---- v4.4 断言：相机缩放/平移、UI收起、2D无名、城墙/灯塔/升级/信息面板、昼夜UI、厚涂材质 ----
   var fs4 = require('fs');
