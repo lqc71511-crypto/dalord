@@ -65,21 +65,35 @@ DL.Camp3D = {
     var wrap = document.getElementById('camp3d-wrap');
     var w = wrap.clientWidth || 960, h = wrap.clientHeight || 540;
     this.renderer.setSize(w, h, false);
-    if (this._composer) { try { this._composer.setSize(w, h); } catch (e) {} }
+    if (this._composer) {
+      try {
+        // composer 内部 renderTarget 按 pixelRatio 分配，DPR 变化后必须同步，否则辉光分辨率错位
+        if (this._composer.setPixelRatio) this._composer.setPixelRatio(this.renderer.getPixelRatio());
+        this._composer.setSize(w, h);
+      } catch (e) {}
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  },
+
+  // v6.4 动态分辨率：只改渲染倍率，不重建场景/材质（切画质档位才重建）
+  applyRenderScale: function () {
+    if (!this.renderer) return;
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
+    var base = DL.Quality ? DL.Quality.dpr(q) : (window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(base * (DL.Perf ? DL.Perf.scale : 1));
+    this.resize();   // resize 内会同步 composer 的 pixelRatio 与尺寸
   },
 
   // 切换画质档位：运行时调整像素比/阴影贴图/曝光/各向异性，无需重建场景
   applyQuality: function (q) {
     if (!this.renderer) return;   // 还没进过 3D，下次 _build 会按新档位建
     q = q || (DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra);
-    this.renderer.setPixelRatio(DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio((DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2)) * (DL.Perf ? DL.Perf.scale : 1));
     this.renderer.shadowMap.enabled = true;
     if (THREE.ACESFilmicToneMapping !== undefined) this.renderer.toneMappingExposure = q.exposure;
-    // 辉光后处理随档位开关（极低档省电关闭）；低档进 3D 时没建 composer，
-    // 切回高档要补建，否则辉光要等重进才生效（Muse 接入 v6.3 时补）
-    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q);
+    // 辉光后处理随档位开关（极低档省电关闭）
+    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q); // 低档进3D后切回高档补建辉光（Muse v6.3修复，v7.1包未含故重打）
     if (this._bloomPass) this._bloomPass.enabled = !!q.bloom;
     // 阴影贴图改尺寸后必须丢弃旧纹理，否则 three 不会重建 depth map
     if (this._moon && this._moon.shadow && this._moon.shadow.mapSize.x !== q.shadow) {
@@ -433,7 +447,7 @@ DL.Camp3D = {
     var canvas = document.getElementById('camp3d');
     var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
     this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio((DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2)) * (DL.Perf ? DL.Perf.scale : 1));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // 电影级色调：sRGB 输出 + ACES 胶片曲线，火光高光不死白、暗部有层次
@@ -497,6 +511,8 @@ DL.Camp3D = {
     this.scene.add(this._buildGroup);
     this._bindInput(canvas);
     this._subdivide(this.scene);   // 终极画质：低模几何体按档位细分（圆滑建模）
+    // 场景首次构建（含细分/法线贴图生成）会有一次长卡顿，不计入帧率采样，避免开局误降倍率
+    if (DL.Perf) DL.Perf.reset();
     this.built = true;
   },
 
@@ -940,8 +956,8 @@ DL.Camp3D = {
     this._fireGlow = this._glowSprite(0xff9a4a, 7.5, 0.5);
     this._fireGlow.position.y = 1.5;
     g.add(this._fireGlow);
-    // 火星粒子
-    var en = 130, epos = new Float32Array(en * 3);
+    // 火星粒子（v7.1 稳帧：130→64，视觉几乎无差，省每帧 buffer 更新）
+    var en = 64, epos = new Float32Array(en * 3);
     for (var e = 0; e < en; e++) {
       epos[e * 3] = (Math.random() - 0.5) * 1.1;
       epos[e * 3 + 1] = Math.random() * 3.4;
@@ -2526,7 +2542,7 @@ DL.Camp3D = {
   },
 
   _buildSnow: function () {
-    var n = 700, pos = new Float32Array(n * 3);
+    var n = 340, pos = new Float32Array(n * 3);   // v7.1 稳帧：700→340，罩内雪仍密
     for (var i = 0; i < n; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 90;
       pos[i * 3 + 1] = Math.random() * 26;

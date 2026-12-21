@@ -374,8 +374,13 @@ try {
   var Q = S.DL.Quality;
   assert.strictEqual(typeof Q, 'object', '缺画质档位模块 DL.Quality');
   assert.ok(S.DL.QUALITY.low && S.DL.QUALITY.mid && S.DL.QUALITY.high && S.DL.QUALITY.ultra, '缺四档画质参数');
-  assert.ok(S.DL.QUALITY.ultra.shadow >= 4096 && S.DL.QUALITY.ultra.aniso >= 16, '极致档阴影/各向异性应拉满');
+  assert.ok(S.DL.QUALITY.ultra.shadow >= 2048 && S.DL.QUALITY.ultra.aniso >= 16, '极致档阴影/各向异性应达标');
   assert.ok(S.DL.QUALITY.ultra.bloom && S.DL.QUALITY.ultra.subdiv >= 3, '极致档应开辉光与几何细分');
+  // v7.1 稳帧：不再超采样设备像素比(dprMul=1)、阴影不超过2048，保留辉光/细分/各向异性
+  assert.ok(S.DL.QUALITY.ultra.dprMul === 1 && S.DL.QUALITY.high.dprMul === 1, '档位不应再超采样设备像素比');
+  assert.ok(S.DL.QUALITY.ultra.shadow <= 2048 && S.DL.QUALITY.high.shadow <= 2048, '阴影贴图不应超过2048');
+  assert.ok(S.DL.QUALITY.ultra.bloom && S.DL.QUALITY.ultra.subdiv >= 3 && S.DL.QUALITY.ultra.aniso >= 16,
+    'v7.1 砍开销不应牺牲看得见的画质(辉光/细分/各向异性)');
   S.localStorage._d['dl_quality_v2'] = '';  // 清空 → 默认极致
   assert.strictEqual(Q.level(), 'ultra', '画质默认应为极致');
   assert.strictEqual(Q.cycle(), 'low', '极致下一档应为流畅');
@@ -392,6 +397,40 @@ try {
   var htmlQ = fsx.readFileSync('index.html', 'utf8');
   assert.ok(htmlQ.includes('UnrealBloomPass.js') && htmlQ.includes('EffectComposer.js'), '未加载辉光后处理脚本');
   console.log('v6.3终极画质断言通过 | 四档/默认极致/超采样/法线/细分/辉光/持久化/2D+3D接入');
+
+  // ---- v6.4 帧率稳定断言：动态分辨率快降慢升/滞回/下限/异常帧过滤/HUD/渲染接入 ----
+  var P = S.DL.Perf;
+  assert.ok(P && typeof P.tick === 'function' && typeof P.reset === 'function', '缺帧率稳定模块 DL.Perf');
+  assert.ok(S.DL.PERF.minScale > 0 && S.DL.PERF.minScale < 1 &&
+            S.DL.PERF.downMs > S.DL.PERF.upMs, '动态分辨率阈值/下限配置异常');
+  // 持续低帧率 → 降倍率（快降）
+  P.reset();
+  var nowT = 0, changed = false;
+  for (var k = 0; k < 40; k++) { nowT += 40; if (P.tick(nowT, 40)) changed = true; }
+  assert.ok(changed && P.scale < 1, '低帧率应触发降倍率');
+  var dropped = P.scale;
+  assert.ok(P.scale >= S.DL.PERF.minScale, '倍率不得低于下限');
+  // 持续卡顿 → 收敛到下限后不再降（下限保护）
+  for (var k = 0; k < 400; k++) { nowT += 40; P.tick(nowT, 40); }
+  assert.ok(P.scale >= S.DL.PERF.minScale && P.scale <= dropped, '倍率应收敛到下限');
+  // 恢复高帧率 → 缓慢升回（慢升，且不超上限）
+  P.reset(); P.scale = 0.6; nowT = 100000;
+  for (var k = 0; k < 120; k++) { nowT += 16.7; P.tick(nowT, 16.7); }
+  assert.ok(P.scale > 0.6 && P.scale <= 1, '高帧率应逐步升回且不超上限');
+  // 异常帧（切后台/场景构建 >250ms）应被忽略，不污染采样
+  P.reset();
+  assert.strictEqual(P.tick(1000, 1000), false, '异常长帧应被忽略');
+  assert.strictEqual(P.fps, 60, '异常帧不应污染 FPS');
+  // HUD 开关持久化
+  S.localStorage._d['dl_perf_hud_v1'] = '';
+  assert.strictEqual(P.hud(), false, '帧率 HUD 默认关闭');
+  assert.strictEqual(P.toggleHud(), true, '应能开启帧率 HUD');
+  assert.strictEqual(S.localStorage.getItem('dl_perf_hud_v1'), '1', 'HUD 开关应持久化');
+  // 渲染接入
+  assert.ok(campSrc.includes('applyRenderScale') && campSrc.includes('DL.Perf.scale'), '3D 渲染未接入动态分辨率');
+  assert.ok(mainSrc.includes('DL.Perf.tick') && mainSrc.includes('DL.Perf.apply'), '主循环未接入帧率评估');
+  assert.ok(htmlQ.includes('id="perf-hud"') && htmlQ.includes('id="settings-fps"'), '缺帧率 HUD 与开关');
+  console.log('v6.4帧率稳定断言通过 | 快降慢升/滞回/下限/异常过滤/HUD/渲染接入');
 
   // ---- v4.4 断言：相机缩放/平移、UI收起、2D无名、城墙/灯塔/升级/信息面板、昼夜UI、厚涂材质 ----
   var fs4 = require('fs');
@@ -536,6 +575,41 @@ try {
   st7.phase = 'day'; st7.enemies = []; st7.drops = [];
   G.resetCamera();
   console.log('v4.4断言通过 | 玻璃细栏/收起/双指缩放平移/2D无名/城墙灯塔/信息面板升级/昼夜UI/厚涂材质');
+
+  // ---- v7 江北荒原探索断言：地图扩建/白天延长/探索点/章节链/sprite接入 ----
+  assert.ok(DL.CONFIG.WORLD_W >= 2200 && DL.CONFIG.WORLD_H >= 1200, 'v7 地图应扩建');
+  assert.ok(DL.CONFIG.DAY_DURATION >= 100, 'v7 白天应延长到 100 秒以上');
+  assert.ok(DL.CONFIG.SITES && DL.CONFIG.SITES.ruin && DL.CONFIG.SITES.refugees &&
+            DL.CONFIG.SITES.lair && DL.CONFIG.SITES.caravan, 'v7 应有四类荒原探索点');
+  assert.ok(DL.CONFIG.CHAPTERS && DL.CONFIG.CHAPTERS.length >= 6, 'v7 应有章节任务链');
+  // 新局应刷出探索点、章节从 0 开始
+  G.resetState();
+  assert.ok(G.state.sites && G.state.sites.length >= 3, 'v7 新局应刷出探索点');
+  assert.strictEqual(G.state.chapter, 0, 'v7 章节应从 0 开始');
+  assert.strictEqual(G.state.explored, 0, 'v7 探索计数从 0 开始');
+  // 探索点触发：走过去（直接调用）应给奖励并推进章节
+  var site = G.state.sites[0];
+  var scrapBefore = G.state.scrap, woodBefore = G.state.wood, stoneBefore = G.state.stone;
+  G._exploreSite(G.state, site);
+  assert.ok(site.done, 'v7 探索后站点应标记完成');
+  assert.ok(G.state.explored >= 1, 'v7 探索计数应增加');
+  assert.ok(G.state.scrap > scrapBefore || G.state.wood > woodBefore || G.state.stone > stoneBefore,
+    'v7 探索应产出资源奖励');
+  // 章节链：先建一座建筑达成第 0 章「重燃诡火」，再探索达成第 1 章「探查荒原」
+  var st7 = G.state;
+  st7.phase = 'day'; st7.wood = 999; st7.stone = 999; st7.scrap = 999;
+  var slot = DL.Base.firstFreeSlot ? DL.Base.firstFreeSlot(st7) : 0;
+  DL.Base.build(st7, 'tower', 0);
+  assert.ok(st7.chapter >= 1, 'v7 建造应推进首章');
+  // 源码接入检查
+  var mapSrc7 = fsx.readFileSync(__dirname + '/../js/map.js', 'utf8');
+  var baseSrc7 = fsx.readFileSync(__dirname + '/../js/base.js', 'utf8');
+  var uiSrc7 = fsx.readFileSync(__dirname + '/../js/ui.js', 'utf8');
+  var html7 = fsx.readFileSync('index.html', 'utf8');
+  assert.ok(mapSrc7.includes('spawnSites') && mapSrc7.includes('drawSites'), '地图未接入探索点生成/绘制');
+  assert.ok(baseSrc7.includes('sp_tower') && baseSrc7.includes('drawImage(spr'), '建筑未接入 sprite 优先绘制');
+  assert.ok(uiSrc7.includes('immersive') || html7.includes('btn-immersive'), 'UI 未接入沉浸模式');
+  console.log('v7荒原探索断言通过 | 地图扩建/白天延长/四类探索点/章节链/探索奖励/sprite接入');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;

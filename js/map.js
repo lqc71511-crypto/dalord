@@ -23,8 +23,9 @@ DL.Map = {
     // 否则村落/城镇/巨城会把树石刷进光圈里。
     var shieldR = DL.Base.shieldRadius(state);
     var minD = shieldR + 48;
-    // 上界受 y 轴 0.72 压缩限制：d*0.72 不能顶到地图边（900/2-52 ≈ 398）
-    var maxD = 560;
+    // v7 扩建：地图放大到 2240×1260，资源点外移给探索留空间（原 maxD 560 → 820）
+    // y 轴 0.72 压缩：d*0.72 不能顶到地图边（1260/2-52 ≈ 578）
+    var maxD = 820;
     if (maxD < minD + 70) maxD = minD + 70;   // 极端等级兜底
 
     state.nodes = [];
@@ -59,6 +60,38 @@ DL.Map = {
         type: type, x: x, y: y, rich: rich,
         remain: amount, max: amount, cd: 0, pulse: 0
       });
+    }
+    // v7 探索点：与资源点同一批刷新，分布在罩外远处
+    this.spawnSites(state, rng);
+  },
+
+  // v7 核心玩法：荒原探索点（遗迹/流民/诡巢/商队）。
+  // 每天黎明刷新，走去点击触发事件；营地等级越高点越多。
+  spawnSites: function (state, rng) {
+    var C = DL.CONFIG;
+    rng = rng || DL.makeRng((state.worldSeed || 1) ^ Math.imul(state.day || 1, 40503));
+    var shieldR = DL.Base.shieldRadius(state);
+    var minD = shieldR + 150;
+    var maxD = Math.min(880, C.WORLD_W * 0.44);
+    var kinds = ['ruin', 'refugees', 'lair', 'caravan'];
+    var count = (C.SITE_COUNT || 4) + (state.campTier >= 3 ? 1 : 0) + (state.campTier >= 5 ? 1 : 0);
+    state.sites = [];
+    for (var i = 0; i < count; i++) {
+      var type = kinds[i % kinds.length];
+      var x = 0, y = 0, ok = false;
+      for (var t = 0; t < 100 && !ok; t++) {
+        var a = rng() * Math.PI * 2;
+        var d = minD + rng() * (maxD - minD);
+        x = C.CORE_X + Math.cos(a) * d;
+        y = C.CORE_Y + Math.sin(a) * d * 0.72;
+        if (x < 70 || x > C.WORLD_W - 70 || y < 80 || y > C.WORLD_H - 70) continue;
+        ok = true;
+        for (var j = 0; j < state.sites.length; j++) {
+          if (Math.hypot(x - state.sites[j].x, y - state.sites[j].y) < 180) { ok = false; break; }
+        }
+      }
+      if (!ok) continue;
+      state.sites.push({ type: type, x: x, y: y, done: false, pulse: rng() * 6.28 });
     }
   },
 
@@ -2265,6 +2298,44 @@ DL.Map = {
   },
 
   // 资源点绘制：世界物件 + 采集进度环
+  // v7 绘制荒原探索点：AI 补给营地 sprite + 类型图标 + 未探索脉冲光环
+  drawSites: function (ctx, state) {
+    if (!state.sites) return;
+    var C = DL.CONFIG, t = state.time || 0;
+    var depot = (DL.Assets && DL.Assets.img && DL.Assets.img.sp_depot);
+    for (var i = 0; i < state.sites.length; i++) {
+      var s = state.sites[i];
+      if (s.done) continue;                       // 已探索的不画（或画灰，这里直接隐去）
+      var cfg = C.SITES[s.type];
+      ctx.save();
+      // 脉冲光环（引导玩家注意，冷色系）
+      var pulse = 0.55 + 0.45 * Math.sin(t * 2 + s.pulse);
+      ctx.strokeStyle = cfg.color;
+      ctx.globalAlpha = 0.18 + pulse * 0.30;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 30 + pulse * 8, 14 + pulse * 4, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 22, 10, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      // 补给营地 sprite 作底
+      if (depot && depot.naturalWidth > 0 && ctx.drawImage) {
+        ctx.drawImage(depot, s.x - 34, s.y - 52, 68, 62);
+      } else {
+        ctx.fillStyle = 'rgba(40,48,60,0.9)';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y, 26, 16, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // 类型图标徽章（悬浮在营地上方）
+      var by = s.y - 58 - Math.sin(t * 2.4 + s.pulse) * 3;
+      ctx.fillStyle = cfg.color;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(s.x, by, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#101820';
+      ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(cfg.icon, s.x, by);
+      ctx.restore();
+    }
+  },
+
   drawNodes: function (ctx, state) {
     var C = DL.CONFIG;
     for (var i = 0; i < state.nodes.length; i++) {

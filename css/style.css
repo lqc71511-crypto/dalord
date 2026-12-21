@@ -2142,3 +2142,32 @@ body.css-landscape #hud { padding-bottom: 10px; }
   .hud-clock-side .phase-tag { font-size: 11px; padding: 2px 7px; letter-spacing: 0.04em; }
   .hud-clock-side .hud-timer { font-size: 12.5px; }
 }
+
+
+/* ============ v7 UI 精简：缩小 HUD/建造栏，减少遮挡 ============ */
+#hud { padding: 6px 14px !important; }
+.day-box b { font-size: 25px !important; }
+.chapter-name { font-size: 12px !important; }
+.chapter-goal { font-size: 10px !important; }
+.hud-clock { width: 54px !important; height: 54px !important; }
+.res-chip { padding: 4px 8px !important; font-size: 11px !important; }
+.core-head { font-size: 10px !important; }
+
+/* 建造栏卡片缩小 */
+.build-card { padding: 7px 10px !important; gap: 7px !important; }
+.build-card .bi { width: 20px !important; height: 20px !important; }
+.build-card .bn { font-size: 12px !important; }
+.build-card .bc { font-size: 10px !important; }
+#btn-night { padding: 8px 18px !important; }
+
+/* 沉浸模式：隐藏 HUD 与底栏，专心看建筑/画面（Tab 切换） */
+body.immersive #hud,
+body.immersive #bottom-bar,
+body.immersive #build-bar,
+body.immersive .btn-camp,
+body.immersive .btn-night,
+body.immersive #btn-night,
+body.immersive .hud-right { opacity: 0 !important; pointer-events: none !important; transition: opacity .2s ease; }
+body.immersive #btn-ui-toggle,
+body.immersive #btn-immersive-exit { opacity: 1 !important; pointer-events: auto !important; }
+#hud, #bottom-bar, #build-bar { transition: opacity .2s ease; }

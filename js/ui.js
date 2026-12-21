@@ -40,7 +40,7 @@ DL.UI = {
       volBgm: id('vol-bgm'), volSfx: id('vol-sfx'),
       volBgmVal: id('vol-bgm-val'), volSfxVal: id('vol-sfx-val'),
       settingsMute: id('settings-mute'), settingsContinue: id('settings-continue'),
-      settingsQuality: id('settings-quality'),
+      settingsQuality: id('settings-quality'), settingsFps: id('settings-fps'),
       codexOverlay: id('codex-overlay'), codexGrid: id('codex-grid'),
       codexDetail: id('codex-detail'), codexProgress: id('codex-progress')
     };
@@ -119,6 +119,13 @@ DL.UI = {
       DL.UI.refreshSettings();
       DL.UI.toast(null, '画质已切换 · ' + DL.QUALITY[lv].name);
     });
+    // v6.4 帧率显示：切换实时 FPS/渲染倍率 HUD（仅 3D 视图显示）
+    if (this.els.settingsFps) this.els.settingsFps.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var on = DL.Perf.toggleHud();
+      DL.UI.refreshSettings();
+      DL.UI.toast(null, '帧率显示已' + (on ? '开启' : '关闭'));
+    });
     var sUpd = document.getElementById('settings-update');
     if (sUpd) sUpd.addEventListener('click', function () { DL.UI.forceUpdate(); });
     this.refreshSettings();
@@ -148,6 +155,12 @@ DL.UI = {
     var sky = DL.Map.skyPhase(state);
     e.phase.textContent = sky.icon + ' ' + sky.label;
     e.phase.className = 'phase-tag ' + (day ? 'day' : 'night');
+    // v7 章节目标：跟着原著一步步推进，给玩家明确核心目标
+    if (e.goal && C.CHAPTERS) {
+      var ch = C.CHAPTERS[state.chapter || 0];
+      e.goal.textContent = ch ? ('目标：' + ch.title) : '目标：守住这片荒原';
+      e.goal.title = ch ? ch.desc : '';
+    }
     if (e.remain) this._set('remain', e.remain, day ? sky.remain : '守住诡火');
     if (e.sun && e.sun.style) {
       e.sun.textContent = sky.icon;
@@ -567,6 +580,7 @@ DL.UI = {
     if (e.settingsMute) e.settingsMute.textContent = '静音：' + (v.muted ? '开' : '关');
     if (e.btnMute) e.btnMute.textContent = v.muted ? '×' : '♪';
     if (e.settingsQuality && DL.Quality) e.settingsQuality.textContent = '画质：' + DL.QUALITY[DL.Quality.level()].name;
+    if (e.settingsFps && DL.Perf) e.settingsFps.textContent = '帧率显示：' + (DL.Perf.hud() ? '开' : '关');
     var d = (DL.Game && DL.Game.readSave) ? DL.Game.readSave() : null;
     if (e.settingsInfo) {
       e.settingsInfo.textContent = d

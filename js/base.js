@@ -77,6 +77,7 @@ DL.Base = {
     DL.Audio.build();
     DL.Map.addSparks(state, pos.x, pos.y, '#ffcf7a', 8);
     DL.UI.toast(state, '已立起：' + cfg.name);
+    if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
     return true;
   },
 
@@ -132,6 +133,7 @@ DL.Base = {
     DL.Audio.build(); DL.Audio.dawn();
     DL.Map.addSparks(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 30, '#ffd58a', 26);
     DL.UI.toast(state, '营地扩建为「' + next.name + '」：槽位 ' + next.slots + ' · 庇护罩扩大');
+    if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
     return true;
   },
 
@@ -596,6 +598,27 @@ DL.Base = {
         ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 14;
         ctx.beginPath(); ctx.ellipse(b.x, b.y + 4, 24, 15, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
+      }
+
+      // v7 荒漠重绘：AI 生成的建筑 sprite 优先，加载失败自动走下方程序绘制兜底
+      var SPR = { tower: 'sp_tower', wall: 'sp_wall', gen: 'sp_gen', cannon: 'sp_cannon',
+                  frost: 'sp_frost', medic: 'sp_medic', warehouse: 'sp_warehouse' };
+      var sprKey = SPR[b.type], spr = sprKey && DL.Assets && DL.Assets.img[sprKey];
+      if (spr && spr.naturalWidth > 0) {
+        var dh = (b.type === 'wall') ? 40 : 62;          // 城墙矮而宽，塔类高
+        var dw = dh * (spr.naturalWidth / spr.naturalHeight);
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.drawImage(spr, b.x - dw / 2, b.y - dh * 0.78, dw, dh);
+        // 等级徽记：Lv.2/3 在底座加金色小点，保留等级可读性
+        if (lv > 1) {
+          ctx.fillStyle = '#ffd782';
+          for (var gi = 0; gi < lv - 1; gi++) {
+            ctx.beginPath(); ctx.arc(b.x - 5 + gi * 10, b.y + 9, 2.4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+        continue;   // 已用 sprite，跳过下方整段矢量绘制
       }
 
       if (b.type === 'tower') {

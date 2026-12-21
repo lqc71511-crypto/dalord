@@ -43,6 +43,9 @@ DL.Game = {
     if (nt) nt.addEventListener('click', function () { self.skipNightTransition(); });
     var btnUi = document.getElementById('btn-ui-toggle');
     if (btnUi) btnUi.addEventListener('click', function () { DL.UI.unlockAudio(); self.toggleUi(); });
+    // v7 沉浸模式：隐藏 HUD/底栏，专心看建筑与画面
+    var btnIm = document.getElementById('btn-immersive');
+    if (btnIm) btnIm.addEventListener('click', function () { DL.UI.unlockAudio(); self.toggleImmersive(); });
     var bpClose = document.getElementById('bp-close');
     if (bpClose) bpClose.addEventListener('click', function () { if (self.state) self.state.selBuilding = null; });
     var bpUp = document.getElementById('bp-upgrade');
@@ -396,6 +399,11 @@ DL.Game = {
       } : null,
       victoryShown: !!s.victoryShown,
       fuelDay: s._fuelDay || 0, fuelStatus: s.fuelStatus || null,
+      // v7 探索/章节进度
+      chapter: s.chapter || 0, explored: s.explored || 0, popBonus: s.popBonus || 0,
+      sites: (s.sites || []).map(function (site) {
+        return { type: site.type, x: Math.round(site.x), y: Math.round(site.y), done: !!site.done, pulse: site.pulse || 0 };
+      }),
       playerHp: Math.ceil(s.player.hp),
       dayTimer: Math.max(0, s.dayTimer), playerX: Math.round(s.player.x), playerY: Math.round(s.player.y)
     };
@@ -441,6 +449,10 @@ DL.Game = {
     s.victoryShown = !!d.victoryShown;
     s._fuelDay = d.fuelDay || 0; // 读档不重复扣当天日耗（旧档无此字段=0，黎明存档读回会补扣一次）
     s.fuelStatus = d.fuelStatus || null;
+    // v7 探索/章节进度（站点的 done 状态在 spawnResources 之后恢复，见下方）
+    s.chapter = d.chapter || 0;
+    s.explored = d.explored || 0;
+    s.popBonus = d.popBonus || 0;
     if (d.playerHp) s.player.hp = Math.max(1, Math.min(s.player.maxHp, d.playerHp));
     s.buildings = [];
     (d.buildings || []).forEach(function (b) {
@@ -461,6 +473,18 @@ DL.Game = {
     // 必须在 syncShieldMax 之后：spawnResources 读 shieldRadius，
     // 依赖 campTier / buildings.length / day
     DL.Map.spawnResources(s);
+    // v7 恢复探索点完成状态（spawnResources 会重刷站点，这里按存档标记 done）
+    if (d.sites && d.sites.length) {
+      s.sites.forEach(function (site) {
+        for (var k = 0; k < d.sites.length; k++) {
+          if (d.sites[k].type === site.type &&
+              Math.abs(d.sites[k].x - site.x) < 2 && Math.abs(d.sites[k].y - site.y) < 2) {
+            site.done = !!d.sites[k].done;
+            break;
+          }
+        }
+      });
+    }
     s.phase = 'day'; s.view = '2d';
     s.dayTimer = (typeof d.dayTimer === 'number') ? Math.max(1, Math.min(C.DAY_DURATION, d.dayTimer)) : C.DAY_DURATION;
     if (typeof d.playerX === 'number') s.player.x = Math.max(22, Math.min(C.WORLD_W - 22, d.playerX));
@@ -522,7 +546,8 @@ DL.Game = {
       shieldHp: C.SHIELD_MAX_HP, shieldMax: C.SHIELD_MAX_HP,
       shieldFx: [], shieldFlash: 0, _shieldWarned: false,
       player: DL.createPlayer(),
-      nodes: [], buildings: [], enemies: [], tracers: [], drops: [],
+      nodes: [], sites: [], explored: 0, chapter: 0, popBonus: 0,
+      buildings: [], enemies: [], tracers: [], drops: [],
       zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
       wave: null,
@@ -596,6 +621,15 @@ DL.Game = {
     if (document.body) document.body.classList.toggle('ui-collapsed', on);
     var b = document.getElementById('btn-ui-toggle');
     if (b) b.textContent = on ? '∧' : '∨';
+    DL.Audio.click();
+    return on;
+  },
+
+  // v7 沉浸模式：隐藏 HUD 与建造栏，画面全露，方便看建筑/截图
+  toggleImmersive: function (force) {
+    var on = typeof force === 'boolean' ? force :
+      !(document.body && document.body.classList.contains('immersive'));
+    if (document.body) document.body.classList.toggle('immersive', on);
     DL.Audio.click();
     return on;
   },
@@ -786,7 +820,20 @@ DL.Game = {
       this.cancelAction(true);
       return;
     }
-    // 先判资源点（白天点击 = 赶去采集；夜里只移动）
+    // v7 先判探索点（白天点击 = 赶去探索，核心玩法入口）
+    if (s.phase === 'day' && s.sites) {
+      for (var si = 0; si < s.sites.length; si++) {
+        var site = s.sites[si];
+        if (site.done) continue;
+        if (Math.hypot(site.x - x, site.y - y) < 46) {
+          s.moveTarget = { x: site.x, y: site.y, site: site };
+          DL.Audio.click();
+          this._refreshActionText();
+          return;
+        }
+      }
+    }
+    // 再判资源点（白天点击 = 赶去采集；夜里只移动）
     var best = null, bd = C.NODE_CLICK_RADIUS;
     if (s.phase === 'day') {
       for (var i = 0; i < s.nodes.length; i++) {
@@ -818,7 +865,13 @@ DL.Game = {
     var s = this.state;
     if (!s || !s.moveTarget) { if (s) s.actionText = ''; return; }
     var t = s.moveTarget, p = s.player, C = DL.CONFIG;
-    if (t.node) {
+    if (t.site) {
+      var sd = Math.hypot(t.site.x - p.x, t.site.y - p.y);
+      var scfg = C.SITES[t.site.type];
+      s.actionText = sd <= 44
+        ? '探索中 · ' + scfg.name
+        : '赶去探索' + scfg.name + ' · 约 ' + this._fmtCost(scfg.costMin) + '（游戏时间）';
+    } else if (t.node) {
       if (s.nodes.indexOf(t.node) < 0 || t.node.remain <= 0) {
         s.moveTarget = null; s.actionText = ''; return;
       }
@@ -1093,6 +1146,7 @@ DL.Game = {
     this.rollDawnEvent();
     this.maybeSpawnVisitor();
     this.maybeShowEvent();
+    this._updateChapter();   // v7 章节：survive7 等按天数推进
     this.saveGame(true);   // 天亮自动存档（含黎明事件奖励与访客）
   },
 
@@ -1308,7 +1362,7 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。伪昼 06:00–18:00：点地面林夜自动走过去，点树 / 石头 / 物资箱都会自动赶到旁边采集；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：内圈生活建筑、中圈篝火、外圈防御工事、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；诡火灯塔为全塔供能加速。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏横滑有玄武炮塔（溅射）/寒霜塔（减速）/药棚（回罩）/仓库（增产），扩建营地从孤站升到巨城（槽位8→16、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v7 荒原探索】白天延长到近两分钟，地图扩成江北荒原：点地面走动，点树 / 石头 / 物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索——能拿诡石、招募流民、触发原著剧情，这是变强的关键。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：内圈生活建筑、中圈篝火、外圈防御工事、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；诡火灯塔为全塔供能加速。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏横滑有玄武炮塔（溅射）/寒霜塔（减速）/药棚（回罩）/仓库（增产），扩建营地从孤站升到巨城（槽位8→16、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
         { k: '建造 / 升级', v: '1-9 选卡（横滑）→ 点槽位；点建筑升级/切索敌' },
@@ -1407,6 +1461,7 @@ DL.Game = {
     window.addEventListener('keydown', function (e) {
       var k = e.key.toLowerCase();
       self.keys[k] = true;
+      if (e.key === 'Tab') { e.preventDefault(); self.toggleImmersive(); return; }  // v7 沉浸模式
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) >= 0) e.preventDefault();
       if (self.nightTransition) { self.skipNightTransition(); return; }
       if (!self.state) return;
@@ -1434,6 +1489,76 @@ DL.Game = {
 
   },
 
+  // v7 核心玩法：探索荒原点，消耗游戏时间后按类型触发奖励/剧情。
+  _exploreSite: function (s, site) {
+    if (site.done) return;                      // 一次性，防重复领取
+    site.done = true;
+    var C = DL.CONFIG, cfg = C.SITES[site.type];
+    // 探索消耗白天时间（costMin 游戏分钟折算到 dayTimer）
+    var secRatio = (C.DAY_END_MIN - C.DAY_START_MIN) / C.DAY_DURATION;
+    s.dayTimer = Math.max(0, s.dayTimer - (cfg.costMin / secRatio));
+    var r = DL.makeRng((s.worldSeed || 1) ^ Math.imul(s.day * 97 + Math.round(site.x), 2654435761));
+    var title = '', msg = '', tone = 'good';
+    if (site.type === 'ruin') {
+      var gain = 4 + Math.floor(r() * 5);
+      s.scrap += gain;
+      title = '荒原遗迹';
+      msg = '倒塌的古驿站里，你从碎砖下翻出 ' + gain + ' 枚诡石。残碑上刻着：「永夜已三百载，唯火不灭。」';
+    } else if (site.type === 'refugees') {
+      var wood = 12 + Math.floor(r() * 10);
+      s.wood += wood;
+      s.popBonus = (s.popBonus || 0) + 1;
+      title = '流民营地';
+      msg = '几名流民围着火堆。你分给他们木柴（+' + wood + '归还），说动一人前往71号站入伙。营地人口 +1。';
+      if (s.heroes.length < 3 && r() < 0.5) {
+        msg += ' 其中有个身手利落的，愿意听你调遣。';
+      }
+    } else if (site.type === 'lair') {
+      var loot = 7 + Math.floor(r() * 7);
+      var cost = 8 + Math.floor(r() * 6);
+      s.scrap += loot;
+      s.coreHp = Math.max(1, s.coreHp - cost);
+      title = '诡物巢穴';
+      msg = '你烧掉了巢穴，夺回 ' + loot + ' 枚诡石，但被扑出的诡物抓伤，诡火 -' + cost + '。';
+      tone = 'warn';
+    } else if (site.type === 'caravan') {
+      var spend = Math.min(s.wood, 10);
+      s.wood -= spend;
+      var stone = spend + 4 + Math.floor(r() * 5);
+      s.stone += stone;
+      title = '荒原商队';
+      msg = '行商收下 ' + spend + ' 木材，回赠你 ' + stone + ' 石料。「荒原上，能换的都不算贵。」';
+    }
+    // 章节进度：探索过任意点
+    s.explored = (s.explored || 0) + 1;
+    DL.UI.banner(title, msg, tone);
+    DL.Audio.click();
+    this._refreshActionText();
+    this._updateChapter();
+  },
+
+  // v7 章节任务链：检查当前目标是否达成，达成则推进并给奖励提示。
+  _updateChapter: function () {
+    var s = this.state;
+    if (!s || s.chapter >= DL.CONFIG.CHAPTERS.length) return;
+    var ch = DL.CONFIG.CHAPTERS[s.chapter];
+    var done = false;
+    switch (ch.check) {
+      case 'buildAny':   done = s.buildings.length >= 1; break;
+      case 'exploreAny': done = (s.explored || 0) >= 1; break;
+      case 'buildWall':  done = s.buildings.some(function (b) { return b.type === 'wall'; }); break;
+      case 'survive7':   done = s.day >= 8; break;
+      case 'tier3':      done = (s.campTier || 1) >= 3; break;
+      case 'tier5':      done = (s.campTier || 1) >= 5; break;
+    }
+    if (!done) return;
+    var title = '章节达成 · ' + ch.title;
+    var next = DL.CONFIG.CHAPTERS[s.chapter + 1];
+    var msg = ch.desc + (next ? ' 下一目标：' + next.title + '。' : ' 第一章全部完成。');
+    s.chapter++;
+    DL.UI.banner(title, msg, 'good');
+  },
+
   // ---------- 更新 ----------
   updatePlayer: function (dt) {
     var s = this.state, p = s.player, C = DL.CONFIG;
@@ -1455,16 +1580,25 @@ DL.Game = {
       var t = s.moveTarget;
       if (t.node && (s.nodes.indexOf(t.node) < 0 || t.node.remain <= 0)) {
         s.moveTarget = null; s.actionText = '';
+      } else if (t.site && t.site.done) {
+        s.moveTarget = null; s.actionText = '';
       } else {
-        var tx = t.node ? t.node.x : t.x, ty = t.node ? t.node.y : t.y;
+        var tx = (t.node || t.site) ? (t.node || t.site).x : t.x;
+        var ty = (t.node || t.site) ? (t.node || t.site).y : t.y;
         var vx = tx - p.x, vy = ty - p.y;
         var dist = Math.hypot(vx, vy);
-        var stop = t.node ? C.GATHER_RANGE * 0.75 : 4;
+        var stop = t.node ? C.GATHER_RANGE * 0.75 : (t.site ? 40 : 4);
         if (dist > stop) {
           var step = Math.min(dist - stop, speed * dt);
           p.x += vx / dist * step;
           p.y += vy / dist * step;
           p.faceX = vx / dist; p.faceY = vy / dist;
+        } else if (t.site) {
+          // v7 到达探索点：消耗游戏时间 + 触发探索事件（一次性）
+          var site = t.site;
+          site.done = true;
+          s.moveTarget = null;
+          this._exploreSite(s, site);
         } else if (!t.node) {
           s.moveTarget = null; s.actionText = '';
         } else {
@@ -1567,6 +1701,7 @@ DL.Game = {
     DL.Map.drawDecor(ctx, s);
     DL.Map.drawCamp(ctx, s);
     DL.Base.drawSlots(ctx, s);
+    DL.Map.drawSites(ctx, s);
     DL.Map.drawNodes(ctx, s);
     DL.Map.drawMoveTarget(ctx, s);
     DL.Base.drawShield(ctx, s);
@@ -1585,12 +1720,37 @@ DL.Game = {
   },
 
   loop: function (t) {
-    var dt = Math.min((t - this.lastTime) / 1000, 0.05);
+    var rawMs = t - this.lastTime;                 // 真实帧时间（未 clamp），用于动态分辨率评估
+    var dt = Math.min(rawMs / 1000, 0.05);
     this._dt = dt;
     this.lastTime = t;
     if (this.state) {
+      // v6.4 帧率稳定：进入 3D 时重置采样，切视图的瞬时卡顿不计入
+      if (this._lastView !== this.state.view) {
+        this._lastView = this.state.view;
+        if (this.state.view === '3d' && DL.Perf) DL.Perf.reset();
+      }
+      // 只在 3D 视图评估帧率（2D 画布很轻，无需动态分辨率）
+      if (this.state.view === '3d' && DL.Perf && DL.Perf.enabled && DL.Perf.tick(t, rawMs)) {
+        DL.Perf.apply();
+      }
       this.update(dt);
       this.render();
+      // v6.4 帧率 HUD：开启后仅 3D 视图显示，每 15 帧刷新一次 DOM
+      var hud = this._hudEl || (this._hudEl = document.getElementById('perf-hud'));
+      if (hud) {
+        if (DL.Perf && DL.Perf.hud() && this.state.view === '3d') {
+          this._hudTick = (this._hudTick || 0) + 1;
+          if (this._hudTick % 15 === 0) {
+            var fps = DL.Perf.fps;
+            hud.textContent = 'FPS ' + fps + ' · 渲染 ' + Math.round(DL.Perf.scale * 100) + '%';
+            hud.style.color = fps >= 50 ? '#7ee787' : (fps >= 35 ? '#ffd866' : '#ff7b72');
+          }
+          if (hud.style.display === 'none') hud.style.display = 'block';
+        } else if (hud.style.display !== 'none') {
+          hud.style.display = 'none';
+        }
+      }
     }
     var self = this;
     requestAnimationFrame(function (nt) { self.loop(nt); });

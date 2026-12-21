@@ -2,14 +2,16 @@
 window.DL = window.DL || {};
 
 DL.CONFIG = {
-  WORLD_W: 1600,  // 视角放大：内圈生活/中圈核心/外圈防御/罩外资源              // 逻辑画布尺寸（CSS 等比适配手机/电脑）
-  WORLD_H: 900,
-  CORE_X: 800,               // 诡火祭坛位置（地图中央）
-  CORE_Y: 452,
+  // v7 江北荒原扩建：地图从 1600×900 扩到 2240×1260，护罩仍居中且尺寸不变，
+  // 于是罩外探索空间大幅增加（资源点/遗迹/流民/诡巢有地方放）。等比 16:9。
+  WORLD_W: 2240,
+  WORLD_H: 1260,
+  CORE_X: 1120,              // 诡火祭坛位置（地图中央）
+  CORE_Y: 630,
 
-  DAY_DURATION: 55,          // 白天备战时长（真实秒）
+  DAY_DURATION: 115,         // v7 白天延长：55s → 115s，给探索/采集留够时间
   DAY_START_MIN: 360,        // 游戏时钟：伪昼 06:00 开始
-  DAY_END_MIN: 1080,         // 18:00 自动入夜（720 游戏分钟 / 55 真实秒）
+  DAY_END_MIN: 1080,         // 18:00 自动入夜（720 游戏分钟 / 白天时长按上面对应）
   NODE_CLICK_RADIUS: 38,     // 点击资源点的判定半径（世界单位）
   CORE_MAX_HP: 120,
   DAWN_HEAL: 15,             // 每次黎明基础回复
@@ -31,6 +33,27 @@ DL.CONFIG = {
     scrap: { name: '诡石',   amount: 10, color: '#ff5a4e', res: 'scrap', tick: 0.2 }, // 白天不再刷诡石点：杀诡掉落拾取
     crate: { name: '物资箱', amount: 11, color: '#e8b45a', res: 'mixed', tick: 0.22 }
   },
+
+  // v7 荒原探索点：白天走去探索，触发事件拿资源/招募/剧情，是核心玩法钩子。
+  // 每天黎明随资源点一起刷新，分布在罩外远处；走近点击即花费游戏时间探索。
+  SITES: {
+    ruin:   { name: '荒原遗迹', icon: '遗', color: '#b9a6e8', costMin: 45, desc: '倒塌的古驿站，也许还留着前人的东西。' },
+    refugees:{ name: '流民营地', icon: '民', color: '#8fd6a8', costMin: 40, desc: '火光引来的流民，或许能说服他们加入。' },
+    lair:   { name: '诡物巢穴', icon: '巢', color: '#e87a7a', costMin: 55, desc: '黑雾汇聚之地，清剿可得大量诡石，但有风险。' },
+    caravan:{ name: '荒原商队', icon: '商', color: '#e8c07a', costMin: 35, desc: '往来的行商，能换到稀缺物资。' }
+  },
+  SITE_COUNT: 4,             // 每天刷新的探索点数量（随营地等级+1）
+
+  // v7 章节任务链：跟着原著《我在永夜打造庇护所》一步步推进，给玩家明确目标。
+  // 每完成一步推进下一步，形成"探索→建设→守夜"的核心循环驱动。
+  CHAPTERS: [
+    { id: 'light',  title: '重燃诡火',   desc: '在祭坛周围立起第一座建筑，让71号站重新有了灯火。', check: 'buildAny' },
+    { id: 'scout',  title: '探查荒原',   desc: '白天走出护罩，探索一处荒原遗迹或流民营地。', check: 'exploreAny' },
+    { id: 'wall',   title: '立起城墙',   desc: '石砌城墙撑起庇护罩，为营地挡下第一波诡潮。', check: 'buildWall' },
+    { id: 'survive',title: '守住七夜',   desc: '守住七个夜晚，让火光在朔风荒原站稳脚跟。', check: 'survive7' },
+    { id: 'expand', title: '扩建营地',   desc: '用诡火升级营地，从孤站扩成村落。', check: 'tier3' },
+    { id: 'greatwall', title: '万里长城', desc: '终极天灾降临前，把防线连成横贯荒原的长城。', check: 'tier5' }
+  ],
 
   // 可建造物（cost 会被「灰烬」被动打折，计算在 base.js）
   BUILD: {
@@ -203,11 +226,17 @@ DL.rollNightMod = function (state) {
 // 真实法线贴图、几何细分翻倍、辉光后处理。低端机可在设置里切「流畅/标准」保帧率。
 // dprMul = 对设备像素比的超采样倍率（>1 即超采样，普通 1x 屏也变清晰）；dprCap = 绝对上限。
 DL.QUALITY_KEY = 'dl_quality_v2';
+// v7.1 稳帧调优：保留全部"看得见的画质"（材质贴图/法线/建模细分/辉光/各向异性），
+// 只砍三项"肉眼几乎无感但极吃性能"的隐形开销：
+//   1) dprMul 2→1：不再把设备像素比再翻一倍（2x 屏上像素填充 9 倍→4 倍）
+//   2) 阴影 4096→2048：4096² 阴影肉眼与 2048² 差别极小，但每帧深度渲染贵 4 倍
+//   3) 粒子数减半（见 camp3d.js）：700 雪花 + 130 火星每帧 JS 更新 buffer
+// 目标：真机默认档起始负载即可稳 50-60fps，动态分辨率无需猛降档。
 DL.QUALITY = {
-  low:  { name: '流畅', dprMul: 1,   dprCap: 1,   shadow: 512,  aniso: 1,  exposure: 1.14, bloom: false, subdiv: 1 },
-  mid:  { name: '标准', dprMul: 1,   dprCap: 1.5, shadow: 1024, aniso: 4,  exposure: 1.20, bloom: false, subdiv: 1 },
-  high: { name: '高清', dprMul: 1.5, dprCap: 2.5, shadow: 2048, aniso: 8,  exposure: 1.24, bloom: true,  subdiv: 2 },
-  ultra:{ name: '极致', dprMul: 2,   dprCap: 3,   shadow: 4096, aniso: 16, exposure: 1.28, bloom: true,  subdiv: 3 }
+  low:  { name: '流畅', dprMul: 1, dprCap: 1,    shadow: 512,  aniso: 1,  exposure: 1.14, bloom: false, subdiv: 1 },
+  mid:  { name: '标准', dprMul: 1, dprCap: 1.25, shadow: 1024, aniso: 4,  exposure: 1.20, bloom: false, subdiv: 1 },
+  high: { name: '高清', dprMul: 1, dprCap: 1.5,  shadow: 1536, aniso: 8,  exposure: 1.24, bloom: true,  subdiv: 2 },
+  ultra:{ name: '极致', dprMul: 1, dprCap: 2,    shadow: 2048, aniso: 16, exposure: 1.26, bloom: true,  subdiv: 3 }
 };
 DL.QUALITY_ORDER = ['low', 'mid', 'high', 'ultra'];
 DL.Quality = {
@@ -240,5 +269,72 @@ DL.Quality = {
     var q = this.get();
     if (DL.Camp3D && DL.Camp3D.applyQuality) DL.Camp3D.applyQuality(q);
     if (DL.Game && DL.Game.resizeCanvas) DL.Game.resizeCanvas();
+  }
+};
+
+// ---- v6.4 帧率稳定：动态分辨率（帧率自适应）----
+// 画质档位决定画质上限；动态分辨率只在实测帧率不足时临时下调渲染倍率，帧率恢复后缓慢升回。
+// 强机/简单场景保持满分辨率，弱机/复杂场景自动保帧率——画质档位本身不动，玩家无需手动切换。
+// 关键：60Hz 屏幕满速帧时间≈16.7ms，升档阈值必须高于它，否则倍率永远升不回去。
+DL.PERF = {
+  window: 40,        // 滑动采样窗口（帧）
+  downMs: 20,        // 平均帧时间 >20ms(<50fps) → 降倍率
+  upMs: 18.5,        // 平均帧时间 <18.5ms(>54fps) → 升倍率（60Hz 满速 16.7ms 可触发）
+  minScale: 0.55,    // 倍率下限（像素量约 30%，再低画面明显糊）
+  maxScale: 1,       // 上限=画质档位的满分辨率
+  downStep: 0.08,    // 降步长（快降，迅速止住卡顿）
+  upStep: 0.02,      // 升步长（慢升，避免在 60/30fps 边界来回横跳）
+  downCooldown: 500, // 降档冷却 ms
+  upCooldown: 1200   // 升档冷却 ms（更保守，防抖动）
+};
+DL.PERF_HUD_KEY = 'dl_perf_hud_v1';
+DL.Perf = {
+  scale: 1,
+  fps: 60,
+  enabled: true,
+  _samples: [],
+  _lastAdjust: 0,
+  _lastDir: 0,
+  // 每帧喂真实帧时间(ms)。返回倍率是否变化（true 表示需要重新应用到渲染器）。
+  tick: function (now, ms) {
+    if (!this.enabled || !(ms > 0) || ms > 250) return false;  // 忽略切后台/构建卡顿的异常帧
+    var s = this._samples;
+    s.push(ms);
+    if (s.length > DL.PERF.window) s.shift();
+    var sum = 0;
+    for (var i = 0; i < s.length; i++) sum += s[i];
+    var avg = sum / s.length;
+    this.fps = avg > 0 ? Math.min(240, Math.round(1000 / avg)) : 60;
+    if (s.length < DL.PERF.window) return false;               // 窗口未满不调整
+    var dir = 0, next = this.scale;
+    if (avg > DL.PERF.downMs) {
+      dir = -1; next = Math.max(DL.PERF.minScale, this.scale - DL.PERF.downStep);
+    } else if (avg < DL.PERF.upMs) {
+      dir = 1; next = Math.min(DL.PERF.maxScale, this.scale + DL.PERF.upStep);
+    }
+    if (!dir || Math.abs(next - this.scale) < 0.001) return false;  // 滞回区间内保持
+    var cd = dir < 0 ? DL.PERF.downCooldown : DL.PERF.upCooldown;
+    if (now - this._lastAdjust < cd) return false;
+    this.scale = next;
+    this._lastAdjust = now;
+    this._lastDir = dir;
+    return true;
+  },
+  reset: function () {
+    this._samples.length = 0;
+    this.scale = 1; this.fps = 60;
+    this._lastAdjust = 0; this._lastDir = 0;
+  },
+  hud: function () {
+    try { return localStorage.getItem(DL.PERF_HUD_KEY) === '1'; } catch (e) { return false; }
+  },
+  toggleHud: function () {
+    var v = !this.hud();
+    try { localStorage.setItem(DL.PERF_HUD_KEY, v ? '1' : '0'); } catch (e) {}
+    return v;
+  },
+  // 把新倍率应用到渲染器（camp3d 侧做存在性判断）
+  apply: function () {
+    if (DL.Camp3D && DL.Camp3D.applyRenderScale) DL.Camp3D.applyRenderScale();
   }
 };
