@@ -202,7 +202,7 @@ DL.drawPlayer = function (ctx, p, state) {
 
   ctx.save();
   ctx.translate(p.x, p.y - bob);
-  ctx.scale(flip, 1);
+  ctx.scale(flip * 1.8, 1.8); //v19 big head // v18 Q版放大粗描边风
 
   // ---- 斗篷：身后飘动，破损下摆锯齿 + 暗红破边 ----
   var flutter = Math.sin(t * (moving ? 9 : 3.4)) * 2.2;
@@ -249,7 +249,7 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.lineTo(6, 5);
   ctx.quadraticCurveTo(0, 8.5, -6, 5);
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(12,8,5,0.8)'; ctx.lineWidth = 1.1; ctx.stroke();
+  ctx.strokeStyle = '#120e0c'; ctx.lineWidth = 2.6; ctx.stroke(); //v19 ink
   // 胸前交叉束带
   ctx.strokeStyle = '#1d130b'; ctx.lineWidth = 2.6;
   ctx.beginPath();

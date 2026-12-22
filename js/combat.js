@@ -2076,7 +2076,7 @@ DL.Combat = {
   },
 
   // 箭矢 + 诡物（剪影 + 眼睛优先：雾里先看到轮廓和眼睛）
-  draw: function (ctx, state) {
+  draw: function (ctx, state) { /*v19 ink monsters: silhouette+red eyes, grade via canvas*/
     var i;
     if (state.tracers.length) {
       ctx.save();

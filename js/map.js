@@ -191,7 +191,7 @@ DL.Map = {
     // v15 小说骨架带（诡皮地图已知方位，低透明；站点仍迷雾隐藏）
     var mmCols=['#17394f','#4a3a24','#1d5468','#274d30','#4d4426','#5a2c28','#44351f'];
     (C.REGIONS||[]).forEach(function(r,i){ ctx.fillStyle=mmCols[i]||'#222'; ctx.globalAlpha=0.85; ctx.fillRect(0,r.y0*sy,W,(r.y1-r.y0)*sy); ctx.globalAlpha=1;
-      ctx.fillStyle='rgba(231,238,242,0.75)'; ctx.font='700 13px sans-serif'; ctx.textAlign='left'; ctx.fillText(r.name.replace(/ /g,''),4,r.y0*sy+15); });
+      });
     (C.LANDMARKS||[]).forEach(function(lm){ if(!DL.Map.isRevealed(state,lm.x,lm.y))return; ctx.fillStyle='#f0c973'; ctx.beginPath(); ctx.arc(lm.x*sx,lm.y*sy,3,0,6.29); ctx.fill(); });
     ctx.strokeStyle='rgba(255,72,58,0.65)'; ctx.beginPath(); ctx.moveTo(0,300*sy); ctx.lineTo(W,300*sy); ctx.moveTo(0,4180*sy); ctx.lineTo(W,4180*sy); ctx.stroke();
     var litMap = state.stations || {};
@@ -250,7 +250,7 @@ DL.Map = {
     // 营地核心（诡火橙点）
     ctx.fillStyle = '#ff8a3d';
     ctx.beginPath(); ctx.arc(C.CORE_X * sx, C.CORE_Y * sy, 3.6, 0, Math.PI * 2); ctx.fill();
-    (C.REGIONS||[]).forEach(function(r){ ctx.fillStyle='rgba(231,238,242,0.8)'; ctx.font='700 11px sans-serif'; ctx.textAlign='left'; ctx.fillText(r.name.replace(/ /g,''),3,r.y0*sy+12); });
+    (C.REGIONS||[]).forEach(function(r){ var ry=r.y0*sy; if((r.y1-r.y0)*sy<16)return; ctx.font='700 15px sans-serif'; ctx.textAlign='left'; ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillText(r.name.replace(/ /g,''),5,ry+16); ctx.fillStyle='rgba(240,220,180,0.95)'; ctx.fillText(r.name.replace(/ /g,''),4,ry+15); });
     // 玩家（白点 + 光晕）
     var p = state.player || { x: C.CORE_X, y: C.CORE_Y };
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -286,7 +286,7 @@ DL.Map = {
     for (var i = 0; i < state.decor.length; i++) {
       var d = state.decor[i];
       ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.s, d.s * 0.82); // 装饰压扁贴地
-      ctx.globalAlpha = 0.58; // 装饰低透明无环，与可采集分开
+      ctx.globalAlpha = 0.92; // v18 装饰实体化无环，与可采集分开
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.ellipse(3, 7, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
       if (d.kind === 'deadtree') {
@@ -306,7 +306,7 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(-2, 7, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
       } else if (d.kind === 'rock') {
         var rg = ctx.createLinearGradient(-18, -16, 18, 10);
-        rg.addColorStop(0, '#77859a'); rg.addColorStop(0.55, '#4c5766'); rg.addColorStop(1, '#323b47');
+        rg.addColorStop(0, '#8a7a62'); rg.addColorStop(0.55, '#5d5142'); rg.addColorStop(1, '#38302a'); // v18 暖灰岩
         ctx.fillStyle = rg;
         ctx.beginPath();
         ctx.moveTo(-19, 8); ctx.lineTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14);
@@ -315,7 +315,7 @@ DL.Map = {
         ctx.strokeStyle = 'rgba(215,228,240,0.4)';
         ctx.beginPath(); ctx.moveTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14); ctx.stroke();
         ctx.fillStyle = 'rgba(232,242,250,' + (0.8 - nb * 0.25) + ')';
-        ctx.beginPath(); ctx.ellipse(-3, -17.5, 9, 3.4, -0.12, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-3, -17.5, 6, 1.8, -0.12, 0, Math.PI * 2); ctx.fill();
         // 背风雪舌（东南侧）+ 岩面裂缝沿下厚边
         ctx.fillStyle = 'rgba(214,226,238,' + (0.5 - nb * 0.18) + ')';
         ctx.beginPath(); ctx.ellipse(15, 8.5, 13, 4, 0.3, 0, Math.PI * 2); ctx.fill();
@@ -367,7 +367,7 @@ DL.Map = {
         dg.addColorStop(0, 'rgba(238,246,252,' + (0.85 - nb * 0.3) + ')');
         dg.addColorStop(1, 'rgba(190,205,220,' + (0.25 - nb * 0.1) + ')');
         ctx.fillStyle = dg;
-        ctx.beginPath(); ctx.ellipse(0, 2, 29, 10.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, 2, 22, 7.5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 - nb * 0.2) + ')'; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.ellipse(-4, -1, 17, 5.5, -0.08, Math.PI * 1.05, Math.PI * 1.8); ctx.stroke();
         // 霜脊：短弧线一律西北→东南排布，给荒原一个统一风向
@@ -907,9 +907,9 @@ DL.Map = {
       x.lineTo(4800, y1); x.lineTo(0, y1); x.closePath(); x.fill();
     }
     // —— 基底分区（自北向南小说骨架）——
-    band(0, 4400, '#4a4638', 0);                       // 荒原底
-    band(1780, 4400, '#33513a', 46);                   // 江南以南绿意
-    band(2550, 4400, '#5c5a38', 40);                   // 关西/关东平原
+    band(0, 4400, '#3d342a', 0); //v19 ink earth // v18 暗蓝灰地面(参考图)                       // 荒原底
+    band(1780, 4400, '#2e4030', 46);                   // 江南以南绿意
+    band(2550, 4400, '#4c4630', 40);                   // 关西/关东平原
     band(3480, 4400, '#4e5638', 36);                   // 关东草原
     // 大色斑驳（土丘/草甸明暗）
     for (var i = 0; i < 300; i++) {
@@ -917,7 +917,7 @@ DL.Map = {
       var tone = by < 1650 ? (rnd() < 0.5 ? 'rgba(122,96,58,0.16)' : 'rgba(52,46,36,0.18)')
         : by < 2550 ? (rnd() < 0.5 ? 'rgba(70,110,66,0.20)' : 'rgba(28,48,34,0.22)')
         : (rnd() < 0.5 ? 'rgba(140,128,72,0.15)' : 'rgba(66,72,42,0.18)');
-      ell(bx, by, rr(50, 190), rr(22, 70), tone);
+      x.globalAlpha=0.45; ell(bx, by, rr(20, 64), rr(9, 24), tone); x.globalAlpha=1;
     }
     // —— 北海：深水渐变+浪纹+泡沫海岸线+沙滩 ——
     var sea = x.createLinearGradient(0, 0, 0, 330);
@@ -949,8 +949,8 @@ DL.Map = {
     });
     for (i = 0; i < 120; i++) { // 岩丘：东南投影+西北受光，高度感
       var hx = rr(640, 4240), hy = rr(350, 1630), hr = rr(16, 52);
-      ell(hx + hr * 0.35, hy + hr * 0.3, hr, hr * 0.55, 'rgba(20,16,12,0.35)');
-      ell(hx, hy, hr, hr * 0.58, 'rgba(104,92,74,0.55)');
+      ell(hx + hr * 0.35, hy + hr * 0.3, hr*0.7, hr * 0.38, 'rgba(20,16,12,0.22)');
+      ell(hx, hy, hr*0.7, hr * 0.4, 'rgba(104,92,74,0.35)');
       ell(hx - hr * 0.25, hy - hr * 0.18, hr * 0.55, hr * 0.3, 'rgba(158,140,108,0.5)');
     }
     // —— 大江：蜿蜒河道+沙洲+两岸滩涂+渡口桥 ——
@@ -1072,6 +1072,11 @@ DL.Map = {
       x.fillStyle = rnd() < 0.5 ? 'rgba(255,244,220,0.05)' : 'rgba(10,10,12,0.06)';
       x.fillRect(rr(0, 4800), rr(0, 4400), rr(1, 3), rr(1, 3));
     }
+    // v19 饥荒式地面排线(烘焙,零运行时成本)
+    x.strokeStyle='rgba(10,6,4,0.55)';x.lineWidth=3;
+    for(i=0;i<11000;i++){var hx2=rr(0,4780),hy2=rr(320,4380),hl=rr(10,30);x.beginPath();x.moveTo(hx2,hy2);x.lineTo(hx2+hl,hy2+hl*0.28);x.stroke();}
+    x.strokeStyle='rgba(216,201,163,0.10)';
+    for(i=0;i<1600;i++){var hx3=rr(0,4780),hy3=rr(320,4380);x.beginPath();x.moveTo(hx3,hy3);x.lineTo(hx3+rr(8,20),hy3+4);x.stroke();}
     // 营地空地（夯土，不被地貌盖住建筑）
     ell(C.CORE_X, C.CORE_Y, 330, 305, 'rgba(92,78,56,0.5)');
     ell(C.CORE_X, C.CORE_Y, 290, 268, 'rgba(104,88,62,0.45)');
@@ -1135,9 +1140,9 @@ DL.Map = {
     var C = DL.CONFIG, nb = state.nightBlend || 0, i, j;
     // 基底：土黄灰褐 → 墨夜蓝
     var g = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, 60, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.72);
-    g.addColorStop(0, nb > 0.5 ? '#232a33' : '#4c4a40');
-    g.addColorStop(0.55, nb > 0.5 ? '#171e28' : '#3d3f38');
-    g.addColorStop(1, nb > 0.5 ? '#0b1220' : '#2b2e2a');
+    g.addColorStop(0, nb > 0.5 ? '#171a24' : '#454b58');
+    g.addColorStop(0.55, nb > 0.5 ? '#10121c' : '#363c48');
+    g.addColorStop(1, nb > 0.5 ? '#080a12' : '#262b36');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
 
@@ -1148,7 +1153,7 @@ DL.Map = {
       ctx.save();
       // v8 大地图：底图改成平铺（约 1600×900 一个 tile），避免拉伸整张导致糊；
       // 平铺后纹理密度与原 2240 世界接近，滚动探索时质感稳定。
-      ctx.globalAlpha = 0.85 - nb * 0.28;
+      ctx.globalAlpha = 0.55 - nb * 0.2; // v18 贴图降权程序色主导
       // 用循环 drawImage 平铺（比 createPattern 更可靠，兼容各种 canvas 实现）。
       // 只画覆盖当前视野的 tile，避免大地图全量绘制开销。
       var tileW = 1600, tileH = 900;
@@ -1176,7 +1181,7 @@ DL.Map = {
       }
       ctx.restore();
       // 贴图偏冷，叠一层土黄调让它融入荒原基调（夜里转冷蓝）
-      ctx.fillStyle = nb > 0.5 ? 'rgba(20,30,52,0.20)' : 'rgba(40,52,56,0.16)'; // v11 去土黄罩，改青石冷罩
+      ctx.fillStyle = nb > 0.5 ? 'rgba(26,18,44,0.22)' : 'rgba(52,58,52,0.14)'; // v18 环境冷罩
       ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
     }
 
@@ -1236,7 +1241,7 @@ DL.Map = {
     }
     // 南门土路（脚印压实的浅色路，通向罩外）
     ctx.save();
-    ctx.strokeStyle = 'rgba(196,172,130,' + (0.16 - nb * 0.07) + ')';
+    ctx.strokeStyle = 'rgba(150,128,96,' + (0.10 - nb * 0.04) + ')';
     ctx.lineWidth = 26; ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(C.CORE_X, C.CORE_Y + 30);
@@ -1250,7 +1255,7 @@ DL.Map = {
     ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
     // 营地夯土圈（篱笆内地面压实，颜色略深）
-    ctx.fillStyle = 'rgba(46,36,24,' + (0.28 - nb * 0.08) + ')';
+    ctx.fillStyle = 'rgba(232,169,76,' + (0.10 + nb * 0.10) + ')'; // v18 篝火暖光池非棕盘
     ctx.beginPath();
     ctx.ellipse(C.CORE_X, C.CORE_Y, C.SHIELD_RADIUS - 6, (C.SHIELD_RADIUS - 6) * 0.94, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -2677,11 +2682,11 @@ DL.Map = {
         ctx.moveTo(n.x - 3, n.y + 11); ctx.lineTo(n.x - 8, n.y + 13);
         ctx.moveTo(n.x + 3, n.y + 11); ctx.lineTo(n.x + 8.5, n.y + 13);
         ctx.stroke();
-        var tiers = [[0, -26, 11], [0, -17, 15], [0, -8, 18]];
+        var tiers = [[0, -34, 14], [0, -22, 19], [0, -10, 23]];
         for (var tr = 0; tr < tiers.length; tr++) {
           var tcx = n.x + tiers[tr][0], tcy = n.y + tiers[tr][1], twd = tiers[tr][2];
           var tg = ctx.createLinearGradient(tcx - twd, tcy, tcx + twd, tcy);
-          tg.addColorStop(0, '#2c4034'); tg.addColorStop(0.45, '#3d5a44'); tg.addColorStop(1, '#223329');
+          tg.addColorStop(0, '#1c2a20'); tg.addColorStop(0.45, '#314434'); tg.addColorStop(0.75, '#243528'); tg.addColorStop(1, '#121c14'); //v19 tree
           ctx.fillStyle = tg;
           ctx.beginPath();
           ctx.moveTo(tcx, tcy - 10);
@@ -2701,7 +2706,7 @@ DL.Map = {
           }
           ctx.stroke(); ctx.lineCap = 'butt';
           // 积雪受光边
-          ctx.strokeStyle = 'rgba(232,242,250,0.75)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(255,205,130,0.55)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(tcx - twd * 0.62, tcy - 3.5);
           ctx.quadraticCurveTo(tcx - twd * 0.2, tcy - 8.5, tcx + twd * 0.34, tcy - 6.5);
@@ -2711,11 +2716,11 @@ DL.Map = {
         // 石堆：三块切面岩（渐变+裂纹+苔藓+雪帽+碎石）
         ctx.fillStyle = 'rgba(210,220,230,0.3)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 10, 19, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-        var rocks = [[-10, 5, 11], [9, 6, 9], [0, -2, 15]];
+        var rocks = [[-13, 6, 14], [12, 7, 11], [0, -4, 19]];
         for (var rk = 0; rk < rocks.length; rk++) {
           var rx = n.x + rocks[rk][0], ry = n.y + rocks[rk][1], rr = rocks[rk][2];
           var rg2 = ctx.createLinearGradient(rx - rr, ry - rr, rx + rr, ry + rr);
-          rg2.addColorStop(0, '#7d8ca0'); rg2.addColorStop(0.5, '#556274'); rg2.addColorStop(1, '#39424f');
+          rg2.addColorStop(0, '#8a7f6e'); rg2.addColorStop(0.45, '#5c5348'); rg2.addColorStop(1, '#2e2822'); //v19 rock
           ctx.fillStyle = rg2;
           ctx.beginPath();
           ctx.moveTo(rx - rr, ry + rr * 0.55); ctx.lineTo(rx - rr * 0.72, ry - rr * 0.4);
@@ -2736,7 +2741,7 @@ DL.Map = {
           ctx.stroke();
           ctx.fillStyle = 'rgba(96,124,84,0.55)';
           ctx.beginPath(); ctx.ellipse(rx - rr * 0.45, ry + rr * 0.42, rr * 0.34, rr * 0.16, 0.4, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = 'rgba(238,246,252,0.85)';
+          ctx.fillStyle = 'rgba(214,190,150,0.5)';
           ctx.beginPath(); ctx.ellipse(rx - rr * 0.08, ry - rr * 0.82, rr * 0.42, rr * 0.17, -0.15, 0, Math.PI * 2); ctx.fill();
         }
         ctx.fillStyle = '#5a6575';
@@ -2867,10 +2872,10 @@ DL.Map = {
 
       // v13 脚环椭圆（贴地，不再套头大圆圈）：金色=可采集，弧长=剩余量
       var ratio = n.remain / n.max;
-      ctx.strokeStyle = 'rgba(232,195,116,0.45)'; ctx.lineWidth = 3.4;
-      ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 22, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#ffd058'; ctx.lineWidth = 4.2; ctx.shadowColor = 'rgba(255,208,88,0.85)'; ctx.shadowBlur = 7; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 22, 7.5, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); ctx.stroke();
+      ctx.strokeStyle = 'rgba(232,195,116,0.20)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(n.x, n.y + 15, 27, 9, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,208,88,0.75)'; ctx.lineWidth = 2.4; ctx.shadowBlur = 0; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(n.x, n.y + 15, 27, 9, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); ctx.stroke();
       ctx.lineCap = 'butt'; ctx.shadowBlur = 0;
       var nearP = state.player && Math.hypot(state.player.x - n.x, state.player.y - n.y) < 190;
       // 采集反馈：无悬浮工具图标，人物挥臂在 characters.js；此处只留砍中碎屑

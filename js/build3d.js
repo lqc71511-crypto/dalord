@@ -554,7 +554,7 @@
     } else if (type === 'watch' || type === 'tower') {
       // 旗杆与飘动小旗
       var fy = type === 'watch' ? -40 : -46;
-      ctx.strokeStyle = '#33261a'; ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#33261a'; ctx.lineWidth = 2.6; //v19 ink
       ctx.beginPath(); ctx.moveTo(x, y + fy + 14); ctx.lineTo(x, y + fy); ctx.stroke();
       var tw = Math.sin(t * 4 + ph) * 2;
       ctx.fillStyle = '#a8322a';

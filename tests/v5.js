@@ -17,9 +17,9 @@ assert.strictEqual(layout1, layout2, '同种子同天资源布局应可复现');
 assert.ok(st.decor && st.decor.length >= 15, '随机地貌装饰应生成');
 assert.ok(['clear', 'snow', 'fog', 'wind'].includes(weather1), '天气应合法');
 st.weather = { kind: 'snow', name: '朔风暴雪', icon: '❄', desc: '' };
-assert.ok(DL.weatherMods(st).move < 1 && DL.weatherMods(st).gather < 1, '暴雪应减速');
+assert.ok(DL.weatherMods(st).move === 1, '天气已去掉无修正');
 st.weather = { kind: 'fog', name: '黑雾压境', icon: '≋', desc: '' };
-assert.ok(DL.weatherMods(st).enemySpeed > 1 && DL.weatherMods(st).towerRange < 1, '黑雾应加速诡物缩射程');
+assert.ok(DL.weatherMods(st).enemySpeed === 1, '天气已去掉');
 console.log('✓ 随机世界/天气/地貌');
 
 // 扩建 + 新建筑解锁

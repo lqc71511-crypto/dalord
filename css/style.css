@@ -67,7 +67,7 @@ img { display: block; }
     linear-gradient(180deg, #0b1220 0%, #101a2c 46%, #1a2233 72%, #14100b 100%);
   transform: scale(1.04);
   animation: titleDrift 26s ease-in-out infinite alternate;
-  filter: saturate(1.05) contrast(1.04);
+  filter: saturate(.78) contrast(1.12) sepia(.16) brightness(.96); /*v19 ink grade*/
 }
 @keyframes titleDrift {
   from { transform: scale(1.04) translate3d(0, 0, 0); }
@@ -2949,3 +2949,51 @@ body.css-landscape .build-list { left: calc(var(--isl) + 14px); }
 
 /* v15 小地图近正方形适配南北长图 */
 #minimap-wrap{width:96px!important;height:88px!important}
+
+/* v17 IP icons */
+.res-svg{width:19px;height:19px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.res-chip{background:linear-gradient(180deg,rgba(24,33,45,.92),rgba(13,19,27,.92));border:1px solid rgba(214,174,92,.55);box-shadow:inset 0 1px 0 rgba(255,235,190,.14),0 2px 8px rgba(0,0,0,.4)}
+.res-chip b{color:#f3e9d2;font-variant-numeric:tabular-nums}
+
+/* v18 IP美术：拓片碑刻×烛火孤岛 */
+:root{--ip-void:#0e0917;--ip-earth:#9a7b4f;--ip-ward:#c92a2a;--ip-hot:#ff5a4e;--ip-lantern:#ffb84d;--ip-gold:#d6ae5c;--ip-bone:#f0e6d3}
+.res-bar{background:linear-gradient(180deg,rgba(20,28,38,.92),rgba(12,17,24,.92));border:1px solid rgba(214,174,92,.55);border-radius:4px;box-shadow:0 4px 18px rgba(0,0,0,.5),inset 0 1px 0 rgba(240,230,211,.14);padding:6px 10px;gap:14px}
+.res-chip b{font-variant-numeric:tabular-nums;font-size:17px;color:var(--ip-bone);text-shadow:0 1px 2px #000}
+.res-ico,.res-svg,.res-crystal{width:26px;height:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+#minimap{border:1px solid rgba(214,174,92,.6)!important;border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.55)}
+.panel,.build-panel,.base-panel,.codex-panel{background:linear-gradient(165deg,rgba(24,32,42,.96),rgba(13,18,26,.97));border:1px solid rgba(214,174,92,.5);border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.65),inset 0 0 0 1px rgba(240,230,211,.05)}
+button{letter-spacing:.04em}
+.btn-build-open,.btn-base{background:linear-gradient(180deg,#1c2733,#10161f);border:1px solid rgba(214,174,92,.65);color:var(--ip-bone);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.build-card{background:linear-gradient(160deg,rgba(38,48,60,.9),rgba(18,24,33,.95));border:1px solid rgba(214,174,92,.35);border-radius:6px}
+.build-card:hover,.build-card.selected{border-color:var(--ip-lantern);box-shadow:0 0 0 1px rgba(255,184,77,.4),0 10px 26px rgba(0,0,0,.5)}
+.toast{background:rgba(14,9,23,.92);border:1px solid rgba(214,174,92,.55);color:var(--ip-bone);border-radius:4px}
+.res-chip{display:inline-flex;align-items:center;gap:5px}.res-ico{display:inline-flex}.res-ico,.res-svg,.res-crystal{width:22px;height:22px}
+
+/* v18 参考图卡面：奶油卡+金牌匾+粗描边 */
+.build-card{background:linear-gradient(180deg,#f3e8cf,#e2d0a8);color:#2b2118;border:2px solid #17130e;border-radius:10px;box-shadow:0 4px 0 #17130e,0 10px 22px rgba(0,0,0,.45)}
+.build-card b,.build-card .bc-name{color:#2b2118}
+.panel h2,.panel h3{background:linear-gradient(180deg,#c9a45c,#9a7a3c);color:#fff8e8;border:2px solid #17130e;border-radius:6px;padding:2px 10px;display:inline-block;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.res-bar{border:2px solid #0c0e12;border-radius:10px}
+
+/* v19 Darkest/Don'tStarve ink UI */
+.panel,.card,.build-card,.modal,.toast{background:linear-gradient(160deg,#e6d7b4,#cbb98f)!important;color:#241a10!important;border:3px solid #171008!important;border-radius:6px!important;box-shadow:4px 5px 0 rgba(0,0,0,.55)!important}
+button{border:2.5px solid #171008!important;box-shadow:2px 3px 0 rgba(0,0,0,.6)}
+#hud .res-chip{background:rgba(20,14,8,.88)!important;border:2px solid #000!important;color:#e8dcc0!important}
+
+/* v19.1 reviewer must-fix parchment UI */
+#hud .res-bar,.res-bar,.core-bar,#btn-build-open,#btn-base,.btn-base{background:linear-gradient(160deg,#e6d7b4,#c9b586)!important;color:#241a10!important;border:3px solid #171008!important;border-radius:6px!important;box-shadow:3px 4px 0 rgba(0,0,0,.6)!important}
+#hud .res-bar *{color:#241a10!important}
+
+/* v19.3 Evan: 天气去掉; 资源永远不扩大: 缩小紧凑无外框有序 */
+.weather-mini,.weather-chip{display:none!important}
+#hud .res-bar,.res-bar{background:none!important;border:none!important;box-shadow:none!important;padding:0!important;margin:0!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:4px!important;border-radius:0!important}
+#hud .res-chip,.res-chip{background:none!important;border:none!important;box-shadow:none!important;padding:0!important;margin:0!important;display:inline-flex!important;align-items:center!important;gap:2px!important;min-width:0!important}
+#hud .res-bar *{color:#f0e6d3!important}
+.res-ico,.res-svg,.res-crystal{width:12px!important;height:12px!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))!important}
+.res-chip b{font-size:11.5px!important;line-height:1!important;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.7)!important}
+.core-bars{background:none!important;border:none!important;box-shadow:none!important;padding:0!important;width:150px!important}
+.core-row .core-bar{background:rgba(0,0,0,.45)!important;border:none!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)!important;height:5px!important;border-radius:3px!important;overflow:hidden}
+.core-bars .core-bar i{display:block;height:100%}
+.res-chip{width:38px!important;flex:0 0 38px!important}
+.hud-right{gap:3px!important}
+.core-bars{width:164px!important}

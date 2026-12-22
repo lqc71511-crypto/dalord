@@ -168,12 +168,6 @@ DL.UI = {
       document.body.classList.toggle('phase-day', day);
     }
     var sky = DL.Map.skyPhase(state);
-    // v10.6 时钟只要图案：时钟下方只留天气小图标，点它看时段+天气详情
-    if (e.phase) {
-      var wIco = state.weather ? state.weather.icon : sky.icon;
-      if (this._last.phaseIco !== wIco) { this._last.phaseIco = wIco; e.phase.textContent = wIco; }
-      e.phase.title = sky.label + (state.weather ? ' · ' + state.weather.name : '');
-    }
     // v7 章节目标：跟着原著一步步推进，给玩家明确核心目标
     if (e.goal && C.CHAPTERS) {
       var ch = C.CHAPTERS[state.chapter || 0];
@@ -247,16 +241,6 @@ DL.UI = {
     }
 
     this._set('goal', e.goal, DL.CAMP_TIERS[state.campTier || 1].name + ' · 目标：守住 ' + C.VICTORY_DAY + ' 夜');
-    // 天气牌 + 技能钮 + 营地等级目标
-    if (e.weatherChip && state.weather) {
-      var wt = state.weather.icon + ' ' + state.weather.name;
-      if (this._last.weather !== wt) {
-        this._last.weather = wt;
-        e.weatherChip.textContent = wt;
-        e.weatherChip.title = state.weather.desc;
-        e.weatherChip.classList.remove('hidden');
-      }
-    }
     if (this._frame % 3 === 0 || this._forceHud || this._lastSel !== state.selBuilding) { // 面板每3帧刷，选中变化立刻刷
       this._lastSel = state.selBuilding;
       this._forceHud = false;
@@ -535,7 +519,7 @@ DL.UI = {
       '<p><b>白天布防</b>：点地面移动，点树/石头/物资箱采集；点右下「建造」打开建筑列表，选建筑后在火光范围内点空地放置。点建筑可升级/切索敌。</p>' +
       '<p><b>诡火与城墙</b>：点中央诡火看站点信息、升级诡火（三选一方向）、用诡石打造环状城墙、管理居民（精进/自愿燃命）。</p>' +
       '<p><b>夜里守城</b>：18:00 夜幕自动降临（提前 2 小时/1 小时/30 分钟提醒），诡物先扑庇护罩，罩破才进营。靠箭塔与护罩迎敌；守满 7 夜通关第一章。</p>' +
-      '<p><b>基地</b>：右下基地图点开：进入站点（3D 走动）、居民、添薪、存档、设置。左上时钟看时段，点天气图标看详情；右上小地图点哪镜头去哪。</p></div>';
+      '<p><b>基地</b>：右下基地图点开：进入站点（3D 走动）、居民、添薪、存档、设置。左上时钟看时段，右上小地图点哪镜头去哪。</p></div>';
     if (tab === 'seed') return '<div class="codex-doc">' +
       '<p>🌱 <b>农田种子</b>：建造农田后黎明自动收获木材/粮秣（+9 木），是营地自给的根基。</p>' +
       '<p>🌿 <b>天材地宝</b>（诡草 / 七星草）：祭塔击杀有概率产出，诡火升 7 级必需。</p>' +

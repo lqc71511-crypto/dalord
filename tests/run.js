@@ -446,7 +446,7 @@ try {
   // UI 结构
   assert.ok(html4.includes('id="btn-ui-toggle"') && html4.includes('id="btn-zoom-reset"'), '缺收起/全景按钮');
   assert.ok(html4.includes('id="build-panel"') && html4.includes('id="bp-upgrade"'), '缺建筑信息面板');
-  assert.ok(html4.includes('id="hud-clock"') && html4.includes('weather-mini'), '缺时钟图案/天气小图标（v10.6）');
+  assert.ok(html4.includes('id="hud-clock"') && !html4.includes('weather-mini'), '缺时钟图案/天气应去掉');
   assert.ok(css4.includes('backdrop-filter: blur(14px)') && css4.includes('body.ui-collapsed'), '缺毛玻璃/收起样式');
   assert.ok(css4.includes('body.phase-night #build-bar'), '夜里底栏应收起');
   // 2D 无 NPC 名字，3D 保留随机名

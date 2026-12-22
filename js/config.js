@@ -266,24 +266,8 @@ DL.WEATHERS = {
   fog:   { name: '黑雾压境', icon: '☁', desc: '黑雾弥漫：诡物更快，箭塔射程缩短' },
   wind:  { name: '荒原劲风', icon: '〰', desc: '劲风助行：移动加快，箭塔攻速略降' }
 };
-DL.rollWeather = function (state) {
-  if (!state.worldSeed) state.worldSeed = Math.floor(Math.random() * 1e9) + 1;
-  var rng = DL.makeRng(state.worldSeed ^ Math.imul(state.day || 1, 7919));
-  var roll = rng();
-  var kind = state.day <= 1 ? 'clear' : (roll < 0.42 ? 'clear' : roll < 0.67 ? 'snow' : roll < 0.88 ? 'fog' : 'wind');
-  state.weather = { kind: kind, name: DL.WEATHERS[kind].name, icon: DL.WEATHERS[kind].icon, desc: DL.WEATHERS[kind].desc };
-  return state.weather;
-};
-DL.weatherMods = function (state) {
-  var k = state && state.weather ? state.weather.kind : 'clear';
-  return {
-    move: k === 'snow' ? 0.86 : (k === 'wind' ? 1.14 : 1),
-    gather: k === 'snow' ? 0.82 : 1,
-    enemySpeed: k === 'fog' ? 1.09 : 1,
-    towerRange: k === 'fog' ? 0.88 : 1,
-    towerCd: k === 'wind' ? 1.12 : 1
-  };
-};
+DL.rollWeather = function (state) { state.weather = { kind: 'clear', name: '', icon: '', desc: '' }; return state.weather; };
+DL.weatherMods = function () { return { move: 1, gather: 1, enemySpeed: 1, towerRange: 1, towerCd: 1 }; };
 // ---- 营地扩建：孤站→营地→村落→城镇→巨城 ----
 // ---- v10.4 诡火升级 + 环状城墙（严格按原著《我在永夜打造庇护所》）----
 // 原著规则：打造/升级建筑只消耗诡石，无需其他材料（第19章）。
