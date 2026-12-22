@@ -2605,3 +2605,73 @@ body.css-landscape .btn-zoom-reset { top: 170px; right: 12px; bottom: auto; }
 body.css-landscape #team-row { top: 138px; left: 14px; }
 body.css-landscape .build-list { left: 14px; bottom: 84px; }
 body.css-landscape .build-panel { left: 14px; bottom: 84px; }
+
+/* ============================================================
+   v10.7 紧急 UI 修复（Evan 2026-12-22 实机截图）
+   - 入夜按钮彻底移除：18:00 自动入夜，只提前提醒
+   - 巨型玻璃面板根除：v4.4 的 #hud/#controls 毛玻璃整条
+     （border + backdrop-filter + 圆角）v10.6 只换了 background，
+     残留的玻璃框在旋转横屏里被 safe-area 撑成半屏。现全部清掉，
+     容器 shrink-wrap 内容，背景只在实际元素（资源条/按钮/面板）上。
+   - 基地面板限高滚动；toast 换行；键盘提示触屏隐藏
+   ============================================================ */
+#hud, #controls {
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* HUD 只占内容高度：左时钟簇 / 右资源条，中间全空给营地 */
+#hud {
+  height: auto;
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
+}
+#controls {
+  height: auto;
+  padding: 0 calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+}
+/* CSS 旋转横屏：env(safe-area-*) 是竖屏方向的，套进横版坐标会把
+   HUD 撑高/推偏——旋转模式一律用固定小边距，容器贴合内容 */
+body.css-landscape #hud { padding: 8px 14px 0; }
+body.css-landscape #controls { padding: 0 14px 12px; }
+body.css-landscape #minimap-wrap { top: 66px; }
+body.css-landscape .btn-codex { top: 66px; }
+body.css-landscape .btn-zoom-reset { top: 162px; }
+body.css-landscape #team-row { top: 130px; }
+/* 旋转模式下面板限高按横版高度（100dvw）算，dvh 是竖屏高会溢出 */
+body.css-landscape .build-list { max-height: calc(100dvw - 104px); width: min(600px, calc(100dvh - 28px)); }
+body.css-landscape .build-panel { max-height: calc(100dvw - 104px); }
+body.css-landscape .base-panel { max-height: calc(100dvw - 104px); }
+body.css-landscape .codex-panel { max-height: calc(100dvw - 32px); width: min(880px, calc(100dvh - 32px)); }
+body.css-landscape .settings-panel { max-height: calc(100dvw - 32px); }
+
+/* 基地面板：矮横屏不再溢出，关闭键永远够得着 */
+.base-panel {
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.base-panel::-webkit-scrollbar { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .base-panel { max-height: calc(100dvh - 92px); }
+  .base-act { padding: 9px 12px; }
+}
+/* 诡火面板死按钮已删（JS 隐藏），兜底 */
+.bp-upgrade.hidden { display: none; }
+
+/* toast：长句换行看全，不再省略号截断 */
+#toast {
+  max-width: min(520px, 86vw);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.5;
+  border-radius: 14px;
+}
+body.css-landscape #toast { max-width: min(520px, calc(100dvh - 160px)); }
+
+/* 键盘提示只给有键盘的设备，触屏全是噪音 */
+@media (hover: none) {
+  .build-card .bk, #btn-skill small, .camp-hint { display: none !important; }
+}

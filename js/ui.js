@@ -30,7 +30,7 @@ DL.UI = {
       modalOverlay: id('modal-overlay'), modalKicker: id('modal-kicker'),
       modalTitle: id('modal-title'), modalDesc: id('modal-desc'),
       modalStats: id('modal-stats'), modalPrimary: id('modal-primary'), modalSecondary: id('modal-secondary'),
-      btnNight: id('btn-night'), btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
+      btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
       btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action'),
       bp: id('build-panel'), bpName: id('bp-name'), bpLevel: id('bp-level'),
       bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade'),
@@ -59,10 +59,6 @@ DL.UI = {
         });
       })(cards[i]);
     }
-    this.els.btnNight.addEventListener('click', function () {
-      DL.UI.unlockAudio();
-      DL.Game.requestNight();
-    });
     this.els.btnMute.addEventListener('click', function () {
       DL.UI.unlockAudio();
       var m = DL.Audio.toggleMute();
@@ -302,7 +298,7 @@ DL.UI = {
         ['环状城墙', wlv ? (wlv + '级 · ' + Math.ceil(state.wallHp || 0) + ' / ' + state.wallMaxHp +
           (wlv >= 5 ? ' · 禁飞' : wlv >= 4 ? ' · 诡血纹路' : wlv >= 3 ? ' · 荆棘反甲' : '')) : '未建造'],
         ['诡石 / 天材地宝', state.scrap + ' / ' + (state.treasure || 0)]];
-      upText = '添薪续火（建造栏）'; upOff = true;
+      upText = ''; upOff = true;   // v10.7 删死按钮：诡火动作全在下方核心动作区
       this._renderCoreActions(state);
     } else {
       var info = DL.Base.buildingInfo(state, sel);
@@ -334,6 +330,7 @@ DL.UI = {
       e.bpUpgrade.disabled = false;
       e.bpUpgrade.textContent = upText;
       e.bpUpgrade.classList.toggle('off', !!upOff);
+      e.bpUpgrade.classList.toggle('hidden', sel === 'core');
       if (sel !== 'core') this._renderCoreActions(null);
     }
     if (e.bpHpFill && e.bpHpFill.style) e.bpHpFill.style.width = (ratio * 100) + '%';
@@ -471,25 +468,9 @@ DL.UI = {
       card.classList.toggle('locked', locked);
       if (card.setAttribute) card.setAttribute('aria-disabled', usable ? 'false' : 'true');
     }
-    // 入夜 / 入城按钮（入城只在白天）；存档夜里置灰（点仍有提示）
-    this.els.btnNight.classList.toggle('hidden', !day);
+    // 进入站点只在白天；存档夜里置灰（点仍有提示）。v10.7 无入夜按钮。
     if (this.els.btnCamp) this.els.btnCamp.classList.toggle('hidden', !day);
     if (this.els.btnSave) this.els.btnSave.classList.toggle('off', !day);
-    this.refreshNightBtn(state);
-  },
-
-  // 入夜按钮两段确认态：待确认时变红字「确认入夜？」
-  refreshNightBtn: function (state) {
-    var b = this.els && this.els.btnNight;
-    if (!b) return;
-    var confirming = !!(state && state.phase === 'day' &&
-      state.nightConfirmUntil && Date.now() <= state.nightConfirmUntil);
-    var label = confirming ? '确认入夜？' : '入 夜';
-    if (this._last.nightLabel !== label) {
-      this._last.nightLabel = label;
-      b.innerHTML = label + '<small>' + (confirming ? '再点一次' : '空格') + '</small>';
-      b.classList.toggle('confirm', confirming);
-    }
   },
 
   buildHint: function (show, text) {
@@ -504,7 +485,9 @@ DL.UI = {
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1900);
+    // v10.7 长句给够阅读时间：1.9s + 60ms/字，上限 6s
+    var dur = Math.min(6000, 1900 + String(msg).length * 60);
+    this._toastTimer = setTimeout(function () { t.classList.remove('show'); }, dur);
   },
 
   // 大横幅（入夜 / 黎明 / Boss 登场）
@@ -553,7 +536,7 @@ DL.UI = {
     if (tab === 'teach') return '<div class="codex-doc">' +
       '<p><b>白天布防</b>：点地面移动，点树/石头/物资箱采集；点右下「建造」打开建筑列表，选建筑后在火光范围内点空地放置。点建筑可升级/切索敌。</p>' +
       '<p><b>诡火与城墙</b>：点中央诡火看站点信息、升级诡火（三选一方向）、用诡石打造环状城墙、管理居民（精进/自愿燃命）。</p>' +
-      '<p><b>夜里守城</b>：诡物先扑庇护罩，罩破才进营。Q / 燃火斩按钮放技能；守满 7 夜通关第一章。</p>' +
+      '<p><b>夜里守城</b>：18:00 夜幕自动降临（提前 2 小时/1 小时/30 分钟提醒），诡物先扑庇护罩，罩破才进营。燃火斩按钮放技能；守满 7 夜通关第一章。</p>' +
       '<p><b>基地</b>：右下基地图点开：进入站点（3D 走动）、居民、添薪、存档、设置。左上时钟看时段，点天气图标看详情；右上小地图点哪镜头去哪。</p></div>';
     if (tab === 'seed') return '<div class="codex-doc">' +
       '<p>🌱 <b>农田种子</b>：建造农田后黎明自动收获木材/粮秣（+9 木），是营地自给的根基。</p>' +

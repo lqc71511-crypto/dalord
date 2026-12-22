@@ -50,7 +50,7 @@ console.log('建造完成:', st.buildings.map(b => C.BUILD[b.type].name).join(' 
 
 // 入夜：诡物攻罩
 const shieldFull = st.shieldHp;
-G.requestNight(); G.requestNight(); // 两段确认
+G.beginNight(); // v10.7 18:00 自动入夜（测试直达）
 assert.strictEqual(st.phase, 'night');
 assert.strictEqual(DL.Audio.musicMode, 'night', '夜晚应播紧张鼓点 BGM');
 console.log('== 入夜 · 诡潮', st.wave.total, '只 · 护罩', shieldFull + '/' + st.shieldMax, '==');

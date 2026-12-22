@@ -30,12 +30,16 @@ assert.strictEqual(DL.Base.build(s2, 'cannon', 0), false, '孤站不能建炮塔
 assert.ok(DL.Base.expandCamp(s2), '应能扩建到营地');
 assert.strictEqual(s2.campTier, 2);
 assert.strictEqual(DL.slotCount(s2), 10, '营地槽位10');
-assert.ok(DL.Base.build(s2, 'cannon', 0), '营地解锁炮塔');
+// v9 起玄武炮塔蓝图锁定：扩建不再解锁，拿到蓝图才可建
+assert.strictEqual(DL.Base.build(s2, 'cannon', 0), false, '无蓝图扩建也不能建炮塔');
+s2.blueprints = { cannon: 1 };
+assert.ok(DL.Base.build(s2, 'cannon', 0), '蓝图解锁炮塔');
 assert.ok(DL.Base.build(s2, 'medic', 1), '营地解锁药棚');
 assert.ok(DL.Base.build(s2, 'warehouse', 2), '营地解锁仓库');
-assert.strictEqual(DL.Base.build(s2, 'frost', 3), false, '寒霜塔需村落');
+// v9 起寒霜塔/药棚/仓库为 legacy：不在建造栏（BUILD_ORDER 无），类型保留兼容旧档
+assert.ok(!DL.CONFIG.BUILD_ORDER.includes('frost'), '寒霜塔不应在建造栏');
 assert.ok(DL.Base.expandCamp(s2), '扩建村落');
-assert.ok(DL.Base.build(s2, 'frost', 3), '村落解锁寒霜塔');
+assert.ok(DL.Base.build(s2, 'frost', 3), 'legacy 寒霜塔类型保留可建（旧档兼容）');
 assert.ok(DL.Base.expandCamp(s2) && DL.Base.expandCamp(s2), '扩建到巨城');
 assert.strictEqual(DL.slotCount(s2), 16, '巨城槽位16');
 assert.ok(DL.Base.shieldRadius(s2) > 380, '巨城护罩应显著扩大');

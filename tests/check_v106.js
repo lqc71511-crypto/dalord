@@ -28,7 +28,7 @@ assert.ok(html.includes('进入站点') && !html.includes('入城走走'), '入�
 const basePanel = html.slice(html.indexOf('id="base-panel"'), html.indexOf('id="btn-base"'));
 ['btn-camp', 'btn-base-residents', 'btn-base-repair', 'btn-save', 'btn-settings', 'btn-mute']
   .forEach(id => assert.ok(basePanel.includes('id="' + id + '"'), '基地面板应含 ' + id));
-assert.ok(main.includes("togglePanel('build-list'") && main.includes("togglePanel('base-panel'"),
+assert.ok(main.includes("self.togglePanel('build-list')") && main.includes("self.togglePanel('base-panel')"),
   '建造/基地面板应点开才出现');
 assert.ok(ui.includes("getElementById('build-list')"), '选建筑后应收起列表');
 
@@ -52,9 +52,9 @@ assert.ok(!html.includes('minimap-label'), '小地图文字标签应移除');
 // 7. 布局骨架 + 版本
 assert.ok(css.includes('v10.6 精简美学'), '应有 v10.6 CSS 段');
 assert.ok(css.includes('#build-bar { display: grid'), '建筑列表应网格完整显示');
-assert.ok(html.includes('v10.6') && sw.includes("VERSION = '10.6'") && sw.includes('dalingzhu-v10-6'),
-  '版本号应统一 10.6');
-assert.ok(!html.includes('?v=10.5'), '资源查询串不应残留 10.5');
+assert.ok(html.includes('v10.7') && sw.includes("VERSION = '10.7'") && sw.includes('dalingzhu-v10-7'),
+  '版本号应统一 10.7');
+assert.ok(!html.includes('?v=10.6'), '资源查询串不应残留 10.6');
 
 // 8. 运行时：图鉴页签切换 + HUD 精简刷新不崩
 const { sandbox, els } = require('./harness.js');
@@ -87,7 +87,6 @@ function boxes(W, H, portrait) {
     minimap: [W - 12 - mw, 74, W - 12, 74 + mh],
     book: [W - 12 - mw - 50, 74, W - 12 - mw - 8, 116],
     buildBtn: [14, H - 58, 128, H - 14],
-    nightBtn: [W / 2 - 29, H - 58, W / 2 + 89, H - 14],
     baseBtn: [W - 80, H - 80, W - 14, H - 14]
   };
 }

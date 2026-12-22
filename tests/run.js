@@ -21,9 +21,7 @@ try {
   DL.Base.build(st, 'wall', 2);
   DL.Base.build(st, 'gen', 3);
   console.log('建造后 | 建筑:', st.buildings.map(b => b.type).join(','), '| 剩余 木/石/诡石:', st.wood, st.stone, st.scrap);
-  G.requestNight(); // 第一下只确认（报构成），不入夜
-  console.log('入夜确认提示:', els['toast'].textContent);
-  G.requestNight(); // 第二下真入夜
+  G.beginNight(); // v10.7 无入夜按钮，18:00 自动入夜（测试直达）
   console.log('入夜 | 阶段:', st.phase, '| 本波总数:', st.wave.total, '| 名单:', st.wave.queue.join(','));
   let maxE = 0;
   for (let i = 0; i < 3000 && st.phase === 'night'; i++) { step(0.05); maxE = Math.max(maxE, st.enemies.length); }
@@ -303,15 +301,16 @@ try {
   var st6 = G.state;
   st6.phase = 'day'; st6.view = '2d'; st6.eventOpen = false; st6.cinematic = false;
   st6.enemies = []; st6.wave = null; st6.buildSel = null; st6.moveTarget = null;
-  st6.dayTimer = DL.CONFIG.DAY_DURATION; st6.nightConfirmUntil = 0;
-  // 入夜两段确认：第一下不入夜+报构成，第二下入夜
-  G.requestNight();
-  assert.strictEqual(st6.phase, 'day', '第一下不应入夜');
-  assert.ok(els['toast'].textContent.includes('今夜诡潮'), '应报今夜构成: ' + els['toast'].textContent);
+  st6.dayTimer = DL.CONFIG.DAY_DURATION; st6._nightWarned = {};
+  // v10.7 入夜按钮封杀：距入夜 1 小时提醒报构成+护罩，18:00 自动入夜
+  st6.dayTimer = DL.CONFIG.DAY_DURATION * (60 / 720);   // 距 18:00 剩 60 游戏分钟
+  G._nightfallWarn(st6);
+  assert.strictEqual(st6.phase, 'day', '提醒时不应入夜');
+  assert.ok(els['toast'].textContent.includes('距入夜 1 小时'), '应提醒距入夜: ' + els['toast'].textContent);
   assert.ok(els['toast'].textContent.includes('护罩'), '应报护罩状态');
-  assert.ok(els['btn-night'].innerHTML.includes('确认入夜'), '按钮应变确认态');
-  G.requestNight();
-  assert.strictEqual(st6.phase, 'night', '第二下应入夜');
+  st6.dayTimer = 0.01;
+  G.update(0.05);
+  assert.strictEqual(st6.phase, 'night', '18:00 应自动入夜');
   // 夜晚 HUD 显示剩余诡物
   DL.UI.update(st6);
   assert.ok(els['hud-timer'].textContent.includes('👹'), '夜晚HUD应显示剩余计数: ' + els['hud-timer'].textContent);
@@ -363,7 +362,7 @@ try {
   // 波次预览构成
   var pv6 = G.wavePreview(3);
   assert.ok(pv6.total > 5 && pv6.text.includes('尸犬'), '波次预览应有构成: ' + pv6.text);
-  console.log('v4断言通过 | 入夜确认/剩余诡物/建造反馈/取消行动/飘字合并/波次预览');
+  console.log('v4断言通过 | 自动入夜提醒/剩余诡物/建造反馈/取消行动/飘字合并/波次预览');
   // v4.3 画质断言：程序化材质/菲涅尔护罩/ACES/2D光影罩层（源码级，Node 无 WebGL）
   const fsx = require('fs');
   const campSrc = fsx.readFileSync(__dirname + '/../js/camp3d.js', 'utf8');
@@ -782,11 +781,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.6'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.7'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v10-6') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v10-7') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);
