@@ -298,7 +298,7 @@ DL.UI = {
         ['环状城墙', wlv ? (wlv + '级 · ' + Math.ceil(state.wallHp || 0) + ' / ' + state.wallMaxHp +
           (wlv >= 5 ? ' · 禁飞' : wlv >= 4 ? ' · 诡血纹路' : wlv >= 3 ? ' · 荆棘反甲' : '')) : '未建造'],
         ['诡石 / 天材地宝', state.scrap + ' / ' + (state.treasure || 0)]];
-      upText = ''; upOff = true;   // v10.7 删死按钮：诡火动作全在下方核心动作区
+      upText = ''; upOff = true;   // v10.8 删死按钮：诡火动作全在下方核心动作区
       this._renderCoreActions(state);
     } else {
       var info = DL.Base.buildingInfo(state, sel);
@@ -468,7 +468,7 @@ DL.UI = {
       card.classList.toggle('locked', locked);
       if (card.setAttribute) card.setAttribute('aria-disabled', usable ? 'false' : 'true');
     }
-    // 进入站点只在白天；存档夜里置灰（点仍有提示）。v10.7 无入夜按钮。
+    // 进入站点只在白天；存档夜里置灰（点仍有提示）。v10.8 无入夜按钮。
     if (this.els.btnCamp) this.els.btnCamp.classList.toggle('hidden', !day);
     if (this.els.btnSave) this.els.btnSave.classList.toggle('off', !day);
   },
@@ -485,7 +485,7 @@ DL.UI = {
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(this._toastTimer);
-    // v10.7 长句给够阅读时间：1.9s + 60ms/字，上限 6s
+    // v10.8 长句给够阅读时间：1.9s + 60ms/字，上限 6s
     var dur = Math.min(6000, 1900 + String(msg).length * 60);
     this._toastTimer = setTimeout(function () { t.classList.remove('show'); }, dur);
   },

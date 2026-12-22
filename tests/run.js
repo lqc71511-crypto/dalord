@@ -781,7 +781,7 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.7'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.8'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');

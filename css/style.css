@@ -2675,3 +2675,83 @@ body.css-landscape #toast { max-width: min(520px, calc(100dvh - 160px)); }
 @media (hover: none) {
   .build-card .bk, #btn-skill small, .camp-hint { display: none !important; }
 }
+
+/* ============================================================
+   v10.8 真机截图修复（Evan 2026-12-22 实机 + 真截图自审）
+   - 资源条与小地图重叠：资源改顶部居中横排、去底板（图标+数字
+     +文字阴影）；诡火/护罩细条随资源居中；小地图右上缩小半透明，
+     图鉴书贴其左侧。任何模式互不重叠。
+   - 黑边根除：旋转容器不再 scale(0.945) 缩小相框，删圆角/描边/
+     投影与 #app::after 四边暗角；只保留 --isl UI 内缩躲灵动岛。
+   - 画布暗角 120px→36px 弱化。
+   ============================================================ */
+body.css-landscape #app {
+  transform: translate(-50%, -50%) rotate(90deg);
+  border-radius: 0;
+  box-shadow: none;
+}
+body.css-landscape #app::after { content: none; display: none; }
+#stage::after { box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.35); }
+
+/* 资源：顶部居中横排，无底板 */
+.hud-right {
+  position: absolute; left: 50%; top: calc(8px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  align-items: center; gap: 4px; z-index: 30; pointer-events: none;
+}
+body.css-landscape .hud-right { top: 8px; }
+.res-bar {
+  background: none; border: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  padding: 2px 6px; gap: 14px;
+}
+.res-chip b { text-shadow: 0 1px 4px rgba(0,0,0,0.9), 0 0 10px rgba(0,0,0,0.65); font-size: 16px; }
+.res-chip .res-ico { filter: drop-shadow(0 1px 3px rgba(0,0,0,0.9)); }
+.core-bars { width: 180px; padding-right: 0; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.8)); }
+
+/* 小地图：右上缩小半透明；图鉴书贴左侧，同高 */
+#minimap-wrap {
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 110px; height: 66px; opacity: 0.88;
+}
+.btn-codex {
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(130px + env(safe-area-inset-right));
+  width: 40px; height: 40px;
+}
+.btn-zoom-reset { top: calc(84px + env(safe-area-inset-top)); }
+body.css-landscape #minimap-wrap { top: 10px; right: 12px; width: 110px; height: 66px; }
+body.css-landscape .btn-codex { top: 10px; right: 130px; }
+body.css-landscape .btn-zoom-reset { top: 84px; right: 12px; }
+@media (orientation: portrait) and (max-width: 560px) {
+  #minimap-wrap { width: 96px; height: 58px; top: calc(10px + env(safe-area-inset-top)); }
+  .btn-codex { right: calc(114px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); }
+  .core-bars { width: 140px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #minimap-wrap { width: 110px; height: 66px; top: calc(10px + env(safe-area-inset-top)); }
+  .btn-codex { right: calc(130px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); }
+}
+
+/* v10.8 续：旋转横屏是 portrait 媒体查询，横屏浮层规则不生效，
+   hud/controls 在 flex 里占高、舞台被压出上下黑带。旋转模式
+   同样改浮层：舞台全屏，顶/底栏绝对定位无渐变底。 */
+body.css-landscape #game-screen { position: relative; }
+body.css-landscape #stage { position: absolute; inset: 0; }
+body.css-landscape #hud {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+  background: none; pointer-events: none;
+}
+body.css-landscape #controls {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+  background: none;
+}
+#hud .res-chip, .res-chip { background: none !important; border: none !important; backdrop-filter: none !important; }
+/* v10.8 续2：旋转模式恢复灵动岛内缩（游戏左边缘=手机顶部） */
+body.css-landscape #hud { padding: 8px 14px 0 calc(var(--isl) + 8px); }
+body.css-landscape #controls { padding: 0 14px 12px calc(var(--isl) + 8px); }
+/* v10.8 续3：面板打开时右上小地图/图鉴让位，不压面板 */
+body:has(#base-panel:not(.hidden)) #minimap-wrap,
+body:has(#base-panel:not(.hidden)) .btn-codex,
+body:has(#build-list:not(.hidden)) #minimap-wrap,
+body:has(#build-list:not(.hidden)) .btn-codex { visibility: hidden; }

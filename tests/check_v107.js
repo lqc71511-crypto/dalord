@@ -37,7 +37,7 @@ assert.ok(hudH < 390 / 2, 'HUD 不应占横屏半高');
 // 3. PanelManager 单面板
 assert.ok(main.includes('closePanels: function') && main.includes('togglePanel: function'), '应有 PanelManager');
 assert.ok(main.includes("PANEL_IDS: ['build-list', 'base-panel']"), '面板清单应含建造/基地');
-assert.ok(main.includes('this.closePanels();   // v10.7 入夜收起'), '入夜应收面板');
+assert.ok(main.includes('this.closePanels();   // v10.8 入夜收起'), '入夜应收面板');
 assert.ok(main.includes('anyPanelOpen'), 'Esc 应能关面板');
 
 // 4. 基地面板限高滚动 + 死按钮 + toast
@@ -49,11 +49,11 @@ assert.ok(v107.includes('#toast {') && v107.includes('white-space: normal'), 'to
 assert.ok(ui.includes('1900 + String(msg).length * 60'), 'toast 时长应按字数');
 assert.ok(v107.includes('@media (hover: none)'), '键盘提示触屏应隐藏');
 
-// 5. 版本统一 10.7
-assert.ok(html.includes('v10.7') && sw.includes("VERSION = '10.7'") && sw.includes('dalingzhu-v10-7'),
-  '版本号应统一 10.7');
-assert.ok(!html.includes('?v=10.6'), '查询串不应残留 10.6');
-assert.ok((html.match(/\?v=10\.7/g) || []).length >= 20, '脚本查询串应全 10.7');
+// 5. 版本统一 10.8
+assert.ok(html.includes('v10.8') && sw.includes("VERSION = '10.8'") && sw.includes('dalingzhu-v10-8'),
+  '版本号应统一 10.8');
+assert.ok(!html.includes('?v=10.7'), '查询串不应残留 10.7');
+assert.ok((html.match(/\?v=10\.8/g) || []).length >= 20, '脚本查询串应全 10.8');
 
 // 6. 运行时：三档提醒各报一次 + 自动入夜 + 单面板
 const { sandbox, els } = require('./harness.js');
