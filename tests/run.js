@@ -595,6 +595,20 @@ try {
   assert.ok(G.state.explored >= 1, 'v7 探索计数应增加');
   assert.ok(G.state.scrap > scrapBefore || G.state.wood > woodBefore || G.state.stone > stoneBefore,
     'v7 探索应产出资源奖励');
+  // 回归：真实游玩路径（点击探索点→自动赶路→到达触发）也必须给奖励。
+  // v7.1 原 bug：updatePlayer 到达时先置 site.done=true 再调 _exploreSite，
+  // 被防重复领取检查挡掉，点没了奖励也没有。直调测试测不出来，必须走 updatePlayer。
+  var site2 = G.state.sites.find(function (x) { return !x.done; });
+  assert.ok(site2, 'v7 应还有未探索的探索点可走真实路径');
+  var exploredBefore2 = G.state.explored;
+  var resBefore2 = G.state.scrap + G.state.wood + G.state.stone;
+  G.state.player.x = site2.x; G.state.player.y = site2.y;
+  G.state.moveTarget = { x: site2.x, y: site2.y, site: site2 };
+  G.updatePlayer(0.016);
+  assert.ok(site2.done, 'v7 走到探索点后应标记完成');
+  assert.strictEqual(G.state.explored, exploredBefore2 + 1, 'v7 走到探索点应增加探索计数');
+  assert.ok(G.state.scrap + G.state.wood + G.state.stone !== resBefore2 ||
+            site2.type === 'caravan', 'v7 走到探索点应触发资源变化');
   // 章节链：先建一座建筑达成第 0 章「重燃诡火」，再探索达成第 1 章「探查荒原」
   var st7 = G.state;
   st7.phase = 'day'; st7.wood = 999; st7.stone = 999; st7.scrap = 999;

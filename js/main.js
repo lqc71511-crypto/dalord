@@ -1595,8 +1595,9 @@ DL.Game = {
           p.faceX = vx / dist; p.faceY = vy / dist;
         } else if (t.site) {
           // v7 到达探索点：消耗游戏时间 + 触发探索事件（一次性）
+          // 注意：done 只能由 _exploreSite 自己置位——这里提前置位会让它
+          // 开头的防重复领取检查直接 return，奖励/计数/章节全不触发。
           var site = t.site;
-          site.done = true;
           s.moveTarget = null;
           this._exploreSite(s, site);
         } else if (!t.node) {
