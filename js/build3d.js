@@ -1,5 +1,5 @@
 /* ==========================================================================
- * v10.0 · 建筑 3D 翻新（2D 主视角）
+ * v10.3 · 风格化等距建筑重制（2D 主视角）
  * --------------------------------------------------------------------------
  * 把原来「扁平矢量贴片 / AI sprite」的建筑换成真正的立体几何：
  *   · 等距斜投影（isometric），每个建筑由若干凸多面体的面组成
@@ -33,25 +33,25 @@
 
   // ---- 材质 ----
   var MAT = {
-    stone:  { c: '#818d9d', t: 'brick' },
-    stoneD: { c: '#5b6673', t: 'brick' },
-    stoneL: { c: '#9aa6b4', t: 'brick' },
-    wood:   { c: '#7d5c38', t: 'wood' },
-    woodD:  { c: '#554026', t: 'wood' },
-    woodL:  { c: '#9a7648', t: 'wood' },
-    thatch: { c: '#a98a52', t: 'thatch' },
-    thatchD:{ c: '#7e6338', t: 'thatch' },
-    cloth:  { c: '#b3a184', t: 'cloth' },
-    iron:   { c: '#757f8b', t: 'iron' },
-    ironD:  { c: '#3f4751', t: 'iron' },
-    dirt:   { c: '#604c30', t: 'dirt' },
-    dirtD:  { c: '#46381f', t: 'dirt' },
-    leaf:   { c: '#7fae61', t: 'leaf' },
-    shell:  { c: '#42564f', t: 'shell' },
-    red:    { c: '#a8322a', t: 'cloth' },
-    ice:    { c: '#a8d4ec', t: 'ice' },
-    gold:   { c: '#c9a05a', t: null },
-    ember:  { c: '#c2703a', t: null }
+    stone:  { c: '#8797a8', t: 'brick' },
+    stoneD: { c: '#4c5d70', t: 'brick' },
+    stoneL: { c: '#b2c2cf', t: 'brick' },
+    wood:   { c: '#a87343', t: 'wood' },
+    woodD:  { c: '#563522', t: 'wood' },
+    woodL:  { c: '#d49a59', t: 'wood' },
+    thatch: { c: '#d2a653', t: 'thatch' },
+    thatchD:{ c: '#936b36', t: 'thatch' },
+    cloth:  { c: '#d6c49d', t: 'cloth' },
+    iron:   { c: '#9baebb', t: 'iron' },
+    ironD:  { c: '#354553', t: 'iron' },
+    dirt:   { c: '#80613b', t: 'dirt' },
+    dirtD:  { c: '#49351f', t: 'dirt' },
+    leaf:   { c: '#83b95d', t: 'leaf' },
+    shell:  { c: '#45685f', t: 'shell' },
+    red:    { c: '#bd5142', t: 'cloth' },
+    ice:    { c: '#9de1f2', t: 'ice' },
+    gold:   { c: '#f2c66d', t: null },
+    ember:  { c: '#ed8845', t: null }
   };
   function parseHex(h) {
     return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -125,17 +125,41 @@
     var g = new Geo(), i, k;
     lv = lv || 1;
     switch (type) {
-      case 'tower': {                       // 箭塔 → Lv4 箭堡
-        var burst = lv >= 4, th = burst ? 30 : 22;
-        g.box(0, 0, 0, 35, 31, 3, 'stone', 'brick');
-        g.box(0, 3, 0, 30, 26, 6, 'stoneD', 'brick');
-        [[-11, -9], [11, -9], [-11, 9], [11, 9]].forEach(function (q) {
-          g.box(q[0], 6, q[1], 3.6, 3.6, th, 'wood', 'wood');
+      case 'tower': {                       // 箭塔：开放式高台 + 自动床弩（绝不做成房子）
+        var burst = lv >= 4, th = burst ? 34 : 27, deckY = 6 + th;
+        g.box(0, 0, 0, 37, 33, 3.4, 'stoneD', 'brick');
+        g.box(0, 3.4, 0, 31, 27, 3.2, 'stone', 'brick');
+        // 四根外张支柱，抬高射击平台，留出通透空间
+        [[-12, -10], [12, -10], [-12, 10], [12, 10]].forEach(function (q) {
+          g.box(q[0], 6.6, q[1], 4.2, 4.2, th, 'woodD', 'wood');
+          g.box(q[0], deckY - 5, q[1], 5.2, 5.2, 2.1, 'woodL', 'wood');
         });
-        g.box(0, 6 + th, 0, 35, 31, 3.6, 'woodL', 'wood');
-        if (lv >= 2) g.box(0, 6 + th * 0.52, 0, 31, 27, 1.8, 'ironD', 'iron');
-        if (burst) g.box(0, 6 + th + 3.6, 0, 26, 23, 7, 'stone', 'brick');
-        g.pyr(0, 6 + th + 3.6 + (burst ? 7 : 0), 0, 40, 36, 15, 'thatch', 'thatch');
+        g.box(0, deckY, 0, 38, 34, 3.2, 'woodL', 'wood');
+        g.box(0, deckY + 3.2, 0, 39, 35, 1.2, 'ironD', 'iron');
+        // 低矮开放护栏与垛口，不遮挡顶部武器
+        for (i = 0; i < 4; i++) {
+          var ra = i * Math.PI / 2;
+          var rx = Math.sin(ra) * 15, rz = Math.cos(ra) * 13;
+          g.box(rx, deckY + 4.4, rz, i % 2 ? 4 : 27, 1.8, 1.8, 'woodD', 'wood');
+          for (k = -1; k <= 1; k++) g.box(rx + (i % 2 ? 0 : k * 8), deckY + 5.2, rz + (i % 2 ? k * 8 : 0), 2.2, 2.2, 3.4, 'woodL', 'wood');
+        }
+        // 床弩座、粗壮弩身、横向弩臂和箭槽，作为最高对比焦点
+        g.box(0, deckY + 4.5, 0, 13, 12, 3.4, 'ironD', 'iron');
+        g.box(0, deckY + 6.2, 3, 5.2, 19, 4.2, 'woodD', 'wood');
+        g.box(0, deckY + 7.4, 12, 4.2, 5.2, 3.2, 'iron', 'iron');
+        g.box(0, deckY + 6.8, 5, 28, 4.2, 4.2, 'woodL', 'wood');
+        g.box(0, deckY + 7.2, 7.4, 24, 1.4, 1.4, 'iron', 'iron');
+        g.box(0, deckY + 7.1, -8, 5.2, 5.2, 13, 'ironD', 'iron');
+        // 后侧箭匣与识别旗；高等级升级为石质护盾垛台
+        g.box(-13, deckY + 4.6, -8, 6, 8, 12, 'woodD', 'wood');
+        for (i = 0; i < 4; i++) g.box(-14 + i * 2, deckY + 10, -8, 0.9, 0.9, 13, 'gold', null);
+        g.box(15, deckY + 7, -11, 1.2, 1.2, 18, 'ironD', 'iron');
+        g.box(18, deckY + 13, -11, 7, 1.2, 7, 'red', 'cloth');
+        if (lv >= 2) g.box(0, 6 + th * 0.52, 0, 34, 30, 1.5, 'ironD', 'iron');
+        if (burst) {
+          g.box(0, deckY + 3.2, 0, 28, 25, 3.2, 'stone', 'brick');
+          g.box(0, deckY + 6.4, 0, 23, 20, 2, 'gold', null);
+        }
         break;
       }
       case 'wall': {                        // 石砌城墙段（12 段拼环）
@@ -245,6 +269,49 @@
       }
       default:
         return null;
+    }
+    // v10.3 cohesive stylized-fantasy language: warm brass identity marks,
+    // chunky silhouettes and small high-contrast details; static and baked once.
+    switch (type) {
+      case 'wall':
+        g.box(0, 17.8, 4.2, 9, 1.2, 1.2, 'gold', null);
+        break;
+      case 'trap':
+        g.box(0, 3.9, 0, 3.2, 3.2, 4.8, 'red', null);
+        break;
+      case 'farm':
+        for (i = 0; i < 3; i++) g.pyr(-10 + i * 10, 6.8, 13, 5.5, 5.5, 5.2, 'leaf', 'leaf');
+        break;
+      case 'hut':
+        g.box(0, 7, 13.2, 3, 1.2, 13, 'gold', null);
+        g.box(-1.5, 12, 13.8, 3, 1, 2, 'gold', null);
+        break;
+      case 'spike':
+        g.box(0, 2.5, 9.4, 34, 1.4, 1.2, 'gold', null);
+        break;
+      case 'watch':
+        g.box(0, 31, -10, 2, 2, 20, 'ironD', 'iron');
+        g.box(4, 38, -10, 9, 1.2, 8, 'red', 'cloth');
+        break;
+      case 'altar':
+        g.cyl(0, 18.4, 0, 5.4, 4.8, 2, 8, 'gold', null);
+        break;
+      case 'cannon':
+        g.box(0, 15.6, 7, 4, 4, 16, 'gold', null);
+        break;
+      case 'gen':
+        g.cyl(0, 31, 0, 3.4, 3.4, 4, 8, 'ember', null);
+        break;
+      case 'frost':
+        g.cyl(0, 5, 0, 3.4, 3.4, 2.2, 8, 'gold', null);
+        break;
+      case 'medic':
+        g.box(0, 17, 14.4, 3.2, 1.2, 12, 'red', null);
+        g.box(0, 21.4, 14.4, 12, 1.2, 3.2, 'red', null);
+        break;
+      case 'warehouse':
+        g.box(0, 3.2, 14.4, 4, 1.2, 13, 'gold', null);
+        break;
     }
     return g.f;
   }

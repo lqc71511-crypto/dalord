@@ -1,11 +1,11 @@
 // sw.js —— PWA 离线缓存（添加到主屏幕后全屏、断网也能玩）
-// v10.0 更新策略（修「打开没变化」）：
+// v10.3 更新策略（修「打开没变化」）：
 // 旧版 cache-first 先给旧版、后台才更新，必须开两次才见新版。
 // 新版：代码类（html/js/css/manifest）network-first，有网必拿最新，
 // 断网才回退缓存；图片 cache-first。安装时 cache:'reload' 绕 HTTP 缓存预缓存；
 // 激活后把已打开的旧页面导航到带版本号的 URL，强制换新版（每版只跳一次）。
-var VERSION = '10.0';
-var CACHE = 'dalingzhu-v10-0';
+var VERSION = '10.3';
+var CACHE = 'dalingzhu-v10-3';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/fuel.js', './js/upgrade.js', './js/characters.js',

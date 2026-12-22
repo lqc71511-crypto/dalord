@@ -775,11 +775,18 @@ try {
   assert.strictEqual(B3.cacheSize(), 13, 'v10 重复烘焙不应增长缓存');
   assert.ok(B3.geometry('tower', 4).length > B3.geometry('tower', 1).length,
     'v10 箭堡(Lv4) 应比箭塔有更多立体构件');
+  assert.ok(!B3.geometry('tower', 1).some(function (f) { return f.m === 'thatch'; }),
+    'v10.3 箭塔不应再有房屋式茅草屋顶');
+  assert.ok(B3.geometry('tower', 1).some(function (f) { return f.m === 'iron'; }) &&
+    B3.geometry('tower', 1).some(function (f) { return f.m === 'gold'; }),
+    'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.0'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.3'),
     'v10 应有 3D 建筑开关与版本号');
-  assert.ok(swSrc10.includes('dalingzhu-v10-0') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
+    'v10.3 应保留移动端 viewport 配置');
+  assert.ok(swSrc10.includes('dalingzhu-v10-3') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);
@@ -787,7 +794,7 @@ try {
   assert.ok(campSrc10.includes("b.type === 'trap' ? this._trapModel(lv)") &&
     campSrc10.includes("b.type === 'altar' ? this._altarModel(lv)"),
     'v10 syncBuildings 前期建筑不应再兜底成诡火灯塔');
-  assert.ok(mainSrc8.includes('v10 建筑 3D 翻新'), 'v10 领主手册应说明立体建筑与开关');
+  assert.ok(mainSrc8.includes('v10.3 风格化等距建筑重制'), 'v10 领主手册应说明立体建筑与开关');
   // 关闭开关后 draw 应返回 false，让 base.draw 回退到旧矢量绘制
   B3.setEnabled(false);
   assert.strictEqual(B3.isEnabled(), false, 'v10 开关应可关闭');

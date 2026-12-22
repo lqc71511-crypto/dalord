@@ -1,0 +1,11 @@
+const fs=require('fs'),vm=require('vm');
+const ctx={console,Math,globalThis:null};ctx.globalThis=ctx;vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('js/build3d.js','utf8'),ctx);
+const B=ctx.DL.Build3D;
+const out={}; for(const t of B.types()) out[t]=B.geometry(t,1);
+fs.writeFileSync('/tmp/dalord_v103_geometry.json',JSON.stringify(out));
+const tower=B.geometry('tower',1);
+if(tower.some(f=>f.m==='thatch')) throw new Error('Arrow tower still has thatch roof material');
+if(!tower.some(f=>f.m==='iron') || !tower.some(f=>f.m==='gold')) throw new Error('Arrow tower missing weapon/identity materials');
+if(B.geometry('tower',4).length<=tower.length) throw new Error('Arrow fort upgrade missing geometry');
+console.log('v10.3 geometry checks passed:',B.types().length,'building types; tower faces',tower.length);

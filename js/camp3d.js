@@ -3308,80 +3308,100 @@ DL.Camp3D = {
   },
 
   _arrowTower: function (level) {
+    // Open defensive platform: the automated ballista is the unmistakable focal point.
     var g = new THREE.Group();
-    var wood = this._texMat('wood', 0xb08a62, 1.8, 1, 0.94), dark = this._texMat('woodV', 0x7c5c3a, 0.7, 1.8, 0.95);
-    [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]].forEach(function (c) {
-      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.4, 6), dark);
-      leg.position.set(c[0], 1.7, c[1]);
-      leg.rotation.z = c[0] * 0.06;
-      leg.rotation.x = -c[1] * 0.06;
-      g.add(leg);
+    var wood = this._texMat('wood', 0xb98550, 1.8, 1, 0.94);
+    var dark = this._texMat('woodV', 0x62412a, 0.7, 1.8, 0.95);
+    var iron = this._ironMat(), ironDark = this._ironDarkMat();
+    var stone = this._texMat('stone', 0x8495a7, 2.2, 1.2, 0.96);
+    var brass = this._mat(0xd7a84e, { roughness: 0.48, metalness: 0.62 });
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.52, 0.48, 8), stone);
+    base.position.y = 0.24; g.add(base);
+    var footRing = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.42, 0.12, 8), brass);
+    footRing.position.y = 0.52; g.add(footRing);
+    // Four tall, slightly splayed timber legs and visible diagonal braces.
+    [[-0.88, -0.82], [0.88, -0.82], [-0.88, 0.82], [0.88, 0.82]].forEach(function (c) {
+      var leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.75, 0.22), dark);
+      leg.position.set(c[0], 2.42, c[1]);
+      leg.rotation.z = c[0] * -0.045; leg.rotation.x = c[1] * 0.045; g.add(leg);
+      var collar = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.18, 0.31), brass);
+      collar.position.set(c[0], 0.86, c[1]); g.add(collar);
     });
-    var platform = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 2.5), wood);
-    platform.position.y = 3.45;
-    g.add(platform);
-    // 栏杆
+    function brace(a, b) {
+      var d = new THREE.Vector3().subVectors(b, a);
+      var m = new THREE.Mesh(new THREE.BoxGeometry(0.13, d.length(), 0.13), wood);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(m);
+    }
+    brace(new THREE.Vector3(-0.86, 0.95, 0.82), new THREE.Vector3(-0.12, 2.5, 0.82));
+    brace(new THREE.Vector3(0.86, 0.95, 0.82), new THREE.Vector3(0.12, 2.5, 0.82));
+    brace(new THREE.Vector3(-0.88, 0.95, -0.82), new THREE.Vector3(-0.12, 2.5, -0.82));
+    brace(new THREE.Vector3(0.88, 0.95, -0.82), new THREE.Vector3(0.12, 2.5, -0.82));
+    var deck = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.24, 2.65), wood);
+    deck.position.y = 4.28; g.add(deck);
+    var deckRim = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.1, 2.72), ironDark);
+    deckRim.position.y = 4.14; g.add(deckRim);
+    // Waist-high open rails with broad gaps; no roof, no hut silhouette.
     for (var i = 0; i < 4; i++) {
-      var rail = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.5, 0.08), wood);
       var a = i * Math.PI / 2;
-      rail.position.set(Math.sin(a) * 1.2, 3.85, Math.cos(a) * 1.2);
-      rail.rotation.y = a;
-      g.add(rail);
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.13), wood);
+      rail.position.set(Math.sin(a) * 1.2, 4.72, Math.cos(a) * 1.2);
+      rail.rotation.y = a; g.add(rail);
+      for (var j = -1; j <= 1; j++) {
+        var post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), dark);
+        post.position.set(Math.sin(a) * 1.2 + Math.cos(a) * j * 0.76, 4.68,
+          Math.cos(a) * 1.2 - Math.sin(a) * j * 0.76); g.add(post);
+      }
     }
-    [[-1.05, -1.05], [1.05, -1.05], [-1.05, 1.05], [1.05, 1.05]].forEach(function (c) {
-      var post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.7, 5), dark);
-      post.position.set(c[0], 4.4, c[1]);
-      g.add(post);
-    });
-    var roof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 1.25, 4), this._texMat('roof', 0xcbb083, 2.4, 1.4, 1));
-    roof.position.y = 5.85;
-    roof.rotation.y = Math.PI / 4;
-    g.add(roof);
-    // 床弩（朝外 +z）
-    var bed = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 1.5), dark);
-    bed.position.set(0, 3.95, 0.55);
-    g.add(bed);
-    var bow = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 12, Math.PI), dark);
-    bow.position.set(0, 4.05, 1.2);
-    bow.rotation.z = 0;
-    bow.rotation.y = Math.PI / 2;
-    bow.rotation.x = Math.PI / 2;
-    g.add(bow);
-    // 塔灯
-    var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 7),
-      this._mat(0xffc06a, { emissive: 0xff8a3c, emissiveIntensity: 1.9, roughness: 0.5 }));
-    lamp.scale.y = 1.18;
-    lamp.position.set(1.05, 4.9, 1.05);
-    g.add(lamp);
-    var lampGlowT = this._glowSprite(0xffa050, 1.9, 0.36);
-    lampGlowT.position.copy(lamp.position);
-    g.add(lampGlowT);
-    // 屋顶顺坡雪+箭壶（皮革）+塔旗
-    var roofSnowT = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.85, 4), this._texMat('snow', 0xf2f6f9, 2.2, 1, 0.88));
-    roofSnowT.position.y = 6.12;
-    roofSnowT.rotation.y = Math.PI / 4;
-    g.add(roofSnowT);
-    var quiver = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.62, 8), this._leatherMat(0x6e5238));
-    quiver.position.set(-0.95, 3.95, -0.6);
-    quiver.rotation.z = 0.24;
-    g.add(quiver);
-    for (var ar = 0; ar < 4; ar++) {
-      var arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 4), this._texMat('woodV', 0xb08a62, 0.2, 0.8, 0.9));
-      arrow.position.set(-1.02 + ar * 0.07, 4.42, -0.62 + (ar % 2) * 0.06);
-      arrow.rotation.z = 0.24;
-      g.add(arrow);
-      var fletch = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 5), this._mat(0xd8d2c2));
-      fletch.position.set(-1.1 + ar * 0.07, 4.74, -0.62 + (ar % 2) * 0.06);
-      fletch.rotation.z = 0.24;
-      g.add(fletch);
+    // Rotating weapon mount, heavy stock, steel prod and taut bowstring.
+    var mount = new THREE.Group(); mount.position.set(0, 4.55, 0.02); g.add(mount);
+    var turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.18, 10), ironDark);
+    turntable.position.y = 0.18; mount.add(turntable);
+    var pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 8), brass);
+    pivot.position.y = 0.42; mount.add(pivot);
+    var stock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 1.85), dark);
+    stock.position.set(0, 0.56, 0.56); mount.add(stock);
+    var railTop = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 1.65), brass);
+    railTop.position.set(0, 0.7, 0.55); mount.add(railTop);
+    var prod = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.2), iron);
+    prod.position.set(0, 0.57, 1.25); mount.add(prod);
+    var bowLeft = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.76), wood);
+    bowLeft.position.set(-0.9, 0.59, 1.2); bowLeft.rotation.y = -0.28; mount.add(bowLeft);
+    var bowRight = bowLeft.clone(); bowRight.position.x = 0.9; bowRight.rotation.y = 0.28; mount.add(bowRight);
+    var stringGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-0.9, 0.59, 1.2), new THREE.Vector3(0, 0.59, 0.86), new THREE.Vector3(0.9, 0.59, 1.2)
+    ]);
+    var string = new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xe4d7b9 })); mount.add(string);
+    var bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.5, 5), brass);
+    bolt.rotation.x = Math.PI / 2; bolt.position.set(0, 0.68, 1.0); mount.add(bolt);
+    var boltTip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 5), ironDark);
+    boltTip.rotation.x = Math.PI / 2; boltTip.position.set(0, 0.68, 1.82); mount.add(boltTip);
+    // Ammo rack and red watch pennant make its military purpose readable at a glance.
+    var rack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.42), dark);
+    rack.position.set(-1.0, 4.55, -0.68); g.add(rack);
+    for (var ar = 0; ar < 5; ar++) {
+      var arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.76, 4), wood);
+      arrow.position.set(-1.2 + ar * 0.1, 4.95, -0.7); arrow.rotation.z = 0.16; g.add(arrow);
     }
-    var flagT = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.035), this._texMat('cloth', 0x7e2320, 1.4, 1, 1));
-    flagT.position.set(0.42, 5.32, -1.08);
-    g.add(flagT);
-    if (level >= 2) {                                // 升级：平台铁皮包边
-      var trim = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.14, 2.58), this._ironDarkMat());
-      trim.position.y = 3.34;
-      g.add(trim);
+    var flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.55, 6), brass);
+    flagPole.position.set(1.12, 5.12, -1.0); g.add(flagPole);
+    var flag = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.045), this._texMat('cloth', 0xb84a3d, 1.4, 1, 1));
+    flag.position.set(1.43, 5.45, -1.0); g.add(flag);
+    if (level >= 2) {
+      var upgrade = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.12, 2.76), brass);
+      upgrade.position.y = 4.02; g.add(upgrade);
+      for (var riv = 0; riv < 4; riv++) {
+        var plate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.08), ironDark);
+        plate.position.set(-1.08 + riv * 0.72, 4.78, 1.31); g.add(plate);
+      }
+    }
+    if (level >= 3) {
+      var shield = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 0.8), stone);
+      shield.position.set(-1.28, 4.76, 0.05); g.add(shield);
+    }
+    if (level >= 4) {
+      var crown = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.065, 6, 12), brass);
+      crown.rotation.x = Math.PI / 2; crown.position.y = 5.55; g.add(crown);
     }
     return g;
   },
