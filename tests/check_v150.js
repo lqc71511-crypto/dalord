@@ -1,0 +1,14 @@
+const fs=require('fs');global.window=globalThis;eval(fs.readFileSync('js/config.js','utf8'));const C=window.DL.CONFIG;
+const assert=(c,m)=>{if(!c)throw new Error(m)};
+assert(C.WORLD_H===4400&&C.CORE_Y<1000,'north core');
+const names=C.REGIONS.map(r=>r.name).join('|');
+for(const n of ['江 北 荒 原','江 南','关 西','镇 诡 关','关 东'])assert(names.includes(n),'region '+n);
+assert(C.REGIONS[1].y1<C.REGIONS[3].y0&&C.REGIONS[3].y1<=C.REGIONS[4].y0&&C.REGIONS[4].y1<C.REGIONS[6].y0,'southward order');
+const st=id=>C.STATIONS.find(s=>s.id===id);
+assert(st('s71').x===C.CORE_X&&st('s71').y===C.CORE_Y,'home core');
+assert(st('market').x<3920,'坊市在江北城城西');
+assert(st('mount').y<1650,'无名山在江北荒原');
+const lm=C.LANDMARKS.map(x=>x.name).join('|');
+for(const n of ['江北防线','丹宗','药王谷','镇诡关','7号防线','黄泉口'])assert(lm.includes(n),'lm '+n);
+const main=fs.readFileSync('js/main.js','utf8');assert(main.includes('mapVersion')&&main.includes('dx = -350'),'migration');
+console.log('v150 ok');

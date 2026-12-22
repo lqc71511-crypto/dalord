@@ -2946,3 +2946,6 @@ body.css-landscape .build-list { left: calc(var(--isl) + 14px); }
 #banner { pointer-events: none; }
 #banner-sub { max-width: min(620px, 86vw); margin: 6px auto 0; line-height: 1.5;
   background: rgba(11,17,20,0.55); border-radius: 8px; padding: 4px 14px; }
+
+/* v15 小地图近正方形适配南北长图 */
+#minimap-wrap{width:96px!important;height:88px!important}

@@ -33,18 +33,21 @@ DL.Map = {
     state.nodes = [];
     for (var i = 0; i < defs.length; i++) {
       var type = defs[i], x = 0, y = 0, ok = false;
-      for (var t = 0; t < 80 && !ok; t++) {
+      for (var t = 0; t < 400 && !ok; t++) {
         var a = rng() * Math.PI * 2;
         var dLo = type === 'crate' ? Math.max(minD, 1050) : minD;
         var d = dLo + rng() * Math.max(60, maxD - dLo);
         x = C.CORE_X + Math.cos(a) * d;
         y = C.CORE_Y + Math.sin(a) * d * 0.72;
-        if (x < 52 || x > C.WORLD_W - 52 || y < 52 || y > C.WORLD_H - 52) continue;
+        if (x < 680 || x > 4200 || y < 360 || y > 1600) continue; // v15 当前章只在江北荒原
         // 用椭圆判定：护罩绘制是 ellipse(R, R*0.94)，圆判定会在南北方向漏判
         var ex = (x - C.CORE_X) / (shieldR + 24);
         var ey = (y - C.CORE_Y) / ((shieldR + 24) * 0.94);
         if (ex * ex + ey * ey < 1) continue;
         ok = true;
+        for (var lm2 = 0; lm2 < (C.LANDMARKS || []).length; lm2++) if (Math.hypot(x-C.LANDMARKS[lm2].x,y-C.LANDMARKS[lm2].y) < 90) { ok=false; break; }
+        if (ok) for (var st2 = 0; st2 < (C.STATIONS || []).length; st2++) if (Math.hypot(x-C.STATIONS[st2].x,y-C.STATIONS[st2].y) < 90) { ok=false; break; }
+        if (!ok) continue;
         for (var j = 0; j < state.nodes.length; j++) {
           if (Math.hypot(x - state.nodes[j].x, y - state.nodes[j].y) < 86) { ok = false; break; }
         }
@@ -90,7 +93,7 @@ DL.Map = {
         var a = rng() * Math.PI * 2;
         var d = tier[0] + rng() * (tier[1] - tier[0]);
         x = C.CORE_X + Math.cos(a) * d; y = C.CORE_Y + Math.sin(a) * d * 0.72;
-        if (x < 90 || x > C.WORLD_W - 90 || y < 90 || y > C.WORLD_H - 90) continue;
+        if (x < 720 || x > 4150 || y < 390 || y > 1580) continue; // v15 探索不越过大江
         ok = true;
         for (var j = 0; j < state.sites.length; j++) if (Math.hypot(x-state.sites[j].x,y-state.sites[j].y) < 460) { ok=false; break; }
         if (ok) for (var k = 0; k < (C.STATIONS||[]).length; k++) if (Math.hypot(x-C.STATIONS[k].x,y-C.STATIONS[k].y) < 340) { ok=false; break; }
@@ -185,6 +188,12 @@ DL.Map = {
     var sx = W / C.WORLD_W, sy = H / C.WORLD_H;
     // v11 底：未揭图全黑（青石墨色），只画已点燃站点揭开的圆域
     ctx.fillStyle = '#070c11'; ctx.fillRect(0, 0, W, H);
+    // v15 小说骨架带（诡皮地图已知方位，低透明；站点仍迷雾隐藏）
+    var mmCols=['#17394f','#4a3a24','#1d5468','#274d30','#4d4426','#5a2c28','#44351f'];
+    (C.REGIONS||[]).forEach(function(r,i){ ctx.fillStyle=mmCols[i]||'#222'; ctx.globalAlpha=0.85; ctx.fillRect(0,r.y0*sy,W,(r.y1-r.y0)*sy); ctx.globalAlpha=1;
+      ctx.fillStyle='rgba(231,238,242,0.75)'; ctx.font='700 13px sans-serif'; ctx.textAlign='left'; ctx.fillText(r.name.replace(/ /g,''),4,r.y0*sy+15); });
+    (C.LANDMARKS||[]).forEach(function(lm){ if(!DL.Map.isRevealed(state,lm.x,lm.y))return; ctx.fillStyle='#f0c973'; ctx.beginPath(); ctx.arc(lm.x*sx,lm.y*sy,3,0,6.29); ctx.fill(); });
+    ctx.strokeStyle='rgba(255,72,58,0.65)'; ctx.beginPath(); ctx.moveTo(0,300*sy); ctx.lineTo(W,300*sy); ctx.moveTo(0,4180*sy); ctx.lineTo(W,4180*sy); ctx.stroke();
     var litMap = state.stations || {};
     for (var li = 0; li < (C.STATIONS || []).length; li++) {
       var lst = C.STATIONS[li];
@@ -241,6 +250,7 @@ DL.Map = {
     // 营地核心（诡火橙点）
     ctx.fillStyle = '#ff8a3d';
     ctx.beginPath(); ctx.arc(C.CORE_X * sx, C.CORE_Y * sy, 3.6, 0, Math.PI * 2); ctx.fill();
+    (C.REGIONS||[]).forEach(function(r){ ctx.fillStyle='rgba(231,238,242,0.8)'; ctx.font='700 11px sans-serif'; ctx.textAlign='left'; ctx.fillText(r.name.replace(/ /g,''),3,r.y0*sy+12); });
     // 玩家（白点 + 光晕）
     var p = state.player || { x: C.CORE_X, y: C.CORE_Y };
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -263,7 +273,7 @@ DL.Map = {
       var d = 330 + rng() * (decorMax - 330);
       var x = C.CORE_X + Math.cos(a) * d;
       var y = C.CORE_Y + Math.sin(a) * d * 0.72;
-      if (x < 40 || x > C.WORLD_W - 40 || y < 70 || y > C.WORLD_H - 40) continue;
+      if (x < 680 || x > 4200 || y < 360 || y > 1620) continue;
       state.decor.push({ kind: kinds[Math.floor(rng() * kinds.length)],
         x: x, y: y, s: 0.75 + rng() * 0.9, rot: rng() * Math.PI * 2, seed: rng() * 10 });
     }
@@ -877,6 +887,32 @@ DL.Map = {
 
   // 地面：古代荒原（干裂黄土 + 残雪 + 枯草 + 石砾，全部程序绘制）
   // 白天是灰蒙蒙的"伪白天"（土黄灰褐）；入夜压暗偏墨夜蓝，暖光只剩诡火
+  drawRegions: function (ctx, state) {
+    var C = DL.CONFIG, nb = state.nightBlend || 0;
+    (C.REGIONS || []).forEach(function (r) {
+      ctx.fillStyle = r.color; ctx.fillRect(620, r.y0, 3600, r.y1 - r.y0);
+      ctx.strokeStyle = 'rgba(214,174,92,' + (0.20 - nb * 0.08) + ')'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(620, r.y1); ctx.lineTo(4220, r.y1); ctx.stroke();
+      ctx.font = '700 34px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(231,238,242,' + (0.34 - nb * 0.14) + ')';
+      ctx.fillText(r.name, r.labelX, r.labelY);
+    });
+    // 江西山脉（西）/大陆腹地（东）竖带
+    ctx.fillStyle = 'rgba(34,40,48,0.42)'; ctx.fillRect(0, 300, 620, 4100);
+    ctx.fillStyle = 'rgba(40,30,52,0.34)'; ctx.fillRect(4220, 300, 580, 4100);
+    ctx.save(); ctx.translate(310, 2200); ctx.rotate(-Math.PI / 2);
+    ctx.font = '700 34px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(231,238,242,0.34)'; ctx.fillText('江 西 山 脉', 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(4510, 2200); ctx.rotate(Math.PI / 2);
+    ctx.font = '700 34px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(231,238,242,0.30)'; ctx.fillText('大 陆 腹 地 →', 0, 0); ctx.restore();
+    // 江北防线/7号防线红线 + 镇诡关墙
+    [[300,'江北防线 170km'],[4180,'7号防线 97km']].forEach(function (L) {
+      ctx.strokeStyle = 'rgba(255,72,58,0.78)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(620, L[0]); ctx.lineTo(4220, L[0]); ctx.stroke();
+      ctx.font = '700 20px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,150,130,0.75)'; ctx.fillText(L[1], 1500, L[0] - 24);
+    });
+    ctx.strokeStyle = 'rgba(180,160,130,0.65)'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(620, 3415); ctx.lineTo(2320, 3415); ctx.moveTo(2480, 3415); ctx.lineTo(4220, 3415); ctx.stroke();
+  },
   drawGround: function (ctx, state) {
     var C = DL.CONFIG, nb = state.nightBlend || 0, i, j;
     // 基底：土黄灰褐 → 墨夜蓝

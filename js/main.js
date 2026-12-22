@@ -576,7 +576,7 @@ DL.Game = {
     var s = this.state;
     if (!s || s.phase === 'gameover') return false;
     var d = {
-      v: 1, savedAt: Date.now(),
+      v: 1, mapVersion: 15, savedAt: Date.now(),
       day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap, food: s.food || 0,
       coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
       shieldHp: Math.ceil(s.shieldHp || 0), shieldMax: s.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
@@ -632,6 +632,16 @@ DL.Game = {
   },
 
   applySave: function (d) {
+    // v15 地图迁移：旧核心(2400,1400)→新核心(2050,860)，坐标实体整体平移，营地布局不变
+    if (!d.mapVersion || d.mapVersion < 15) {
+      var dx = -350, dy = -540;
+      (d.buildings || []).forEach(function (b) { if (typeof b.x === 'number') { b.x += dx; b.y += dy; } });
+      (d.sites || []).forEach(function (x) { if (typeof x.x === 'number') { x.x += dx; x.y += dy; } });
+      if (typeof d.playerX === 'number') { d.playerX += dx; d.playerY += dy; }
+      if (d.visitor && typeof d.visitor.x === 'number') { d.visitor.x += dx; d.visitor.y += dy; }
+      if (d.scout && typeof d.scout.x === 'number') { d.scout.x += dx; d.scout.y += dy; }
+      d.mapVersion = 15;
+    }
     this.resetState();
     var s = this.state, C = DL.CONFIG;
     s.day = d.day; s.wood = d.wood | 0; s.stone = d.stone | 0; s.scrap = d.scrap | 0; s.food = (typeof d.food === 'number' ? d.food : 24);
@@ -2245,7 +2255,7 @@ DL.Game = {
     if (s.shake > 0) {
       ctx.translate((Math.random() - 0.5) * s.shake * 16, (Math.random() - 0.5) * s.shake * 16);
     }
-    DL.Map.drawGround(ctx, s);
+    DL.Map.drawGround(ctx, s); if (DL.Map.drawRegions) DL.Map.drawRegions(ctx, s);
     DL.Map.drawDecor(ctx, s);
     DL.Map.drawCamp(ctx, s);
     DL.Base.drawSlots(ctx, s);

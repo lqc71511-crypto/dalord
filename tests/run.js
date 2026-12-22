@@ -478,7 +478,7 @@ try {
   // 缩放下点击换算：屏幕点 -> 世界点 -> 点击建筑打开面板
   var st7 = G.state; st7.phase = 'day'; st7.buildings = []; st7.wood = 300; st7.stone = 300; st7.scrap = 100;
   DL.Base.build(st7, 'tower', 0);
-  var tw7 = st7.buildings[0]; tw7.constructing = false; // v14.0 施工完成后再点选
+  var tw7 = st7.buildings[0]; tw7.constructing = false; // v15.0 施工完成后再点选
   G.resetCamera(); G.setCameraZoom(1.9, { x: 422, y: 195 });
   var scr = { x: tw7.x * G.view.cssScale + G.view.cssOx, y: tw7.y * G.view.cssScale + G.view.cssOy };
   var back = G.screenToWorld(scr.x, scr.y);
@@ -782,11 +782,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v14.0'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v15.0'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v14-0') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v15-0') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);

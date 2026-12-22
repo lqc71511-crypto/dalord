@@ -6,9 +6,9 @@ DL.CONFIG = {
   // 护罩仍居中且尺寸不变。关键区别：相机不再 fit 整个世界，默认只显示
   // VIEW_SPAN_W 宽的局部视野并跟随玩家（饥荒/星露谷式滚动探索），配小地图导航。
   WORLD_W: 4800,
-  WORLD_H: 2800,
-  CORE_X: 2400,              // 诡火祭坛位置（地图中央）
-  CORE_Y: 1400,
+  WORLD_H: 4400, // v15 小说南北骨架：北江北→江南→关西→镇诡关→南关东
+  CORE_X: 2050,              // v15 71号站：江北荒原北部（游戏扩写，借原著37号站北部深处方位）
+  CORE_Y: 860,
   VIEW_SPAN_W: 1560,         // 一屏可见的世界宽度（世界单位）；越小角色越大、探索感越强
   RESOURCE_MAX_D: 1950,      // 资源点最大分布半径
   SITE_MAX_D: 2180,          // 探索点最大分布半径
@@ -124,27 +124,45 @@ DL.CONFIG = {
   ALTAR_SCRAP: 1,           // 每座祭塔：每次击杀额外诡石
   // v11 站点：无传送，只能走路抵达；点燃诡火揭开该区域迷雾（文明6式）。
   // igniteCost 诡石：初级站 3 枚，高级站递增。revealR = 点燃后揭图半径。
-  FOG: { PLAYER_R: 360, SCOUT_R: 320, HOME_R: 980 },
+  FOG: { PLAYER_R: 360, SCOUT_R: 320, HOME_R: 760 },
   MOUNTS: { walk: { name: '步行', speedMul: 1 }, horse: { name: '驿马', speedMul: 1.6, locked: true } }, // 代步工具后期解锁（桩）
-  // v14 长远地图（率土/无尽冬日式分层）：近郊资源/中荒探索/远荒势力与终局，地标先占位后做玩法
+  // v15 小说地图骨架（accuracy-notes）：自北向南 江北荒原→大江→江南→关西平原→镇诡关→关东平原；
+  // 北海岸江北防线、西江西山脉、东大陆腹地占位。细微改动：71号站/极寒窟/拍卖周期为游戏扩写。
+  REGIONS: [
+    { id:'northsea', name:'北海 · 海底诡潮', y0:0, y1:300, color:'rgba(20,58,84,0.72)', labelX:2400, labelY:150 },
+    { id:'jiangbei', name:'江 北 荒 原', y0:300, y1:1650, color:'rgba(92,72,42,0.10)', labelX:2050, labelY:430 },
+    { id:'river', name:'大 江', y0:1650, y1:1780, color:'rgba(24,78,98,0.78)', labelX:2400, labelY:1715 },
+    { id:'jiangnan', name:'江 南', y0:1780, y1:2550, color:'rgba(42,92,52,0.30)', labelX:2400, labelY:1920 },
+    { id:'guanxi', name:'关 西 平 原', y0:2550, y1:3350, color:'rgba(96,84,44,0.13)', labelX:2400, labelY:2700 },
+    { id:'zhengui', name:'镇 诡 关', y0:3350, y1:3480, color:'rgba(90,40,36,0.28)', labelX:1750, labelY:3415 },
+    { id:'guandong', name:'关 东 平 原', y0:3480, y1:4400, color:'rgba(76,58,38,0.16)', labelX:2400, labelY:3650 }
+  ],
   LANDMARKS: [
-    { id:'capital', name:'江北主城', x:2400, y:240, icon:'城', tier:5, desc:'主城·拍卖会（剧情解锁）' },
-    { id:'pass', name:'朔风关隘', x:2400, y:640, icon:'关', tier:4, desc:'通往主城的关口（后期）' },
-    { id:'battlefield', name:'古战场', x:560, y:1400, icon:'战', tier:4, desc:'前人决战之地（后期）' },
-    { id:'mine', name:'诡石矿脉', x:4240, y:1400, icon:'矿', tier:4, desc:'矿脉（后期，产诡材）' },
-    { id:'nestking', name:'诡巢王庭', x:420, y:2600, icon:'王', tier:5, desc:'诡物源头（终局）' },
-    { id:'relay', name:'荒原驿站', x:3300, y:900, icon:'驿', tier:3, desc:'驿站·坐骑（后期）' },
-    { id:'shrine', name:'天道祭坛', x:1500, y:420, icon:'祭', tier:4, desc:'天道赐福（后期）' },
-    { id:'port', name:'江北渡口', x:4300, y:700, icon:'渡', tier:3, desc:'渡口贸易（后期）' }
+    { id:'northwall', name:'江北防线', x:2050, y:300, icon:'防', tier:5, desc:'北海岸170km防线·防海底诡潮（后期建造目标）' },
+    { id:'port', name:'港口', x:3350, y:350, icon:'港', tier:4, desc:'江北防线港口（占位）' },
+    { id:'xiyang', name:'夕阳城', x:3000, y:560, icon:'夕', tier:4, desc:'江北城池（占位）' },
+    { id:'pingcheng', name:'平城', x:920, y:1080, icon:'平', tier:4, desc:'荒原以西天然诡火区（占位）' },
+    { id:'capital', name:'江北城 · 拍卖会', x:3920, y:980, icon:'城', tier:5, desc:'宏大主城·坊市在城西·7游戏天大拍（剧情解锁）' },
+    { id:'danzong', name:'丹宗', x:2750, y:2150, icon:'丹', tier:5, desc:'江南炼丹势力（中期占位）' },
+    { id:'yaowang', name:'药王谷', x:3300, y:2330, icon:'药', tier:5, desc:'江南炼丹势力（中期占位）' },
+    { id:'guanxi', name:'关西站点群', x:2400, y:2980, icon:'站', tier:5, desc:'站点密集·遍地农田（后期占位）' },
+    { id:'zhengui', name:'镇诡关', x:2400, y:3415, icon:'关', tier:5, desc:'237km废弃防线·关东关西咽喉（后期占位）' },
+    { id:'line7', name:'7号防线', x:2400, y:4180, icon:'防', tier:5, desc:'97km守关东海岸（远期占位）' },
+    { id:'jiangxi', name:'江西山脉', x:330, y:1900, icon:'山', tier:5, desc:'西海岸连绵山脉·天然屏障（占位）' },
+    { id:'huangquan', name:'黄泉口峡谷', x:4520, y:1500, icon:'泉', tier:5, desc:'大陆腹地方向·节点缺口（远期占位，方位低置信）' },
+    { id:'xuanwu', name:'玄武一号前线', x:4520, y:2350, icon:'玄', tier:5, desc:'永夜西部前线（远期占位）' }
   ],
   SITE_TIERS: { refugees:[520,950], caravan:[650,1100], ruin:[950,1550], abandoned:[1050,1700], chest:[900,1800], lair:[1500,2250], faction:[1600,2300] },
   STATIONS: [
-    { id: 's71',    name: '71 号站',     x: 2400, y: 1400, icon: '火', tier: 1, igniteCost: 0, revealR: 980, desc: '你用三枚诡石重燃诡火的废弃站点', home: true },
-    { id: 's37',    name: '37 号站点',   x: 880,  y: 760,  icon: '弃', tier: 1, igniteCost: 3, revealR: 820, desc: '荒原上废弃的旧站，冷火盆尚存' },
-    { id: 'market', name: '江北坊市',   x: 3920, y: 900,  icon: '市', tier: 2, igniteCost: 6, revealR: 820, desc: '低阶交易节点，青袍男人赠图由此导入坐标' },
-    { id: 'wang',   name: '丘壑王家站', x: 1180, y: 2240, icon: '王', tier: 2, igniteCost: 6, revealR: 820, desc: '王奎以 5 枚诡石「天使投资」的站长据点' },
-    { id: 'mount',  name: '无名山',     x: 3700, y: 2220, icon: '山', tier: 3, igniteCost: 10, revealR: 900, desc: '地龙迁移后开凿洞穴建立的核心基地' },
-    { id: 'cold',   name: '极寒窟',     x: 4300, y: 2500, icon: '寒', tier: 4, igniteCost: 15, revealR: 900, desc: '北上远征终点，玄武族归附之地（后期）' }
+    { id: 's71',    name: '71 号站',     x: 2050, y: 860,  icon: '火', tier: 1, igniteCost: 0, revealR: 760, desc: '江北荒原北部孤站，你用三枚诡石重燃诡火', home: true },
+    { id: 's37',    name: '37 号站点',   x: 1450, y: 1180, icon: '弃', tier: 1, igniteCost: 3, revealR: 820, desc: '荒原北部深处旧站，冷火盆尚存' },
+    { id: 'wang',   name: '丘壑王家站', x: 2280, y: 1340, icon: '王', tier: 2, igniteCost: 6, revealR: 820, desc: '王家势力站点，与37号站相望' },
+    { id: 'mount',  name: '无名山',     x: 2920, y: 1260, icon: '山', tier: 3, igniteCost: 10, revealR: 900, desc: '江北荒原孤山，非山脉；中期迁营之地' },
+    { id: 'market', name: '江北坊市',   x: 3520, y: 1040, icon: '市', tier: 2, igniteCost: 6, revealR: 860, desc: '江北城城西，数百里最大坊市；点燃解锁拍卖会' },
+    { id: 'cold',   name: '极寒窟',     x: 820,  y: 620,  icon: '寒', tier: 4, igniteCost: 15, revealR: 900, desc: '西北远征点（游戏扩写，后期）' },
+    { id: 'jiangnan', name: '江南驿站', x: 2050, y: 2250, icon: '江', tier: 4, igniteCost: 20, revealR: 900, desc: '南下江南落脚点（后期）' },
+    { id: 'guanxi', name: '关西站点', x: 2050, y: 3000, icon: '西', tier: 5, igniteCost: 25, revealR: 900, desc: '关西平原站点（后期）' },
+    { id: 'guandong', name: '关东站点', x: 2050, y: 3850, icon: '东', tier: 5, igniteCost: 30, revealR: 900, desc: '镇诡关以南关东站点（远期）' }
   ],
   STATION_CLICK_RADIUS: 62,
   GEN_RATE: 0.20,            // 兼容旧「诡火灯塔」存档：全塔射速 +20%
