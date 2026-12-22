@@ -87,13 +87,12 @@ DL.Heroes = {
 
   // 当天是否有角色事件（招募 / 抉择）
   eventForDay: function (state) {
+    // v10.5：精进/燃命不再按天固定弹窗（更不会在护罩破时强弹），
+    // 改由玩家点诡火祭坛「居民」面板自愿选择；此处只保留流民投奔招募事件。
     var plan = {
       2: { kind: 'recruit', id: 'ash' },
-      3: { kind: 'choice',  id: 'ash' },
       4: { kind: 'recruit', id: 'lin' },
-      5: { kind: 'choice',  id: 'lin' },
-      6: { kind: 'recruit', id: 'mo' },
-      7: { kind: 'choice',  id: 'mo' }
+      6: { kind: 'recruit', id: 'mo' }
     };
     var p = plan[state.day];
     if (!p) return null;
@@ -101,7 +100,6 @@ DL.Heroes = {
     if (!info) return null;
     var inTeam = this.has(state, p.id);
     if (p.kind === 'recruit' && (inTeam || state.lost.indexOf(p.id) >= 0)) return null;
-    if (p.kind === 'choice' && !inTeam) return null;
     return { kind: p.kind, info: info };
   },
 

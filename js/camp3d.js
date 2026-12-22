@@ -65,6 +65,7 @@ DL.Camp3D = {
       this.built = true;
     }
     this.active = true;
+    this.applyDaylight(state);
     this.pos = { x: 4.6, z: 15.2 };   // 南门内侧偏东，避开正南槽位建筑
     this.yaw = 0.29;               // 面向篝火（祭坛在营地中央）
     this.pitch = -0.04;
@@ -519,8 +520,10 @@ DL.Camp3D = {
     this._setupPostFX(q);   // 辉光后处理必须在 scene/camera 建好后（此前顺序反了，RenderPass 拿到 undefined）
 
     // 灯光：冷月光 + 篝火暖光（唯一暖光源）
-    this.scene.add(new THREE.HemisphereLight(0x8fa8c8, 0x2a2118, 0.85)); // 天光蓝/地光褐
-    this.scene.add(new THREE.AmbientLight(0x46587a, 0.42));
+    this._hemi = new THREE.HemisphereLight(0x8fa8c8, 0x2a2118, 0.85);
+    this.scene.add(this._hemi);
+    this._amb = new THREE.AmbientLight(0x46587a, 0.42);
+    this.scene.add(this._amb);
     var moon = new THREE.DirectionalLight(0xaac4e8, 0.95);
     moon.position.set(-30, 42, -18);
     moon.castShadow = q.shadows !== false;
@@ -3859,9 +3862,34 @@ DL.Camp3D = {
   },
 
   // ---------- 每帧更新 ----------
+  // v10.5 时段光照：太阳色温/角度/强度、天空、雾、环境光随游戏时钟平滑变化
+  applyDaylight: function (state) {
+    if (!this.scene || !DL.Daylight || !state) return;
+    var dl = DL.Daylight.forState(state);
+    if (this.scene.background && this.scene.background.setHex) this.scene.background.setHex(DL.Daylight.hex(dl.bg));
+    if (this.scene.fog && this.scene.fog.color) this.scene.fog.color.setHex(DL.Daylight.hex(dl.fog));
+    if (this._hemi) {
+      this._hemi.color.setHex(DL.Daylight.hex(dl.hemiSky));
+      this._hemi.groundColor.setHex(DL.Daylight.hex(dl.hemiGnd));
+      this._hemi.intensity = dl.hemiI;
+    }
+    if (this._amb) { this._amb.color.setHex(DL.Daylight.hex(dl.amb)); this._amb.intensity = dl.ambI; }
+    if (this._moon) {
+      this._moon.color.setHex(DL.Daylight.hex(dl.sun));
+      this._moon.intensity = dl.sunI;
+      var mins = DL.Game ? DL.Game.clockMinutes(state) : 720;
+      var az = Math.PI * Math.max(0, Math.min(1, (mins - 360) / 720)); // 东→西
+      this._moon.position.set(-Math.cos(az) * 42, 10 + dl.elev * 44, -18 + Math.sin(az) * 10);
+    }
+    this._daylightId = dl.id;
+  },
+
   update: function (dt, keys) {
     if (!this.active || !this.built) return;
     this._time += dt;
+    // 时段光照每 0.5s 跟随游戏时钟（白天在 3D 里时间也走，黄昏会真的暗下来）
+    this._dlT = (this._dlT || 0) + dt;
+    if (this._dlT > 0.5) { this._dlT = 0; if (DL.Game && DL.Game.state) this.applyDaylight(DL.Game.state); }
     var t = this._time;
 
     // 移动：WASD/方向键/摇杆，相对朝向

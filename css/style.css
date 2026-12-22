@@ -2231,3 +2231,106 @@ body.camp-open #minimap-wrap, body.phase-night #minimap-wrap { display: none; }
   background: linear-gradient(180deg, #3a2c1c, #241a10); color: #ffe2ae; border: 1px solid rgba(255,190,100,.45); }
 .bp-core-btn:active { transform: scale(0.97); }
 .bp-core-btn.off { opacity: 0.42; filter: saturate(0.4); }
+
+/* ============================================================
+   v10.5 渐进式披露 UI（Evan 定版原则：不常显，点关联事物才展开）
+   - 天气牌不再常显：点阶段药丸看天气；图鉴收进右下竖排小钮组
+   - 入城 3D：全局隐藏 2D HUD/底栏（竖屏此前漏了），返回键固定左上
+   - 右下小钮组统一竖排等距，横屏/竖屏/CSS横屏都不重叠
+   ============================================================ */
+.weather-chip { display: none !important; }
+#hud-phase { pointer-events: auto; cursor: pointer; }
+
+/* 图鉴：右下竖排（∨ 上方），不再压顶栏计时/小地图 */
+.btn-codex {
+  top: auto; right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(160px + env(safe-area-inset-bottom));
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  font-size: 11px; letter-spacing: 0.08em; text-align: center;
+  background: rgba(10,15,24,0.62); backdrop-filter: blur(10px);
+}
+.btn-zoom-reset { bottom: calc(116px + env(safe-area-inset-bottom)); }
+#btn-immersive { right: calc(56px + env(safe-area-inset-right)) !important;
+  bottom: calc(72px + env(safe-area-inset-bottom)); }
+.btn-landscape-game { right: calc(100px + env(safe-area-inset-right));
+  bottom: calc(72px + env(safe-area-inset-bottom)); }
+/* 已横屏就不再显示「横屏游玩」 */
+@media (orientation: landscape) { .btn-landscape-game { display: none; } }
+body.css-landscape .btn-landscape-game { display: none; }
+body.css-landscape .btn-codex { right: 30px; bottom: 160px; }
+body.css-landscape #btn-immersive { right: 74px !important; bottom: 72px; }
+body.css-landscape .btn-zoom-reset { right: 30px; bottom: 116px; }
+@media (orientation: portrait) and (max-width: 820px) {
+  .btn-landscape-game { right: calc(108px + env(safe-area-inset-right));
+    bottom: calc(126px + env(safe-area-inset-bottom)); }
+  #btn-immersive { right: calc(56px + env(safe-area-inset-right)) !important;
+    bottom: calc(126px + env(safe-area-inset-bottom)); }
+  .btn-codex { bottom: calc(214px + env(safe-area-inset-bottom)); }
+  .btn-zoom-reset { bottom: calc(170px + env(safe-area-inset-bottom)); }
+  /* 小地图竖屏缩小并下移，避开两行顶栏 */
+  #minimap-wrap { top: 148px; width: 132px; height: 80px; right: 10px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #minimap-wrap { top: 76px; width: 148px; height: 88px; }
+  .btn-codex { bottom: calc(150px + env(safe-area-inset-bottom)); }
+}
+
+/* 入城 3D：任何方向都隐藏 2D 界面，只留返回/入夜/摇杆/标题 */
+body.camp-open #hud, body.camp-open #controls, body.camp-open #team-row,
+body.camp-open #minimap-wrap, body.camp-open .btn-codex,
+body.camp-open .btn-landscape-game, body.camp-open .btn-ui-toggle,
+body.camp-open .btn-zoom-reset, body.camp-open .build-panel,
+body.camp-open #rotate-hint { display: none !important; }
+#camp-actions {
+  left: calc(12px + env(safe-area-inset-left)); right: auto;
+  top: calc(12px + env(safe-area-inset-top)); bottom: auto;
+  flex-direction: row; gap: 10px;
+}
+#btn-camp-exit {
+  padding: 11px 18px; font-size: 14px; font-weight: 700; letter-spacing: 0.1em;
+  color: #ffe6bb; background: rgba(10,15,24,0.78);
+  border: 1px solid rgba(255,213,138,0.65); border-radius: 999px;
+  backdrop-filter: blur(10px); box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+}
+#btn-camp-night {
+  position: fixed; right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  padding: 12px 24px; border-radius: 999px;
+}
+body.css-landscape #camp-actions { left: calc(var(--isl) + 12px); top: 14px; right: auto; bottom: auto; }
+body.css-landscape #btn-camp-night { right: 30px; bottom: 18px; }
+#camp-hud { top: calc(64px + env(safe-area-inset-top)); }
+@media (max-width: 640px) { #camp-actions { flex-direction: row; } #camp-hud { top: 62px; } }
+
+/* 居民子面板 */
+.bp-res { border: 1px solid rgba(255,213,138,0.22); border-radius: 11px;
+  padding: 8px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px;
+  background: rgba(255,255,255,0.03); }
+.bp-res.lost { font-size: 12px; color: #c9a86a; text-align: center; }
+.bp-res-head { display: flex; justify-content: space-between; font-size: 13px; color: #ffe9bd; }
+.bp-res-head span { color: var(--dim); font-size: 11px; }
+.bp-res-perk { font-size: 11.5px; color: #a9c6a4; line-height: 1.5; }
+.bp-res-warn { font-size: 12px; line-height: 1.6; color: #ffb09e;
+  border: 1px solid rgba(255,106,82,0.4); border-radius: 9px; padding: 7px 9px;
+  background: rgba(90,30,16,0.35); }
+.bp-res-empty { font-size: 12px; color: var(--dim); text-align: center; padding: 6px 0 2px; }
+.build-panel { max-height: min(72dvh, 560px); overflow-y: auto; scrollbar-width: none; }
+.build-panel::-webkit-scrollbar { display: none; }
+
+/* 诡火熄灭结算背景 */
+.modal-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.modal-bg.hidden { display: none; }
+.modal-bg svg { width: 100%; height: 100%; display: block; }
+.modal-bg.gameover::after { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 42%, transparent 30%, rgba(2,4,8,0.72) 100%); }
+#modal-overlay .modal-card { position: relative; z-index: 1; }
+#modal-overlay:has(.modal-bg.gameover:not(.hidden)) .modal-card {
+  background: linear-gradient(165deg, rgba(16,20,30,0.88), rgba(8,10,16,0.92));
+  backdrop-filter: blur(6px);
+}
+/* v10.5 燃火斩钮避开右下小钮组（此前压图鉴/全景） */
+.btn-skill { right: calc(84px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); }
+body.css-landscape .btn-skill { right: 100px; bottom: 118px; }
+@media (orientation: portrait) and (max-width: 820px) {
+  .btn-skill { right: calc(84px + env(safe-area-inset-right)); bottom: calc(170px + env(safe-area-inset-bottom)); }
+}

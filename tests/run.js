@@ -376,10 +376,10 @@ try {
   assert.strictEqual(typeof DL.Map.drawLighting, 'function', '缺 2D 光影罩层');
   console.log('v4.3画质断言通过 | 五种程序化材质/菲涅尔护罩/ACES/辉光雾效/2D光影');
 
-  // ---- v10.4 两档画质断言：高画质/流畅画质，旧档迁移，真实开关 ----
+  // ---- v10.5 两档画质断言：高画质/流畅画质，旧档迁移，真实开关 ----
   var Q = S.DL.Quality;
   assert.strictEqual(typeof Q, 'object', '缺画质档位模块 DL.Quality');
-  assert.deepStrictEqual(Object.keys(S.DL.QUALITY).sort(), ['high', 'smooth'], 'v10.4 只应有两档画质');
+  assert.deepStrictEqual(Object.keys(S.DL.QUALITY).sort(), ['high', 'smooth'], 'v10.5 只应有两档画质');
   assert.strictEqual(S.DL.QUALITY.high.name, '高画质');
   assert.strictEqual(S.DL.QUALITY.smooth.name, '流畅画质');
   assert.ok(S.DL.QUALITY.high.shadow >= 2048 && S.DL.QUALITY.high.aniso >= 16 && S.DL.QUALITY.high.bloom &&
@@ -401,8 +401,8 @@ try {
   assert.ok(mainSrc.includes('DL.Quality.dpr()'), '2D 画布未接入画质 DPR');
   var htmlQ = fsx.readFileSync('index.html', 'utf8');
   assert.ok(htmlQ.includes('UnrealBloomPass.js') && htmlQ.includes('EffectComposer.js'), '未加载辉光后处理脚本');
-  assert.ok(!htmlQ.includes('data-build="wall"'), 'v10.4 建造栏不应再有城墙卡');
-  console.log('v10.4两档画质断言通过 | 高画质/流畅画质/旧档迁移/真实开关/建造栏无城墙');
+  assert.ok(!htmlQ.includes('data-build="wall"'), 'v10.5 建造栏不应再有城墙卡');
+  console.log('v10.5两档画质断言通过 | 高画质/流畅画质/旧档迁移/真实开关/建造栏无城墙');
 
   // ---- v6.4 帧率稳定断言：动态分辨率快降慢升/滞回/下限/异常帧过滤/HUD/渲染接入 ----
   var P = S.DL.Perf;
@@ -667,7 +667,7 @@ try {
   st9.wood = 9999; st9.stone = 9999; st9.scrap = 9999;
   // 建造栏严格按设定集前期清单，不含设定外建筑
   var order9 = C9.BUILD_ORDER || [];
-  ['tower','trap','farm','hut','spike','watch','altar'].forEach(function (t) { // v10.4 城墙移出建造栏
+  ['tower','trap','farm','hut','spike','watch','altar'].forEach(function (t) { // v10.5 城墙移出建造栏
     assert.ok(order9.indexOf(t) >= 0, 'v9 前期建筑 ' + t + ' 应在建造栏');
     assert.strictEqual(C9.BUILD[t].era, 'early', 'v9 ' + t + ' 应标注前期');
   });
@@ -782,11 +782,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.4'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.5'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v10-4') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v10-5') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);

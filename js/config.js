@@ -425,3 +425,43 @@ DL.Perf = {
     if (DL.Camp3D && DL.Camp3D.applyRenderScale) DL.Camp3D.applyRenderScale();
   }
 };
+
+// v10.5 时段光照：清晨/上午/中午/下午/黄昏/入夜，关键帧平滑插值，2D 色罩与 3D 灯光共用一套参数
+DL.Daylight = {
+  // mins: 游戏时钟分钟(360=06:00,1080=18:00)；sun: 方向光色/强度；hemi: 天光/地光；bg/fog: 天空与雾；
+  // tint: 2D 全屏色罩 rgb+alpha；dark: 2D 底部压暗 alpha；elev: 太阳高度角系数(影长/光位)
+  KEYS: [
+    { mins: 360,  id: 'dawn',      label: '清晨', sun: [255,170,110], sunI: 0.85, hemiSky: [150,170,205], hemiGnd: [70,55,40],  hemiI: 0.62, amb: [90,100,130],  ambI: 0.34, bg: [96,110,140],  fog: [110,116,140], tint: [255,150,90],  tintA: 0.20, dark: 0.10, elev: 0.18 },
+    { mins: 540,  id: 'morning',   label: '上午', sun: [255,225,180], sunI: 1.25, hemiSky: [170,200,235], hemiGnd: [90,80,60],  hemiI: 0.85, amb: [120,135,160], ambI: 0.42, bg: [140,175,215], fog: [155,180,205], tint: [220,232,245], tintA: 0.07, dark: 0.02, elev: 0.62 },
+    { mins: 720,  id: 'noon',      label: '中午', sun: [255,246,225], sunI: 1.5,  hemiSky: [185,215,245], hemiGnd: [105,95,72], hemiI: 1.0,  amb: [140,155,180], ambI: 0.5,  bg: [165,200,235], fog: [180,205,225], tint: [235,242,250], tintA: 0.05, dark: 0.0,  elev: 1.0 },
+    { mins: 900,  id: 'afternoon', label: '下午', sun: [255,205,140], sunI: 1.3,  hemiSky: [165,185,220], hemiGnd: [95,75,52],  hemiI: 0.85, amb: [125,125,150], ambI: 0.42, bg: [145,170,205], fog: [165,170,195], tint: [250,205,140], tintA: 0.12, dark: 0.05, elev: 0.6 },
+    { mins: 1020, id: 'dusk',      label: '黄昏', sun: [255,120,55],  sunI: 0.95, hemiSky: [110,105,150], hemiGnd: [70,45,35],  hemiI: 0.6,  amb: [95,85,120],   ambI: 0.36, bg: [92,78,110],   fog: [105,80,100],  tint: [255,105,45],  tintA: 0.30, dark: 0.26, elev: 0.16 },
+    { mins: 1080, id: 'nightfall', label: '入夜', sun: [150,175,225], sunI: 0.5,  hemiSky: [80,100,145],  hemiGnd: [42,34,26],  hemiI: 0.5,  amb: [70,88,122],   ambI: 0.42, bg: [16,24,42],    fog: [22,30,48],    tint: [30,45,80],    tintA: 0.22, dark: 0.34, elev: 0.3 }
+  ],
+  _lerp: function (a, b, t) { return a + (b - a) * t; },
+  _lerp3: function (a, b, t) { return [this._lerp(a[0],b[0],t), this._lerp(a[1],b[1],t), this._lerp(a[2],b[2],t)]; },
+  // 按游戏时钟取插值后的光照参数；夜晚固定入夜帧（月光）
+  at: function (mins, isNight) {
+    var K = this.KEYS;
+    if (isNight || mins >= 1080) return this._copy(K[K.length - 1]);
+    if (mins <= K[0].mins) return this._copy(K[0]);
+    for (var i = 0; i < K.length - 1; i++) {
+      if (mins >= K[i].mins && mins <= K[i + 1].mins) {
+        var t = (mins - K[i].mins) / (K[i + 1].mins - K[i].mins);
+        t = t * t * (3 - 2 * t); // smoothstep，时段交界不跳变
+        var a = K[i], b = K[i + 1], o = { id: t < 0.5 ? a.id : b.id, label: t < 0.5 ? a.label : b.label };
+        ['sunI','hemiI','ambI','tintA','dark','elev'].forEach(function (k) { o[k] = DL.Daylight._lerp(a[k], b[k], t); });
+        ['sun','hemiSky','hemiGnd','amb','bg','fog','tint'].forEach(function (k) { o[k] = DL.Daylight._lerp3(a[k], b[k], t); });
+        return o;
+      }
+    }
+    return this._copy(K[K.length - 1]);
+  },
+  _copy: function (k) { var o = {}; for (var p in k) o[p] = Array.isArray(k[p]) ? k[p].slice() : k[p]; return o; },
+  forState: function (state) {
+    var mins = (DL.Game && DL.Game.clockMinutes) ? DL.Game.clockMinutes(state) : 720;
+    return this.at(mins, state && state.phase !== 'day');
+  },
+  rgb: function (c) { return Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]); },
+  hex: function (c) { return (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]); }
+};

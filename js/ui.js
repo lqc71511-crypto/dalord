@@ -368,6 +368,35 @@ DL.UI = {
         (state.scrap < wc.scrap ? '（还差' + (wc.scrap - state.scrap) + '）' : '')
       : '环状城墙已满级', !day || !wc || state.scrap < (wc ? wc.scrap : 0));
     html += btn('repair', '添薪续火 · 木10 石5 诡石2（回诡火/护罩/城墙）', !day);
+    // v10.5 居民面板：精进/燃命由玩家自愿选择，不再固定弹窗
+    var heroes = state.heroes || [];
+    html += btn('residents', (state._residentOpen ? '▾ ' : '▸ ') + '居民（' + heroes.length + ' 人在队）· 精进 / 燃命', false);
+    if (state._residentOpen) {
+      if (!heroes.length) html += '<div class="bp-res-empty">尚无同伴入队。守住夜晚，火光会引来流民。</div>';
+      heroes.forEach(function (h) {
+        var d = DL.Heroes.def(h.id); if (!d) return;
+        html += '<div class="bp-res"><div class="bp-res-head"><b>' + d.name + '</b><span>' + d.role +
+          (h.strengthened ? ' · 已精进' : '') + '</span></div>' +
+          '<div class="bp-res-perk">' + (h.strengthened ? d.t2Text : d.t1Text) + '</div>';
+        if (!h.strengthened) {
+          var lack = state.wood < 15 || state.stone < 15;
+          html += btn('strengthen:' + h.id, '助他精进 · 15木/15石 → ' + d.t2Text +
+            (lack ? '（还差' + [state.wood < 15 ? '木' + (15 - state.wood) : '', state.stone < 15 ? '石' + (15 - state.stone) : ''].filter(Boolean).join(' ') + '）' : ''), !day || lack);
+        }
+        if (state._sacrificeConfirm === h.id) {
+          html += '<div class="bp-res-warn">' + d.name + ' 将以命续火，永久离队。换：诡火上限 +25 并回满、全体伤害 +8、全箭塔伤害 +12%。不可撤销。</div>' +
+            btn('sacrifice-yes:' + h.id, '确认 · 他自愿燃命续火', false) +
+            btn('sacrifice-no', '再想想', false);
+        } else {
+          html += btn('sacrifice:' + h.id, '燃命续火（自愿）· 诡火上限+25回满 · 全体伤害+8', false);
+        }
+        html += '</div>';
+      });
+      (state.lost || []).forEach(function (id) {
+        var d = DL.Heroes.def(id);
+        if (d) html += '<div class="bp-res lost">★ ' + d.name + ' · 已燃命，火光里有他的名字</div>';
+      });
+    }
     if (box.innerHTML !== html) box.innerHTML = html;
   },
 
@@ -613,11 +642,48 @@ DL.UI = {
     } else {
       e.modalSecondary.classList.add('hidden');
     }
+    var bg = document.getElementById('modal-bg');
+    if (bg) {
+      bg.className = 'modal-bg' + (cfg.bg ? ' ' + cfg.bg : ' hidden');
+      if (cfg.bg === 'gameover') bg.innerHTML = DL.UI._gameoverArt();
+    }
     e.modalOverlay.classList.add('show');
+  },
+
+  // v10.5 诡火熄灭背景：程序化 SVG（熄灭祭坛/余烬/荒原/残月），零下载
+  _gameoverArt: function () {
+    var embers = '';
+    for (var i = 0; i < 46; i++) {
+      var x = (i * 173) % 1000, y = 300 + ((i * 97) % 260), r = 1 + (i % 3);
+      embers += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#ff9a4d" opacity="' + (0.25 + (i % 5) * 0.13) + '"/>';
+    }
+    return '<svg viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">' +
+      '<defs><linearGradient id="go-sky" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#05070f"/><stop offset="0.55" stop-color="#0d1220"/><stop offset="1" stop-color="#1a1410"/></linearGradient>' +
+      '<radialGradient id="go-ember" cx="0.5" cy="0.5" r="0.5">' +
+      '<stop offset="0" stop-color="#ff8a3d" stop-opacity="0.5"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient></defs>' +
+      '<rect width="1000" height="620" fill="url(#go-sky)"/>' +
+      '<circle cx="830" cy="92" r="34" fill="#dfe9f5" opacity="0.85"/><circle cx="846" cy="82" r="30" fill="#0a0f1c"/>' +
+      '<path d="M0 430 L180 350 L340 415 L520 330 L700 410 L860 345 L1000 420 L1000 620 L0 620 Z" fill="#0a0d14"/>' +
+      '<path d="M0 500 L240 445 L470 495 L720 440 L1000 500 L1000 620 L0 620 Z" fill="#07090f"/>' +
+      '<ellipse cx="500" cy="520" rx="300" ry="90" fill="url(#go-ember)"/>' +
+      // 熄灭的祭坛：石环 + 倒塌的木柴 + 一缕青烟
+      '<g fill="#232a36"><ellipse cx="500" cy="535" rx="120" ry="26"/>' +
+      '<circle cx="405" cy="528" r="17"/><circle cx="450" cy="545" r="14"/><circle cx="555" cy="545" r="14"/><circle cx="598" cy="526" r="17"/></g>' +
+      '<g stroke="#2c2118" stroke-width="13" stroke-linecap="round">' +
+      '<line x1="440" y1="540" x2="545" y2="505"/><line x1="565" y1="542" x2="465" y2="508"/><line x1="500" y1="548" x2="505" y2="500"/></g>' +
+      '<circle cx="500" cy="522" r="9" fill="#ff7a30" opacity="0.9"/><circle cx="486" cy="530" r="5" fill="#ffb45e"/>' +
+      '<path d="M500 500 C 485 460, 520 435, 500 395 C 482 358, 515 330, 502 292" fill="none" stroke="#8fa3ba" stroke-width="7" stroke-linecap="round" opacity="0.35"/>' +
+      // 残破箭塔剪影
+      '<g fill="#0d1119"><path d="M150 520 L168 400 L182 400 L196 520 Z"/><path d="M128 402 L218 402 L200 372 L146 372 Z"/>' +
+      '<path d="M812 525 L826 430 L838 430 L850 525 Z"/><path d="M796 432 L866 432 L850 408 L812 408 Z"/></g>' +
+      embers + '</svg>';
   },
 
   hideModal: function () {
     this.els.modalOverlay.classList.remove('show');
+    var bg = document.getElementById('modal-bg');
+    if (bg) { bg.className = 'modal-bg hidden'; bg.innerHTML = ''; }
   },
 
   // ---------- 设置面板 ----------

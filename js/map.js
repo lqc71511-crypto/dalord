@@ -1067,17 +1067,22 @@ DL.Map = {
     ctx.stroke(); ctx.restore();
     // 固定地理分区层（五区/古道/北径/巡道环），天色与夜罩在其上统一压暗
     this.drawMapDesign(ctx, state);
-    // 天色渐变（与时钟配套）：清晨暖粉/正午青白/黄昏橙红压暗
-    var sky = this.skyPhase(state);
-    if (state.phase === 'day') {
-      var skyCol = { dawn: '255,166,110', morning: '214,226,238', noon: '224,236,248',
-        afternoon: '240,205,150', dusk: '255,112,58' }[sky.tint] || '214,226,238';
-      var skyA = sky.tint === 'dusk' ? 0.20 : (sky.tint === 'dawn' ? 0.14 : 0.08);
+    // v10.5 天色渐变：DL.Daylight 按游戏时钟插值（清晨暖粉/中午青白/黄昏橙红压暗/入夜深蓝）
+    if (state.phase === 'day' && DL.Daylight) {
+      var dl = DL.Daylight.forState(state);
       var sg = ctx.createLinearGradient(0, 0, 0, C.WORLD_H);
-      sg.addColorStop(0, 'rgba(' + skyCol + ',' + skyA + ')');
-      sg.addColorStop(0.55, 'rgba(' + skyCol + ',' + skyA * 0.35 + ')');
-      sg.addColorStop(1, 'rgba(20,14,8,' + (sky.tint === 'dusk' ? 0.22 : 0.05) + ')');
+      sg.addColorStop(0, 'rgba(' + DL.Daylight.rgb(dl.tint) + ',' + dl.tintA.toFixed(3) + ')');
+      sg.addColorStop(0.55, 'rgba(' + DL.Daylight.rgb(dl.tint) + ',' + (dl.tintA * 0.4).toFixed(3) + ')');
+      sg.addColorStop(1, 'rgba(16,12,20,' + dl.dark.toFixed(3) + ')');
       ctx.fillStyle = sg; ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
+      // 太阳方位光晕：清晨在东(左)、黄昏在西(右)，高度随 elev
+      var mins2 = DL.Game ? DL.Game.clockMinutes(state) : 720;
+      var sunX = C.WORLD_W * (0.08 + 0.84 * Math.max(0, Math.min(1, (mins2 - 360) / 720)));
+      var sunY = C.WORLD_H * (0.42 - 0.34 * dl.elev);
+      var sgr = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, C.WORLD_W * 0.55);
+      sgr.addColorStop(0, 'rgba(' + DL.Daylight.rgb(dl.sun) + ',' + (0.16 * dl.sunI).toFixed(3) + ')');
+      sgr.addColorStop(1, 'rgba(' + DL.Daylight.rgb(dl.sun) + ',0)');
+      ctx.fillStyle = sgr; ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
     }
 
     // 昼夜色调罩
