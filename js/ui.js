@@ -34,8 +34,7 @@ DL.UI = {
       btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action'),
       bp: id('build-panel'), bpName: id('bp-name'), bpLevel: id('bp-level'),
       bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade'),
-      bpTarget: id('bp-target'), btnSkill: id('btn-skill'), skillCd: id('skill-cd'),
-      btnCodex: id('btn-codex'), weatherChip: id('weather-chip'),
+      bpTarget: id('bp-target'), btnCodex: id('btn-codex'), weatherChip: id('weather-chip'),
       settingsOverlay: id('settings-overlay'), settingsInfo: id('settings-save-info'),
       volBgm: id('vol-bgm'), volSfx: id('vol-sfx'),
       volBgmVal: id('vol-bgm-val'), volSfxVal: id('vol-sfx-val'),
@@ -257,13 +256,6 @@ DL.UI = {
         e.weatherChip.title = state.weather.desc;
         e.weatherChip.classList.remove('hidden');
       }
-    }
-    if (e.btnSkill) {
-      var night = state.phase === 'night';
-      e.btnSkill.classList.toggle('hidden', !night);
-      var cd = Math.ceil(state.skillCd || 0);
-      e.btnSkill.classList.toggle('cd', cd > 0);
-      if (e.skillCd) this._set('skillCd', e.skillCd, cd > 0 ? cd + 's' : 'Q');
     }
     if (this._frame % 3 === 0 || this._forceHud || this._lastSel !== state.selBuilding) { // 面板每3帧刷，选中变化立刻刷
       this._lastSel = state.selBuilding;
@@ -542,7 +534,7 @@ DL.UI = {
     if (tab === 'teach') return '<div class="codex-doc">' +
       '<p><b>白天布防</b>：点地面移动，点树/石头/物资箱采集；点右下「建造」打开建筑列表，选建筑后在火光范围内点空地放置。点建筑可升级/切索敌。</p>' +
       '<p><b>诡火与城墙</b>：点中央诡火看站点信息、升级诡火（三选一方向）、用诡石打造环状城墙、管理居民（精进/自愿燃命）。</p>' +
-      '<p><b>夜里守城</b>：18:00 夜幕自动降临（提前 2 小时/1 小时/30 分钟提醒），诡物先扑庇护罩，罩破才进营。燃火斩按钮放技能；守满 7 夜通关第一章。</p>' +
+      '<p><b>夜里守城</b>：18:00 夜幕自动降临（提前 2 小时/1 小时/30 分钟提醒），诡物先扑庇护罩，罩破才进营。靠箭塔与护罩迎敌；守满 7 夜通关第一章。</p>' +
       '<p><b>基地</b>：右下基地图点开：进入站点（3D 走动）、居民、添薪、存档、设置。左上时钟看时段，点天气图标看详情；右上小地图点哪镜头去哪。</p></div>';
     if (tab === 'seed') return '<div class="codex-doc">' +
       '<p>🌱 <b>农田种子</b>：建造农田后黎明自动收获木材/粮秣（+9 木），是营地自给的根基。</p>' +
@@ -561,7 +553,6 @@ DL.UI = {
       return '<div class="codex-doc">' + (rows || '<p>暂无蓝图建筑。</p>') + '</div>';
     }
     if (tab === 'weapon') return '<div class="codex-doc">' +
-      '<p>🔥 <b>燃火斩</b>：夜里主动技能（Q），对前方诡物造成范围伤害，连杀有奖励。</p>' +
       '<p>🦷 <b>犬王獠牙</b>：击杀精英尸犬王·獠掉落的装备。</p>' +
       '<p>🏹 <b>箭塔床弩</b>：自动索敌（最近/精英优先/残血收割），点塔切换。</p>' +
       '<p class="codex-soon">领主武器锻造尚未实装，后续版本开放。</p></div>';

@@ -78,29 +78,25 @@ DL.Map = {
   spawnSites: function (state, rng) {
     var C = DL.CONFIG;
     rng = rng || DL.makeRng((state.worldSeed || 1) ^ Math.imul(state.day || 1, 40503));
-    var shieldR = DL.Base.shieldRadius(state);
-    var minD = shieldR + 150;
-    var maxD = C.SITE_MAX_D || 2180;   // v8 大地图：探索点散布到荒原深处
-    var kinds = ['ruin', 'abandoned', 'refugees', 'chest', 'lair', 'caravan', 'faction'];
+    var kinds = ['refugees','ruin','abandoned','chest','caravan','lair','faction'];
     var off = (state.day || 1) % kinds.length; kinds = kinds.slice(off).concat(kinds.slice(0, off));
-    var count = (C.SITE_COUNT || 4) + (state.campTier >= 3 ? 1 : 0) + (state.campTier >= 5 ? 1 : 0);
+    var count = (C.SITE_COUNT || 4) + (state.campTier >= 3 ? 1 : 0);
     state.sites = [];
     for (var i = 0; i < count; i++) {
       var type = kinds[i % kinds.length];
+      var tier = (C.SITE_TIERS || {})[type] || [900, 1800];
       var x = 0, y = 0, ok = false;
-      for (var t = 0; t < 100 && !ok; t++) {
+      for (var t = 0; t < 160 && !ok; t++) {
         var a = rng() * Math.PI * 2;
-        var d = minD + rng() * (maxD - minD);
-        x = C.CORE_X + Math.cos(a) * d;
-        y = C.CORE_Y + Math.sin(a) * d * 0.72;
-        if (x < 70 || x > C.WORLD_W - 70 || y < 80 || y > C.WORLD_H - 70) continue;
+        var d = tier[0] + rng() * (tier[1] - tier[0]);
+        x = C.CORE_X + Math.cos(a) * d; y = C.CORE_Y + Math.sin(a) * d * 0.72;
+        if (x < 90 || x > C.WORLD_W - 90 || y < 90 || y > C.WORLD_H - 90) continue;
         ok = true;
-        for (var j = 0; j < state.sites.length; j++) {
-          if (Math.hypot(x - state.sites[j].x, y - state.sites[j].y) < 180) { ok = false; break; }
-        }
+        for (var j = 0; j < state.sites.length; j++) if (Math.hypot(x-state.sites[j].x,y-state.sites[j].y) < 460) { ok=false; break; }
+        if (ok) for (var k = 0; k < (C.STATIONS||[]).length; k++) if (Math.hypot(x-C.STATIONS[k].x,y-C.STATIONS[k].y) < 340) { ok=false; break; }
+        if (ok) for (var m = 0; m < (C.LANDMARKS||[]).length; m++) if (Math.hypot(x-C.LANDMARKS[m].x,y-C.LANDMARKS[m].y) < 300) { ok=false; break; }
       }
-      if (!ok) continue;
-      state.sites.push({ type: type, x: x, y: y, done: false, pulse: rng() * 6.28 });
+      if (ok) state.sites.push({ type: type, x: x, y: y, done: false, pulse: rng() * 6.28 });
     }
   },
 
@@ -2301,7 +2297,7 @@ DL.Map = {
       }
       // 名称牌
       ctx.globalAlpha = s.done ? 0.55 : 1;
-      var label = cfg.name + (s.done ? ' · 已探索' : '');
+      var label = cfg.name;
       ctx.font = '700 12px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       var tw = ctx.measureText ? ctx.measureText(label).width + 16 : 90;
       ctx.fillStyle = 'rgba(17,26,31,0.92)'; ctx.fillRect(-tw/2, 18, tw, 18);
@@ -2311,6 +2307,23 @@ DL.Map = {
     }
   },
 
+  drawLandmarks: function (ctx, state) {
+    var C = DL.CONFIG, list = C.LANDMARKS || [];
+    for (var i = 0; i < list.length; i++) {
+      var lm = list[i];
+      if (!this.isRevealed(state, lm.x, lm.y)) continue;
+      ctx.save(); ctx.translate(lm.x, lm.y);
+      ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0,16,52,15,0,0,6.29); ctx.fill();
+      ctx.fillStyle='#2a3440'; ctx.strokeStyle='rgba(214,174,92,0.8)'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle='#f0c973'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText(lm.icon,0,-6);
+      ctx.font='bold 13px serif'; var tw=ctx.measureText(lm.name).width+18;
+      ctx.fillStyle='rgba(10,14,20,0.78)'; ctx.fillRect(-tw/2,20,tw,20);
+      ctx.strokeStyle='rgba(214,174,92,0.55)'; ctx.strokeRect(-tw/2,20,tw,20);
+      ctx.fillStyle='#e7eef2'; ctx.fillText(lm.name,0,34);
+      ctx.restore();
+    }
+  },
   drawStations: function (ctx, state) {
     var C = DL.CONFIG, t = state.time || 0, list = C.STATIONS || [];
     var lit = state.stations || {};

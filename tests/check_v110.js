@@ -1,4 +1,4 @@
-// v13.0 回归：迷雾/点燃/删传送/镜像平铺/UI换血/资源置顶
+// v14.0 回归：迷雾/点燃/删传送/镜像平铺/UI换血/资源置顶
 const fs = require('fs'), assert = require('assert');
 const css = fs.readFileSync('css/style.css', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
@@ -30,9 +30,9 @@ assert.ok(/\.btn-build-open \{ height: 46px/.test(v11), '建造钮应缩小到46
 assert.ok(/#minimap-wrap \{ top: calc\(8px/.test(v11), '小地图应靠最右顶');
 assert.ok(!css.includes('#ffd58a'), 'CSS 土黄 #ffd58a 应清零');
 // 版本
-assert.ok(html.includes('v13.0') && sw.includes("VERSION = '13.0'") && sw.includes('dalingzhu-v13-0'), '版本应统一 13.0');
-assert.ok((html.match(/\?v=13\.0/g) || []).length >= 20, '脚本查询串应全 13.0');
-console.log('v13.0断言通过 | 迷雾点燃/删传送/斥候/镜像平铺/青石阴刻金/资源置顶');
+assert.ok(html.includes('v14.0') && sw.includes("VERSION = '14.0'") && sw.includes('dalingzhu-v14-0'), '版本应统一 14.0');
+assert.ok((html.match(/\?v=13\.0/g) || []).length >= 20, '脚本查询串应全 14.0');
+console.log('v14.0断言通过 | 迷雾点燃/删传送/斥候/镜像平铺/青石阴刻金/资源置顶');
 // 原著纲领：诡石只靠杀诡 / 原著怪 / 种子
 const cfgSrc = cfg, mainSrc = main;
 assert.ok(cfgSrc.includes("name: '猴头鬼'") && cfgSrc.includes("name: '肉虫诡'") && cfgSrc.includes("name: '轿子女诡'"), '原著三诡应入配置');

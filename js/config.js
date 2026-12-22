@@ -126,6 +126,18 @@ DL.CONFIG = {
   // igniteCost 诡石：初级站 3 枚，高级站递增。revealR = 点燃后揭图半径。
   FOG: { PLAYER_R: 360, SCOUT_R: 320, HOME_R: 980 },
   MOUNTS: { walk: { name: '步行', speedMul: 1 }, horse: { name: '驿马', speedMul: 1.6, locked: true } }, // 代步工具后期解锁（桩）
+  // v14 长远地图（率土/无尽冬日式分层）：近郊资源/中荒探索/远荒势力与终局，地标先占位后做玩法
+  LANDMARKS: [
+    { id:'capital', name:'江北主城', x:2400, y:240, icon:'城', tier:5, desc:'主城·拍卖会（剧情解锁）' },
+    { id:'pass', name:'朔风关隘', x:2400, y:640, icon:'关', tier:4, desc:'通往主城的关口（后期）' },
+    { id:'battlefield', name:'古战场', x:560, y:1400, icon:'战', tier:4, desc:'前人决战之地（后期）' },
+    { id:'mine', name:'诡石矿脉', x:4240, y:1400, icon:'矿', tier:4, desc:'矿脉（后期，产诡材）' },
+    { id:'nestking', name:'诡巢王庭', x:420, y:2600, icon:'王', tier:5, desc:'诡物源头（终局）' },
+    { id:'relay', name:'荒原驿站', x:3300, y:900, icon:'驿', tier:3, desc:'驿站·坐骑（后期）' },
+    { id:'shrine', name:'天道祭坛', x:1500, y:420, icon:'祭', tier:4, desc:'天道赐福（后期）' },
+    { id:'port', name:'江北渡口', x:4300, y:700, icon:'渡', tier:3, desc:'渡口贸易（后期）' }
+  ],
+  SITE_TIERS: { refugees:[520,950], caravan:[650,1100], ruin:[950,1550], abandoned:[1050,1700], chest:[900,1800], lair:[1500,2250], faction:[1600,2300] },
   STATIONS: [
     { id: 's71',    name: '71 号站',     x: 2400, y: 1400, icon: '火', tier: 1, igniteCost: 0, revealR: 980, desc: '你用三枚诡石重燃诡火的废弃站点', home: true },
     { id: 's37',    name: '37 号站点',   x: 880,  y: 760,  icon: '弃', tier: 1, igniteCost: 3, revealR: 820, desc: '荒原上废弃的旧站，冷火盆尚存' },
@@ -309,14 +321,14 @@ DL.freeBuildCap = function (state) {
 
 // ---- 诡物图鉴（击杀解锁）----
 DL.CODEX = [
-  { type: 'walker', icon: '🐺', tier: '普通', weak: '箭塔集火 · 燃火斩', lore: '永夜最常见的四足诡物，黑甲红眼、骨面具。成群扑罩，单只不难对付，难的是数量。' },
+  { type: 'walker', icon: '🐺', tier: '普通', weak: '箭塔集火', lore: '永夜最常见的四足诡物，黑甲红眼、骨面具。成群扑罩，单只不难对付，难的是数量。' },
   { type: 'runner', icon: '🦮', tier: '普通', weak: '寒霜塔减速', lore: '猎尸犬身形瘦长、速度极快，贴近护罩时会蓄力疾扑。寒霜塔是它的天敌。' },
   { type: 'mist', icon: '🌫️', tier: '进阶', weak: '炮塔溅射 · 灯塔照亮', lore: '雾行者没有实体，黑雾凝成人形。雾天夜里更多更快，炮弹溅射能成片驱散。' },
   { type: 'brute', icon: '👁️', tier: '进阶', weak: '精英优先索敌 · 集火', lore: '独眼巨诡力大无穷，每第三下砸罩都是重击。别让它在罩边站太久。' },
   { type: 'splitter', icon: '👄', tier: '进阶', weak: '炮塔 · 残血收割', lore: '裂口诡死后腹腔裂开，钻出两只尸犬。杀它之前先想好怎么收尾。' },
-  { type: 'bonewing', icon: '🦇', tier: '危险', weak: '箭塔 · 燃火斩', lore: '骨翼诡能飞越庇护罩，直接扑向建筑与诡火。罩再厚也挡不住它，只能靠塔和你。' },
+  { type: 'bonewing', icon: '🦇', tier: '危险', weak: '箭塔', lore: '骨翼诡能飞越庇护罩，直接扑向建筑与诡火。罩再厚也挡不住它，只能靠塔和你。' },
   { type: 'dogking', icon: '👑', tier: '精英', weak: '集火 · 护罩修复', lore: '尸犬王·獠：骨冠金链、胸口嵌诡石。会蓄力扑罩、召唤小犬，击杀掉装备【犬王獠牙】。' },
-  { type: 'boss', icon: '🎭', tier: '首领', weak: '全塔集火 · 燃火斩留给它', lore: '诡将·无面：无面骨面具、红角长戟。残血狂怒、召唤尸犬，是荒原夜里最深的噩梦。' }
+  { type: 'boss', icon: '🎭', tier: '首领', weak: '全塔集火', lore: '诡将·无面：无面骨面具、红角长戟。残血狂怒、召唤尸犬，是荒原夜里最深的噩梦。' }
 ];
 // ---- 夜晚异象（随机）----
 DL.NIGHT_MODS = [

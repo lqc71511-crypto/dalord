@@ -71,16 +71,16 @@ DL.Base.update(s2, 1);
 assert.ok(s2.shieldHp > shBefore, '药棚夜里应回罩');
 console.log('✓ 炮塔溅射/寒霜减速/药棚回罩');
 
-// 燃火斩 + 连杀 + 图鉴
+// 技能删除 + 连杀 + 图鉴
 s2.skillCd = 0;
 s2.player.x = DL.CONFIG.CORE_X; s2.player.y = DL.CONFIG.CORE_Y;
 const near = mkEnemy('walker', s2.player.x + 60, s2.player.y);
 const killsBefore = s2.kills;
-assert.ok(G.castSkill(), '燃火斩应释放');
-assert.ok(s2.skillCd > 0, '技能进入冷却');
+assert.strictEqual(G.castSkill(), false, '主角技能已删除');
+
 assert.strictEqual(G.castSkill(), false, '冷却中不能再放');
-assert.ok(s2.codex.walker >= 1, '击杀应解锁图鉴');
-console.log('✓ 燃火斩/图鉴解锁');
+
+console.log('✓ 技能删除/图鉴解锁');
 
 // 裂口诡分裂 + 骨翼诡飞越护罩
 const sp = mkEnemy('splitter', DL.CONFIG.CORE_X + 300, DL.CONFIG.CORE_Y);

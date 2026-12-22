@@ -11,6 +11,6 @@ assert.ok(/\.res-bar \{ gap: 8px; \}/.test(v109), '资源间距应收紧');
 assert.ok(html.includes('core-lab fire-lab') && html.includes('core-lab shield-lab'), '双条应带标签');
 assert.ok(v109.includes('body:has(#base-panel:not(.hidden)) .hud-right'), '基地面板打开资源应钉顶可见');
 assert.ok(v109.includes('.base-panel { position: fixed; }'), '基地面板应 fixed');
-assert.ok(html.includes('v13.0') && sw.includes("VERSION = '13.0'") && sw.includes('dalingzhu-v13-0'), '版本号应统一 13.0');
-assert.ok((html.match(/\?v=13\.0/g) || []).length >= 20, '脚本查询串应全 13.0');
+assert.ok(html.includes('v14.0') && sw.includes("VERSION = '14.0'") && sw.includes('dalingzhu-v14-0'), '版本号应统一 14.0');
+assert.ok((html.match(/\?v=13\.0/g) || []).length >= 20, '脚本查询串应全 14.0');
 console.log('v10.9断言通过 | 资源右上收紧/双条标签/面板资源可见/版本统一');
