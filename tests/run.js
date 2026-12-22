@@ -376,33 +376,33 @@ try {
   assert.strictEqual(typeof DL.Map.drawLighting, 'function', '缺 2D 光影罩层');
   console.log('v4.3画质断言通过 | 五种程序化材质/菲涅尔护罩/ACES/辉光雾效/2D光影');
 
-  // ---- v6.3 终极画质断言：四档参数/默认极致/循环/持久化/超采样/法线/细分/辉光/2D+3D接入 ----
+  // ---- v10.4 两档画质断言：高画质/流畅画质，旧档迁移，真实开关 ----
   var Q = S.DL.Quality;
   assert.strictEqual(typeof Q, 'object', '缺画质档位模块 DL.Quality');
-  assert.ok(S.DL.QUALITY.low && S.DL.QUALITY.mid && S.DL.QUALITY.high && S.DL.QUALITY.ultra, '缺四档画质参数');
-  assert.ok(S.DL.QUALITY.ultra.shadow >= 2048 && S.DL.QUALITY.ultra.aniso >= 16, '极致档阴影/各向异性应达标');
-  assert.ok(S.DL.QUALITY.ultra.bloom && S.DL.QUALITY.ultra.subdiv >= 3, '极致档应开辉光与几何细分');
-  // v7.1 稳帧：不再超采样设备像素比(dprMul=1)、阴影不超过2048，保留辉光/细分/各向异性
-  assert.ok(S.DL.QUALITY.ultra.dprMul === 1 && S.DL.QUALITY.high.dprMul === 1, '档位不应再超采样设备像素比');
-  assert.ok(S.DL.QUALITY.ultra.shadow <= 2048 && S.DL.QUALITY.high.shadow <= 2048, '阴影贴图不应超过2048');
-  assert.ok(S.DL.QUALITY.ultra.bloom && S.DL.QUALITY.ultra.subdiv >= 3 && S.DL.QUALITY.ultra.aniso >= 16,
-    'v7.1 砍开销不应牺牲看得见的画质(辉光/细分/各向异性)');
-  S.localStorage._d['dl_quality_v2'] = '';  // 清空 → 默认极致
-  assert.strictEqual(Q.level(), 'ultra', '画质默认应为极致');
-  assert.strictEqual(Q.cycle(), 'low', '极致下一档应为流畅');
-  assert.strictEqual(Q.cycle(), 'mid', '流畅下一档应为标准');
-  assert.strictEqual(Q.cycle(), 'high', '标准下一档应为高清');
-  assert.strictEqual(Q.cycle(), 'ultra', '高清下一档应回到极致');
-  assert.strictEqual(S.localStorage.getItem('dl_quality_v2'), 'ultra', '画质档位应持久化');
+  assert.deepStrictEqual(Object.keys(S.DL.QUALITY).sort(), ['high', 'smooth'], 'v10.4 只应有两档画质');
+  assert.strictEqual(S.DL.QUALITY.high.name, '高画质');
+  assert.strictEqual(S.DL.QUALITY.smooth.name, '流畅画质');
+  assert.ok(S.DL.QUALITY.high.shadow >= 2048 && S.DL.QUALITY.high.aniso >= 16 && S.DL.QUALITY.high.bloom &&
+    S.DL.QUALITY.high.shadows && S.DL.QUALITY.high.normal && S.DL.QUALITY.high.dprCap === 2, '高画质应全开');
+  assert.ok(!S.DL.QUALITY.smooth.bloom && !S.DL.QUALITY.smooth.shadows && !S.DL.QUALITY.smooth.normal &&
+    S.DL.QUALITY.smooth.dprCap === 1 && S.DL.QUALITY.smooth.particles < 1, '流畅画质应真实关闭阴影/辉光/法线并减粒子');
+  S.localStorage._d['dl_quality_v2'] = '';
+  assert.strictEqual(Q.level(), 'high', '画质默认应为高画质');
+  assert.strictEqual(Q.cycle(), 'smooth', '高画质下一档应为流畅画质');
+  assert.strictEqual(Q.cycle(), 'high', '流畅画质下一档应回到高画质');
   S.localStorage._d['dl_quality_v2'] = 'ultra';
-  assert.ok(typeof Q.dpr === 'function' && Q.dpr() >= 1, '应有超采样 DPR 计算');
+  assert.strictEqual(Q.level(), 'high', '旧极致档应迁移到高画质');
+  S.localStorage._d['dl_quality_v2'] = 'low';
+  assert.strictEqual(Q.level(), 'smooth', '旧流畅档应迁移到流畅画质');
+  S.localStorage._d['dl_quality_v2'] = 'high';
   assert.ok(campSrc.includes('applyQuality') && campSrc.includes('_subdivide') &&
-            campSrc.includes('_normalFromCanvas') && campSrc.includes('_setupPostFX'), '3D 未接入终极画质系统');
+            campSrc.includes('_normalFromCanvas') && campSrc.includes('_setupPostFX'), '3D 未接入画质系统');
   var mainSrc = fsx.readFileSync(__dirname + '/../js/main.js', 'utf8');
-  assert.ok(mainSrc.includes('DL.Quality.dpr()'), '2D 画布未接入超采样');
+  assert.ok(mainSrc.includes('DL.Quality.dpr()'), '2D 画布未接入画质 DPR');
   var htmlQ = fsx.readFileSync('index.html', 'utf8');
   assert.ok(htmlQ.includes('UnrealBloomPass.js') && htmlQ.includes('EffectComposer.js'), '未加载辉光后处理脚本');
-  console.log('v6.3终极画质断言通过 | 四档/默认极致/超采样/法线/细分/辉光/持久化/2D+3D接入');
+  assert.ok(!htmlQ.includes('data-build="wall"'), 'v10.4 建造栏不应再有城墙卡');
+  console.log('v10.4两档画质断言通过 | 高画质/流畅画质/旧档迁移/真实开关/建造栏无城墙');
 
   // ---- v6.4 帧率稳定断言：动态分辨率快降慢升/滞回/下限/异常帧过滤/HUD/渲染接入 ----
   var P = S.DL.Perf;
@@ -667,11 +667,11 @@ try {
   st9.wood = 9999; st9.stone = 9999; st9.scrap = 9999;
   // 建造栏严格按设定集前期清单，不含设定外建筑
   var order9 = C9.BUILD_ORDER || [];
-  ['tower','wall','trap','farm','hut','spike','watch','altar'].forEach(function (t) {
+  ['tower','trap','farm','hut','spike','watch','altar'].forEach(function (t) { // v10.4 城墙移出建造栏
     assert.ok(order9.indexOf(t) >= 0, 'v9 前期建筑 ' + t + ' 应在建造栏');
     assert.strictEqual(C9.BUILD[t].era, 'early', 'v9 ' + t + ' 应标注前期');
   });
-  ['frost','medic','warehouse','gen'].forEach(function (t) {
+  ['wall','frost','medic','warehouse','gen'].forEach(function (t) {
     assert.ok(order9.indexOf(t) < 0, 'v9 设定外建筑 ' + t + ' 不应在建造栏');
   });
   // 玄武炮塔：后期蓝图，前期不可造
@@ -782,11 +782,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.3'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.4'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v10-3-1') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v10-4') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);

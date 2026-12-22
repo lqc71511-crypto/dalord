@@ -33,6 +33,11 @@ DL.Base = {
   cost: function (state, type) {
     var cfg = DL.CONFIG.BUILD[type];
     var disc = DL.Heroes.buffs(state).buildDiscount;
+    // v10.4 诡火方向「降低炮塔消耗」：箭塔/玄武炮造价 -15%/次
+    if ((type === 'tower' || type === 'cannon') && state.fireDirs) {
+      var tc = state.fireDirs.filter(function (d) { return d === 'towerCost'; }).length;
+      disc = Math.min(0.6, disc + tc * 0.15);
+    }
     return {
       wood: Math.ceil(cfg.wood * (1 - disc)),
       stone: Math.ceil(cfg.stone * (1 - disc)),
@@ -191,6 +196,97 @@ DL.Base = {
     return state.buildings.length;
   },
 
+
+  // ---- v10.4 诡火升级 + 环状城墙（原著：只耗诡石，见 config DL.FIRE/DL.WALL_RING）----
+  fireLv: function (state) { return Math.max(1, Math.min(DL.FIRE.MAX_LV, state.fireLv || 1)); },
+  wallLv: function (state) { return Math.max(0, Math.min(DL.WALL_RING.MAX_LV, state.wallLv || 0)); },
+  fireDirCount: function (state, id) {
+    return (state.fireDirs || []).filter(function (d) { return d === id; }).length;
+  },
+  // 升下一级诡火所需 {scrap, treasure}；满级返回 null
+  fireUpgradeCost: function (state) {
+    var lv = this.fireLv(state);
+    if (lv >= DL.FIRE.MAX_LV) return null;
+    return { scrap: DL.FIRE.COST[lv + 1], treasure: (lv + 1 >= DL.FIRE.TREASURE_LV) ? 1 : 0, toLv: lv + 1 };
+  },
+  upgradeFire: function (state) {
+    if (state.phase !== 'day') { DL.UI.toast(state, '夜里不能升级诡火 · 天亮再说'); return false; }
+    if (state.fireChoicePending && state.fireChoicePending.length) {
+      DL.UI.toast(state, '先选一个升级方向，再继续升诡火'); return false;
+    }
+    var c = this.fireUpgradeCost(state);
+    if (!c) { DL.UI.toast(state, '诡火已满级'); return false; }
+    if (state.scrap < c.scrap) {
+      DL.Audio.deny();
+      DL.UI.toast(state, '诡石不足：诡火升 ' + c.toLv + ' 级需 ' + c.scrap + ' 诡石（还差 ' + (c.scrap - state.scrap) + '）');
+      return false;
+    }
+    if (c.treasure && !(state.treasure > 0)) {
+      DL.Audio.deny();
+      DL.UI.toast(state, '升 7 级还需天材地宝任意一（诡草/七星草）· 祭塔献祭有机会产出');
+      return false;
+    }
+    state.scrap -= c.scrap;
+    if (c.treasure) state.treasure -= 1;
+    state.fireLv = c.toLv;
+    state.coreMax += DL.FIRE.CORE_HP_PER_LV;
+    state.coreHp = Math.min(state.coreMax, state.coreHp + DL.FIRE.CORE_HP_PER_LV);
+    this.syncShieldMax(state, true);
+    // 三选一升级方向（原著第160章）：按等级轮转取 3 个
+    var dirs = DL.FIRE.DIRS, opts = [];
+    for (var i = 0; i < 3; i++) opts.push(dirs[(c.toLv * 2 + i) % dirs.length].id);
+    state.fireChoicePending = opts;
+    DL.Audio.build(); DL.Audio.dawn();
+    DL.Map.addSparks(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 30, '#ffb45e', 30);
+    DL.UI.toast(state, '诡火升至 ' + c.toLv + ' 级 · 安全区直径 ' + DL.FIRE.DIAMETER[c.toLv] + 'm · 选一个升级方向');
+    if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
+    return true;
+  },
+  chooseFireDir: function (state, id) {
+    if (!state.fireChoicePending || state.fireChoicePending.indexOf(id) < 0) return false;
+    state.fireDirs = state.fireDirs || [];
+    state.fireDirs.push(id);
+    state.fireChoicePending = null;
+    if (id === 'shield') this.syncShieldMax(state, true);
+    if (id === 'core') { state.coreMax += 30; state.coreHp = state.coreMax; }
+    if (id === 'towerDmg') state.towerDmgBonus = (state.towerDmgBonus || 0) + 0.10;
+    var def = DL.FIRE.DIRS.filter(function (d) { return d.id === id; })[0];
+    DL.Audio.build();
+    DL.UI.toast(state, '升级方向：' + (def ? def.name + ' · ' + def.desc : id));
+    return true;
+  },
+  // 环墙建造/升级到下一级所需诡石（每米价 × 32m）；满级 null
+  wallNextCost: function (state) {
+    var lv = this.wallLv(state);
+    if (lv >= DL.WALL_RING.MAX_LV) return null;
+    return { scrap: DL.WALL_RING.PER_METER[lv + 1] * DL.WALL_RING.METERS, toLv: lv + 1,
+             perMeter: DL.WALL_RING.PER_METER[lv + 1] };
+  },
+  buildOrUpgradeWall: function (state) {
+    if (state.phase !== 'day') { DL.UI.toast(state, '夜里不能筑墙 · 天亮再说'); return false; }
+    var c = this.wallNextCost(state);
+    if (!c) { DL.UI.toast(state, '环状城墙已满级'); return false; }
+    if (state.scrap < c.scrap) {
+      DL.Audio.deny();
+      DL.UI.toast(state, '诡石不足：' + (c.toLv === 1 ? '建造环状城墙' : '城墙升 ' + c.toLv + ' 级') +
+        '需 ' + c.scrap + ' 诡石（' + c.perMeter + '/米 × ' + DL.WALL_RING.METERS + '米，还差 ' + (c.scrap - state.scrap) + '）');
+      return false;
+    }
+    state.scrap -= c.scrap;
+    state.wallLv = c.toLv;
+    state.wallMaxHp = DL.WALL_RING.HP[c.toLv];
+    state.wallHp = state.wallMaxHp;   // 诡石打造即完好（原著：消耗诡石直接成型）
+    this.syncShieldMax(state, true);
+    DL.Audio.build();
+    DL.Map.addSparks(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - DL.CONFIG.WALL_RADIUS, '#ffd58a', 24);
+    DL.UI.toast(state, c.toLv === 1
+      ? '环状城墙建成 · 高五米宽三米，墙顶跑道预留箭塔卡槽'
+      : '环状城墙升至 ' + c.toLv + ' 级');
+    if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
+    return true;
+  },
+  wallAlive: function (state) { return this.wallLv(state) > 0 && (state.wallHp || 0) > 0; },
+
   // 添薪续火：白天可用，耗木/石/诡石，同时回诡火 + 修复庇护罩
   repairCore: function (state) {
     if (state.phase !== 'day') return false;
@@ -208,6 +304,9 @@ DL.Base = {
       return false;
     }
     this.pay(state, c);
+    if (this.wallLv(state) > 0 && (state.wallHp || 0) < (state.wallMaxHp || 0)) {
+      state.wallHp = Math.min(state.wallMaxHp, (state.wallHp || 0) + 220);
+    }
     var wasBroken = (state.shieldHp || 0) <= 0;
     state.coreHp = Math.min(state.coreMax, state.coreHp + cfg.heal);
     state.shieldMax = shieldMax;
@@ -262,6 +361,8 @@ DL.Base = {
       var b = state.buildings[i];
       if (b.type === 'wall') bonus += DL.Upgrade.stat(b).shieldBonus;
     }
+    if (this.wallLv(state) > 0) bonus += DL.WALL_RING.SHIELD_BONUS[this.wallLv(state)];
+    bonus += this.fireDirCount(state, 'shield') * 60;
     var oldMax = state.shieldMax || DL.CONFIG.SHIELD_MAX_HP;
     var newMax = DL.CONFIG.SHIELD_MAX_HP + bonus;
     state.shieldMax = newMax;
@@ -332,7 +433,8 @@ DL.Base = {
 
   // 庇护罩当前半径（大罩更大，诡物攻罩判定与绘制共用）
   shieldRadius: function (state) {
-    return (DL.CONFIG.SHIELD_RADIUS + DL.CAMP_TIERS[Math.max(1, Math.min(5, state.campTier || 1))].shieldR) * (this.shieldTier(state) === 2 ? 1.1 : 1);
+    return (DL.CONFIG.SHIELD_RADIUS + DL.CAMP_TIERS[Math.max(1, Math.min(5, state.campTier || 1))].shieldR
+      + (this.fireLv(state) - 1) * DL.FIRE.SHIELD_R_PER_LV) * (this.shieldTier(state) === 2 ? 1.1 : 1);
   },
   shieldAlive: function (state) {
     return (state.shieldHp || 0) > 0;
@@ -570,6 +672,7 @@ DL.Base = {
   // 庇护罩光圈：光圈边缘即生死线。罩外夜色更深，罩缘符文流转、受击涟漪
   drawShield: function (ctx, state) {
     var C = DL.CONFIG, t = state.time, nb = state.nightBlend || 0;
+    this.drawRingWall(ctx, state);
     var tier = this.shieldTier(state);
     var R = this.shieldRadius(state);
     var rgb = tier === 2 ? '255,72,58' : '120,200,255';
@@ -745,6 +848,50 @@ DL.Base = {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+    }
+  },
+
+
+  // v10.4 环状城墙绘制：以诡火为圆心的整环（12 段垛口），等级越高墙越厚越高
+  drawRingWall: function (ctx, state) {
+    var lv = this.wallLv(state);
+    if (!lv) return;
+    var C = DL.CONFIG, R = C.WALL_RADIUS;
+    var ratio = Math.max(0, Math.min(1, (state.wallHp || 0) / (state.wallMaxHp || 1)));
+    var thick = 7 + lv * 2.2;
+    ctx.save();
+    // 墙身（下半环先画，建筑/人物会盖住上半环的内侧——这里整环画在护罩层之下）
+    ctx.strokeStyle = ratio <= 0 ? 'rgba(90,84,78,0.55)' : '#5d6672';
+    ctx.lineWidth = thick;
+    ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = ratio <= 0 ? 'rgba(120,112,104,0.5)' : '#79848f';
+    ctx.lineWidth = thick * 0.55;
+    ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+    // 垛口 + 墙顶火把（4 处石阶方位留缺口感）
+    for (var i = 0; i < 48; i++) {
+      var a = i / 48 * Math.PI * 2;
+      if (i % 12 === 0) continue;   // 石阶缺口
+      var x = C.CORE_X + Math.cos(a) * R, y = C.CORE_Y + Math.sin(a) * R * 0.94;
+      ctx.fillStyle = ratio <= 0 ? 'rgba(100,94,88,0.6)' : '#454e59';
+      ctx.fillRect(x - 3, y - 3 - lv, 6, 5 + lv);
+      if (i % 6 === 3 && ratio > 0) {
+        ctx.fillStyle = 'rgba(255,170,80,' + (0.75 + 0.25 * Math.sin((state.time || 0) * 9 + i)) + ')';
+        ctx.beginPath(); ctx.arc(x, y - 8 - lv, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // 诡血纹路（4级+）：墙面暗红流光
+    if (lv >= 4 && ratio > 0) {
+      ctx.strokeStyle = 'rgba(255,60,50,' + (0.25 + 0.15 * Math.sin((state.time || 0) * 3)) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+    if (ratio < 1 && (state.nightBlend || 0) > 0.05) {
+      ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ratio <= 0 ? '#ff9a80' : '#e8dcc0';
+      ctx.fillText(ratio <= 0 ? '环状城墙 已破' : '环状城墙 ' + Math.ceil(state.wallHp) + '/' + state.wallMaxHp,
+        C.CORE_X, C.CORE_Y - R * 0.94 - 26);
     }
   },
 
@@ -1451,8 +1598,9 @@ DL.Base = {
     ctx.fillStyle = 'rgba(235,248,255,0.95)';
     ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y + 3.5, 3.2, 5.6, 0, 0, Math.PI * 2); ctx.fill();
     // 火星（上升飘散，错相循环）
-    for (i = 0; i < 22; i++) {
-      var sp = (t * (0.32 + (i % 5) * 0.07) + i / 22) % 1;
+    var emberN = (DL.Quality && DL.Quality.get().particles < 1) ? 8 : 22;
+    for (i = 0; i < emberN; i++) {
+      var sp = (t * (0.32 + (i % 5) * 0.07) + i / emberN) % 1;
       var spx = C.CORE_X + Math.sin(i * 12.9 + t * 2.2) * (6 + sp * 17);
       var spy = C.CORE_Y - 6 - sp * (fireH + 34);
       ctx.globalAlpha = (1 - sp) * (0.55 + nb * 0.45);

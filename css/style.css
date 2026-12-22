@@ -2222,3 +2222,12 @@ body.camp-open #minimap-wrap, body.phase-night #minimap-wrap { display: none; }
 .opening-loading{position:absolute;color:#ffd58a;font-size:18px;letter-spacing:2px}
 .opening-loading.hidden{display:none}
 .btn-opening-skip{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));background:rgba(10,14,24,.65);color:#ffd58a;border:1px solid rgba(255,213,138,.6);border-radius:20px;padding:8px 18px;font-size:15px;z-index:2}
+
+/* v10.4 诡火面板动作区 */
+.bp-core-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.bp-core-actions.hidden { display: none; }
+.bp-core-title { font-size: 12px; font-weight: 700; color: #ffd58a; text-align: center; }
+.bp-core-btn { width: 100%; padding: 9px 10px; border-radius: 11px; font-size: 12.5px; font-weight: 700;
+  background: linear-gradient(180deg, #3a2c1c, #241a10); color: #ffe2ae; border: 1px solid rgba(255,190,100,.45); }
+.bp-core-btn:active { transform: scale(0.97); }
+.bp-core-btn.off { opacity: 0.42; filter: saturate(0.4); }

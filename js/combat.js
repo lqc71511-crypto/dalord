@@ -196,6 +196,11 @@ DL.Combat = {
         state.drops = state.drops || [];
         // v9 祭塔：献祭诡物尸体，每次击杀额外诡石（设定集「祭塔：献祭尸体获取资源」）
         var altarBonus = (DL.Base && DL.Base.countType) ? DL.Base.countType(state, 'altar') * (DL.CONFIG.ALTAR_SCRAP || 1) : 0;
+        // v10.4 天材地宝（诡草/七星草）：有祭塔时击杀小概率献祭产出，诡火升7级材料
+        if (altarBonus > 0 && Math.random() < 0.012) {
+          state.treasure = (state.treasure || 0) + 1;
+          DL.Map.addFloat(state, enemy.x, enemy.y - 46, '天材地宝 · 诡草入手', '#a8e6a1');
+        }
         state.drops.push({ x: enemy.x, y: enemy.y, amount: (enemy.drop || 1) + altarBonus, kind: 'scrap',
           vx: (Math.random() - 0.5) * 46, vy: (Math.random() - 0.5) * 46, life: 999 });
         // v9 后期蓝图：击杀首领「诡将·无面」掉落玄武炮塔蓝图
@@ -354,6 +359,13 @@ DL.Combat = {
       if (e.hit > 0) e.hit -= dt;
       if (e.slowT > 0) e.slowT -= dt;
       var spd = e.speed * (e.slowT > 0 ? (e.slowMul || 0.55) : 1);
+      // v10.4 诡火震慑（原著）：等级越高，诡物在罩外越迟滞
+      var _dCore0 = Math.hypot(C.CORE_X - e.x, C.CORE_Y - e.y);
+      if (DL.Base && _dCore0 > DL.Base.shieldRadius(state)) {
+        var deter = (DL.Base.fireLv(state) - 1) * DL.FIRE.DETER_PER_LV
+          + DL.Base.fireDirCount(state, 'deter') * 0.06;
+        if (deter > 0) spd *= Math.max(0.6, 1 - deter);
+      }
       // 猎尸犬疾扑：贴近护罩时短暂加速
       if (e.type === 'runner') {
         e.dashCd = (e.dashCd === undefined ? 2.5 : e.dashCd) - dt;
@@ -478,7 +490,41 @@ DL.Combat = {
         }
       }
 
-      // 罩破后进营：石砌城墙嘲讽优先（先啃城墙），其余建筑就近拆
+      // v10.4 环状城墙：罩破后诡物被挡在环墙外啃墙（5级禁飞：骨翼诡也得啃）
+      if (DL.Base.wallAlive(state) && (e.type !== 'bonewing' || DL.Base.wallLv(state) >= 5)) {
+        var WR = C.WALL_RADIUS, wStop = WR + e.r * 0.55;
+        if (dCenter > WR - e.r) {
+          if (dCenter > wStop + 2) {
+            var wnx = e.x + Math.cos(e.angle) * spd * dt;
+            var wny = e.y + Math.sin(e.angle) * spd * dt;
+            var wnd = Math.hypot(C.CORE_X - wnx, C.CORE_Y - wny);
+            if (wnd < wStop) {
+              var wux = (wnx - C.CORE_X) / (wnd || 1), wuy = (wny - C.CORE_Y) / (wnd || 1);
+              wnx = C.CORE_X + wux * wStop; wny = C.CORE_Y + wuy * wStop;
+            }
+            e.x = wnx; e.y = wny;
+          } else if (e.atkCd <= 0) {
+            e.atkCd = e.cd; e.lunge = 0.18; e.atkAnim = 0.34;
+            state.wallHp = Math.max(0, (state.wallHp || 0) - e.dmg);
+            DL.Map.addSparks(state, e.x, e.y, '#c9b896', 4);
+            DL.Map.addFloat(state, e.x, e.y - 30, '城墙 -' + e.dmg, '#e8dcc0', 'ringwall');
+            // 3级荆棘反甲：反伤 20%
+            if (DL.Base.wallLv(state) >= 3) this.damageEnemy(state, e, Math.max(1, Math.round(e.dmg * 0.2)));
+            if (state.wallHp <= 0) {
+              DL.Map.addFloat(state, C.CORE_X, C.CORE_Y - WR * 0.94 - 40, '环状城墙被攻破！', '#ff8f7a');
+              state.shake = Math.max(state.shake, 0.45);
+              DL.Audio.shieldBreak();
+            }
+          }
+          continue;
+        }
+      }
+      // 4级诡血纹路：夜里墙血缓回
+      if (DL.Base.wallLv(state) >= 4 && state.wallHp > 0 && state.wallHp < state.wallMaxHp) {
+        state.wallHp = Math.min(state.wallMaxHp, state.wallHp + 3 * dt);
+      }
+
+      // 罩破后进营：旧城墙段嘲讽优先（先啃城墙），其余建筑就近拆
       var ob = null, bestD = 14;
       for (var b = 0; b < state.buildings.length; b++) {
         var bd = Math.hypot(state.buildings[b].x - e.x, state.buildings[b].y - e.y) - e.r - 12;

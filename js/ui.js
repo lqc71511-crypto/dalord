@@ -112,7 +112,7 @@ DL.UI = {
       DL.UI.els.btnMute.textContent = m ? '×' : '♪';
       DL.UI.refreshSettings();
     });
-    // 画质档位：流畅 ⇄ 标准 ⇄ 高清，切换即时应用到 2D/3D 渲染并持久化
+    // 画质档位（v10.4 两档）：高画质 ⇄ 流畅画质，切换即时应用到 2D/3D 渲染并持久化
     if (this.els.settingsQuality) this.els.settingsQuality.addEventListener('click', function () {
       DL.UI.unlockAudio();
       var lv = DL.Quality.cycle();
@@ -284,12 +284,17 @@ DL.UI = {
     e.bp.classList.remove('hidden');
     var name, level, ratio, rows, upText, upOff;
     if (sel === 'core') {
-      name = '诡火祭坛'; level = '核心';
+      var flv = DL.Base.fireLv(state), wlv = DL.Base.wallLv(state);
+      name = '诡火祭坛'; level = '诡火 ' + flv + ' 级';
       ratio = Math.max(0, state.coreHp / state.coreMax);
-      rows = [['诡火', Math.ceil(state.coreHp) + ' / ' + state.coreMax],
+      rows = [['诡火', Math.ceil(state.coreHp) + ' / ' + state.coreMax + ' · ' + flv + '级'],
+        ['安全区', '直径 ' + DL.FIRE.DIAMETER[flv] + 'm · 震慑 -' + Math.round(((flv - 1) * DL.FIRE.DETER_PER_LV + DL.Base.fireDirCount(state, 'deter') * 0.06) * 100) + '% 移速'],
         ['庇护罩', Math.ceil(state.shieldHp || 0) + ' / ' + (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)],
-        ['作用', '火在人在；添薪续火可修复']];
+        ['环状城墙', wlv ? (wlv + '级 · ' + Math.ceil(state.wallHp || 0) + ' / ' + state.wallMaxHp +
+          (wlv >= 5 ? ' · 禁飞' : wlv >= 4 ? ' · 诡血纹路' : wlv >= 3 ? ' · 荆棘反甲' : '')) : '未建造'],
+        ['诡石 / 天材地宝', state.scrap + ' / ' + (state.treasure || 0)]];
       upText = '添薪续火（建造栏）'; upOff = true;
+      this._renderCoreActions(state);
     } else {
       var info = DL.Base.buildingInfo(state, sel);
       name = info.name; level = 'Lv.' + info.level + (info.level >= 3 ? ' · 满级' : '');
@@ -320,6 +325,7 @@ DL.UI = {
       e.bpUpgrade.disabled = false;
       e.bpUpgrade.textContent = upText;
       e.bpUpgrade.classList.toggle('off', !!upOff);
+      if (sel !== 'core') this._renderCoreActions(null);
     }
     if (e.bpHpFill && e.bpHpFill.style) e.bpHpFill.style.width = (ratio * 100) + '%';
     if (e.bpTarget) {
@@ -331,6 +337,38 @@ DL.UI = {
         if (this._last.bpTarget !== tt) { this._last.bpTarget = tt; e.bpTarget.textContent = tt; }
       }
     }
+  },
+
+  // v10.4 诡火面板动作区：诡火升级 / 城墙建造升级 / 添薪 / 方向三选一
+  _renderCoreActions: function (state) {
+    var box = document.getElementById('bp-core-actions');
+    if (!box) return;
+    if (!state) { if (box.innerHTML) box.innerHTML = ''; box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    var fc = DL.Base.fireUpgradeCost(state), wc = DL.Base.wallNextCost(state);
+    var day = state.phase === 'day';
+    var btn = function (act, label, off) {
+      return '<button class="bp-core-btn' + (off ? ' off' : '') + '" data-core="' + act + '">' + label + '</button>';
+    };
+    var html = '';
+    if (state.fireChoicePending && state.fireChoicePending.length) {
+      html += '<div class="bp-core-title">诡火升级方向 · 三选一</div>';
+      state.fireChoicePending.forEach(function (id) {
+        var d = DL.FIRE.DIRS.filter(function (x) { return x.id === id; })[0];
+        if (d) html += btn('dir:' + id, d.name + ' · ' + d.desc, false);
+      });
+    }
+    html += btn('fire', fc
+      ? '诡火升级 ' + DL.Base.fireLv(state) + '→' + fc.toLv + ' 级 · 诡石' + fc.scrap + (fc.treasure ? ' + 天材地宝×1' : '') +
+        (state.scrap < fc.scrap ? '（还差' + (fc.scrap - state.scrap) + '）' : '')
+      : '诡火已满级', !day || !fc || state.scrap < (fc ? fc.scrap : 0));
+    html += btn('wall', wc
+      ? (wc.toLv === 1 ? '建造环状城墙' : '城墙升级 →' + wc.toLv + '级') + ' · 诡石' + wc.scrap +
+        '（' + wc.perMeter + '/米×' + DL.WALL_RING.METERS + '米）' +
+        (state.scrap < wc.scrap ? '（还差' + (wc.scrap - state.scrap) + '）' : '')
+      : '环状城墙已满级', !day || !wc || state.scrap < (wc ? wc.scrap : 0));
+    html += btn('repair', '添薪续火 · 木10 石5 诡石2（回诡火/护罩/城墙）', !day);
+    if (box.innerHTML !== html) box.innerHTML = html;
   },
 
   // 同伴头像栏（在队 + 已逝）

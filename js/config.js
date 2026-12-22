@@ -85,7 +85,7 @@ DL.CONFIG = {
     gen:    { name: '诡火灯塔', wood: 14, stone: 10, scrap: 8, hp: 60, era: 'legacy' }
   },
   // 建造栏顺序（严格前期设定；玄武炮以「蓝图未解锁」占位卡出现）
-  BUILD_ORDER: ['tower', 'wall', 'trap', 'farm', 'hut', 'spike', 'watch', 'altar', 'repair', 'cannon', 'expand'],
+  BUILD_ORDER: ['tower', 'trap', 'farm', 'hut', 'spike', 'watch', 'altar', 'repair', 'cannon', 'expand'],
   // 蓝图：后期建筑靠击杀首领掉落或天道赐福（设定集「翠雨天降 / 天道赐福」）解锁
   BLUEPRINTS: {
     cannon: { name: '玄武炮塔蓝图', build: 'cannon', desc: '击杀诡将·无面掉落，或天道赐福三选一', icon: '图' }
@@ -222,6 +222,41 @@ DL.weatherMods = function (state) {
   };
 };
 // ---- 营地扩建：孤站→营地→村落→城镇→巨城 ----
+// ---- v10.4 诡火升级 + 环状城墙（严格按原著《我在永夜打造庇护所》）----
+// 原著规则：打造/升级建筑只消耗诡石，无需其他材料（第19章）。
+// 诡火：1→2 = 10 诡石，安全区直径 10m→20m（第19章+设定集）；
+//       5→6 = 500 诡石，直径 1000m→2000m；6→7 = 1000 诡石 + 天材地宝任意一
+//       （诡草/七星草，第160章）。中间档原著未逐档给出，按曲线外推并标注。
+//       每次升级三选一升级方向（第160章：降炮塔消耗/增强震慑/降农作物成熟时间等）。
+// 城墙：以诡火为圆心的环墙，直径=1级诡火安全区（10m），周长约32m，
+//       10 诡石/米 → 建墙 320；升2级 50/米 → 1600（第19章，5倍）；
+//       后续每米价（第160章）：3级500 / 4级1000 / 5级2000。
+// 游戏缩放：环墙半径取 WALL_RADIUS(248)，周长按原著 32m 计价（不随护罩放大）；
+// 安全区直径映射为护罩半径 +24/级、诡火上限 +20/级、震慑减速 3%/级。
+DL.FIRE = {
+  MAX_LV: 7,
+  COST: { 2: 10, 3: 40, 4: 120, 5: 250, 6: 500, 7: 1000 },  // 升到该级的诡石（2/6/7级原著值，3-5级外推）
+  DIAMETER: { 1: 10, 2: 20, 3: 50, 4: 150, 5: 1000, 6: 2000, 7: 4000 }, // 安全区直径 m（1/2/5/6 原著值）
+  SHIELD_R_PER_LV: 24, CORE_HP_PER_LV: 20, DETER_PER_LV: 0.03,
+  TREASURE_LV: 7,   // 升7级需天材地宝（诡草/七星草）：游戏暂无此道具，祭塔献祭可产出，见 base.js
+  DIRS: [
+    { id: 'towerCost', name: '降低炮塔消耗', desc: '箭塔/玄武炮造价 -15%' },
+    { id: 'deter',     name: '增强震慑',     desc: '诡物在罩外移速再 -6%' },
+    { id: 'farm',      name: '农作物速熟',   desc: '农田黎明产出 +60%' },
+    { id: 'shield',    name: '护罩坚韧',     desc: '庇护罩上限 +60' },
+    { id: 'core',      name: '诡火旺盛',     desc: '诡火上限 +30 并回满' },
+    { id: 'towerDmg',  name: '炮塔增伤',     desc: '全塔伤害 +10%' }
+  ]
+};
+DL.WALL_RING = {
+  METERS: 32,                                            // 环墙周长（原著直径10m→周长≈32m）
+  PER_METER: { 1: 10, 2: 50, 3: 500, 4: 1000, 5: 2000 }, // 升到该级每米诡石（原著值）
+  HP: { 1: 1200, 2: 2600, 3: 5600, 4: 12000, 5: 26000 },
+  SHIELD_BONUS: { 1: 100, 2: 180, 3: 300, 4: 460, 5: 680 },
+  MAX_LV: 5
+  // 质变（原著方向）：3级荆棘反甲（反伤20%）/ 4级诡血纹路（夜里缓回墙血）/ 5级禁飞（骨翼诡也得啃墙）
+};
+
 DL.CAMP_TIERS = [
   null,
   { name: '孤站', slots: 8, shieldR: 0, coreBonus: 0, cost: null },
@@ -278,45 +313,45 @@ DL.rollNightMod = function (state) {
 // 真实法线贴图、几何细分翻倍、辉光后处理。低端机可在设置里切「流畅/标准」保帧率。
 // dprMul = 对设备像素比的超采样倍率（>1 即超采样，普通 1x 屏也变清晰）；dprCap = 绝对上限。
 DL.QUALITY_KEY = 'dl_quality_v2';
-// v7.1 稳帧调优：保留全部"看得见的画质"（材质贴图/法线/建模细分/辉光/各向异性），
-// 只砍三项"肉眼几乎无感但极吃性能"的隐形开销：
-//   1) dprMul 2→1：不再把设备像素比再翻一倍（2x 屏上像素填充 9 倍→4 倍）
-//   2) 阴影 4096→2048：4096² 阴影肉眼与 2048² 差别极小，但每帧深度渲染贵 4 倍
-//   3) 粒子数减半（见 camp3d.js）：700 雪花 + 130 火星每帧 JS 更新 buffer
-// 目标：真机默认档起始负载即可稳 50-60fps，动态分辨率无需猛降档。
+// v10.4 两档画质（Evan 定版）：只留「高画质 / 流畅画质」。
+// 审计结论：旧四档相邻档位只差 DPR 上限 1/1.25/1.5/2 与阴影尺寸，
+// 法线贴图/粒子/阴影开关在所有档位都常开，2D 侧除画布 DPR 外无任何
+// 档位差异——所以切换「没区别」。两档拉开真实差距：
+//   高画质：DPR 上限 2、2048 阴影、辉光、法线贴图、16x 各向异性、
+//           几何细分、粒子全开、2D 光影/粒子全开。
+//   流畅画质：DPR 1、阴影关、辉光关、法线关、粒子减半、2D 减粒子/光晕。
 DL.QUALITY = {
-  low:  { name: '流畅', dprMul: 1, dprCap: 1,    shadow: 512,  aniso: 1,  exposure: 1.14, bloom: false, subdiv: 1 },
-  mid:  { name: '标准', dprMul: 1, dprCap: 1.25, shadow: 1024, aniso: 4,  exposure: 1.20, bloom: false, subdiv: 1 },
-  high: { name: '高清', dprMul: 1, dprCap: 1.5,  shadow: 1536, aniso: 8,  exposure: 1.24, bloom: true,  subdiv: 2 },
-  ultra:{ name: '极致', dprMul: 1, dprCap: 2,    shadow: 2048, aniso: 16, exposure: 1.26, bloom: true,  subdiv: 3 }
+  smooth: { name: '流畅画质', dprMul: 1, dprCap: 1, shadow: 0,    aniso: 1,  exposure: 1.16, bloom: false, subdiv: 1, shadows: false, normal: false, particles: 0.4 },
+  high:   { name: '高画质',   dprMul: 1, dprCap: 2, shadow: 2048, aniso: 16, exposure: 1.26, bloom: true,  subdiv: 3, shadows: true,  normal: true,  particles: 1 }
 };
-DL.QUALITY_ORDER = ['low', 'mid', 'high', 'ultra'];
+DL.QUALITY_ORDER = ['high', 'smooth'];
+// 旧档位迁移：极致/高清/标准 → 高画质，流畅 → 流畅画质
+DL.QUALITY_MIGRATE = { ultra: 'high', high: 'high', mid: 'high', low: 'smooth' };
 DL.Quality = {
   load: function () {
-    var lv = 'ultra';                      // 默认极致（画质拉满）
-    try { lv = localStorage.getItem(DL.QUALITY_KEY) || 'ultra'; } catch (e) {}
-    if (!DL.QUALITY[lv]) lv = 'ultra';     // 脏数据兜底
+    var lv = 'high';                       // 默认高画质（拉满）
+    try { lv = localStorage.getItem(DL.QUALITY_KEY) || 'high'; } catch (e) {}
+    if (DL.QUALITY_MIGRATE[lv]) lv = DL.QUALITY_MIGRATE[lv];
+    if (!DL.QUALITY[lv]) lv = 'high';      // 脏数据兜底
     return lv;
   },
   save: function (lv) {
+    if (DL.QUALITY_MIGRATE[lv]) lv = DL.QUALITY_MIGRATE[lv];
     if (!DL.QUALITY[lv]) return;
     try { localStorage.setItem(DL.QUALITY_KEY, lv); } catch (e) {}
   },
   get: function () { return DL.QUALITY[this.load()]; },
   level: function () { return this.load(); },
-  cycle: function () {                     // 点一次换下一档，循环
-    var i = DL.QUALITY_ORDER.indexOf(this.load());
-    var next = DL.QUALITY_ORDER[(i + 1) % DL.QUALITY_ORDER.length];
+  cycle: function () {                     // 两档互切
+    var next = this.load() === 'high' ? 'smooth' : 'high';
     this.save(next);
     return next;
   },
-  // 实际渲染像素比：设备像素比 × 超采样倍率，再压到上限内
   dpr: function (q) {
     q = q || this.get();
     var base = window.devicePixelRatio || 1;
     return Math.min(Math.max(base, 1) * (q.dprMul || 1), q.dprCap || 1);
   },
-  // 把当前档位应用到所有渲染模块（模块可能尚未构建，各自做存在性判断）
   apply: function () {
     var q = this.get();
     if (DL.Camp3D && DL.Camp3D.applyQuality) DL.Camp3D.applyQuality(q);

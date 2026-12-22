@@ -66,6 +66,21 @@ DL.Game = {
         DL.UI.toast(self.state, '索敌切换：' + { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode]);
       }
     });
+    // v10.4 诡火面板：诡火升级 / 城墙建造升级 / 添薪 / 升级方向三选一
+    var coreAct = document.getElementById('bp-core-actions');
+    if (coreAct) coreAct.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== coreAct && !(t.getAttribute && t.getAttribute('data-core'))) t = t.parentNode;
+      if (!t || !t.getAttribute) return;
+      var act = t.getAttribute('data-core');
+      if (!self.state) return;
+      DL.UI.unlockAudio();
+      if (act === 'fire') DL.Base.upgradeFire(self.state);
+      else if (act === 'wall') DL.Base.buildOrUpgradeWall(self.state);
+      else if (act === 'repair') DL.Base.repairCore(self.state);
+      else if (act.indexOf('dir:') === 0) DL.Base.chooseFireDir(self.state, act.slice(4));
+      DL.UI._last.bpSig = '';
+    });
     var btnSkill = document.getElementById('btn-skill');
     if (btnSkill) btnSkill.addEventListener('click', function () { DL.UI.unlockAudio(); self.castSkill(); });
     var btnCodex = document.getElementById('btn-codex');
@@ -460,6 +475,9 @@ DL.Game = {
       blueprints: s.blueprints || {}, stations: s.stations || {}, currentStation: s.currentStation || 's71',
       blessingPending: !!s.blessingPending,
       worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
+      fireLv: s.fireLv || 1, wallLv: s.wallLv || 0, wallHp: Math.ceil(s.wallHp || 0),
+      wallMaxHp: s.wallMaxHp || 0, fireDirs: s.fireDirs || [],
+      fireChoicePending: s.fireChoicePending || null, treasure: s.treasure || 0,
       weatherKind: s.weather ? s.weather.kind : 'clear',
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
       lost: s.lost.slice(), dmgBonus: s.dmgBonus, towerDmgBonus: s.towerDmgBonus || 0,
@@ -513,6 +531,14 @@ DL.Game = {
     s.visitor = d.visitor ? JSON.parse(JSON.stringify(d.visitor)) : null;
     if (d.worldSeed) s.worldSeed = d.worldSeed;
     s.campTier = Math.max(1, Math.min(5, d.campTier || 1));
+    // v10.4 诡火/环墙（旧档无字段 → 诡火1级、无环墙；旧城墙段建筑保留原样）
+    s.fireLv = Math.max(1, Math.min(DL.FIRE.MAX_LV, d.fireLv || 1));
+    s.wallLv = Math.max(0, Math.min(DL.WALL_RING.MAX_LV, d.wallLv || 0));
+    s.wallMaxHp = s.wallLv ? (d.wallMaxHp || DL.WALL_RING.HP[s.wallLv]) : 0;
+    s.wallHp = s.wallLv ? Math.max(0, Math.min(s.wallMaxHp, typeof d.wallHp === 'number' ? d.wallHp : s.wallMaxHp)) : 0;
+    s.fireDirs = Array.isArray(d.fireDirs) ? d.fireDirs : [];
+    s.fireChoicePending = Array.isArray(d.fireChoicePending) ? d.fireChoicePending : null;
+    s.treasure = d.treasure || 0;
     s.codex = d.codex || {};
     if (d.weatherKind && DL.WEATHERS[d.weatherKind]) {
       var wk = DL.WEATHERS[d.weatherKind];
@@ -644,6 +670,7 @@ DL.Game = {
       heroes: [], lost: [], dmgBonus: 0, towerDmgBonus: 0, visitor: null,
       worldSeed: Math.floor(Math.random() * 1e9) + 1,
       campTier: 1, weather: null, decor: null, decorSeed: 0,
+      fireLv: 1, wallLv: 0, wallHp: 0, wallMaxHp: 0, fireDirs: [], fireChoicePending: null, treasure: 0,
       skillCd: 0, killStreak: 0, streakT: 0, nightMod: null, dawnEvent: null, codex: {}, visitor: null, skillFx: [],
       kills: 0,
       buildSel: null, selBuilding: null,   // 点选查看信息的建筑（或 'core' 祭坛）
@@ -678,6 +705,11 @@ DL.Game = {
     if (cfgU && cfgU.unlockTier && (s.campTier || 1) < cfgU.unlockTier) {
       DL.Audio.deny();
       DL.UI.toast(s, cfgU.name + ' 需要营地扩建到「' + DL.CAMP_TIERS[cfgU.unlockTier].name + '」'); return;
+    }
+    if (type === 'wall') { // v10.4 城墙已移入诡火祭坛面板（原著：诡石打造环墙）
+      s.selBuilding = 'core';
+      DL.UI.toast(s, '城墙在诡火祭坛里建造/升级 · 只耗诡石');
+      return;
     }
     if (type === 'repair') { DL.Base.repairCore(s); return; }
     if (type === 'expand') { DL.Base.expandCamp(s); return; }
@@ -1315,7 +1347,7 @@ DL.Game = {
     // v9 前期建筑结算（严格按设定集）：农田收成 / 居民房庇护流民
     var farmN = DL.Base.countType(s, 'farm');
     if (farmN) {
-      var fy = C.FARM_YIELD * farmN;
+      var fy = Math.round(C.FARM_YIELD * farmN * (1 + DL.Base.fireDirCount(s, 'farm') * 0.6));
       s.wood += fy;
       DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 140, '农田收成 +' + fy + ' 木', '#9fd07a');
     }
@@ -1572,7 +1604,7 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【站点传送】江北荒原上还散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟等传送石阵，走近点它会黑屏过场并先预加载地形贴图，抵达后那片荒原的资源与探索点重新生成。镜头跟随你滚动探索，右上角小地图显示全图与所有站点（点它可跳到任意位置），点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。石砌城墙沿环自动吸附成 12 段，逐段拼成环状城墙。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你传送到了其它站点，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/城墙/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【站点传送】江北荒原上还散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟等传送石阵，走近点它会黑屏过场并先预加载地形贴图，抵达后那片荒原的资源与探索点重新生成。镜头跟随你滚动探索，右上角小地图显示全图与所有站点（点它可跳到任意位置），点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你传送到了其它站点，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
         { k: '建造 / 升级', v: '1-9 选卡 → 点营地空地自由选址；点建筑升级/切索敌' },
@@ -1782,7 +1814,7 @@ DL.Game = {
     switch (ch.check) {
       case 'buildAny':   done = s.buildings.length >= 1; break;
       case 'exploreAny': done = (s.explored || 0) >= 1; break;
-      case 'buildWall':  done = s.buildings.some(function (b) { return b.type === 'wall'; }); break;
+      case 'buildWall':  done = (s.wallLv || 0) >= 1 || s.buildings.some(function (b) { return b.type === 'wall'; }); break;
       case 'survive7':   done = s.day >= 8; break;
       case 'tier3':      done = (s.campTier || 1) >= 3; break;
       case 'tier5':      done = (s.campTier || 1) >= 5; break;

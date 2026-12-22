@@ -112,7 +112,7 @@ DL.Camp3D = {
   // v6.4 动态分辨率：只改渲染倍率，不重建场景/材质（切画质档位才重建）
   applyRenderScale: function () {
     if (!this.renderer) return;
-    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.high;
     var base = DL.Quality ? DL.Quality.dpr(q) : (window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(base * (DL.Perf ? DL.Perf.scale : 1));
     this.resize();   // resize 内会同步 composer 的 pixelRatio 与尺寸
@@ -121,16 +121,31 @@ DL.Camp3D = {
   // 切换画质档位：运行时调整像素比/阴影贴图/曝光/各向异性，无需重建场景
   applyQuality: function (q) {
     if (!this.renderer) return;   // 还没进过 3D，下次 _build 会按新档位建
-    q = q || (DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra);
+    q = q || (DL.Quality ? DL.Quality.get() : DL.QUALITY.high);
     this.renderer.setPixelRatio((DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2)) * (DL.Perf ? DL.Perf.scale : 1));
-    this.renderer.shadowMap.enabled = true;
+    // v10.4 两档真实开关：流畅关阴影/法线/减粒子，高画质全开（旧档位这些常开，故切换无感）
+    var shadowOn = q.shadows !== false;
+    if (this.renderer.shadowMap.enabled !== shadowOn) {
+      this.renderer.shadowMap.enabled = shadowOn;
+      if (this.scene) this.scene.traverse(function (o) { if (o.material) o.material.needsUpdate = true; });
+    }
+    if (this._moon) this._moon.castShadow = shadowOn;
+    var selfQ = this;
+    Object.keys(this._matCache).forEach(function (k) {
+      var m = selfQ._matCache[k];
+      if (!m) return;
+      if (q.normal === false && m.normalMap) { m.userData._savedNormal = m.normalMap; m.normalMap = null; m.needsUpdate = true; }
+      else if (q.normal !== false && !m.normalMap && m.userData._savedNormal) { m.normalMap = m.userData._savedNormal; m.needsUpdate = true; }
+    });
+    if (this._snow) this._snow.visible = (q.particles || 1) > 0.5;
+    if (this._embers) this._embers.visible = true;
     if (THREE.ACESFilmicToneMapping !== undefined) this.renderer.toneMappingExposure = q.exposure;
     // 辉光后处理随档位开关（极低档省电关闭）
     if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q); // 低档进3D后切回高档补建辉光（Muse修复）
     if (this._bloomPass) this._bloomPass.enabled = !!q.bloom;
     // 阴影贴图改尺寸后必须丢弃旧纹理，否则 three 不会重建 depth map
-    if (this._moon && this._moon.shadow && this._moon.shadow.mapSize.x !== q.shadow) {
-      this._moon.shadow.mapSize.set(q.shadow, q.shadow);
+    if (this._moon && this._moon.shadow && q.shadow > 0 && this._moon.shadow.mapSize.x !== q.shadow) {
+      this._moon.shadow.mapSize.set(q.shadow || 2048, q.shadow || 2048);
       if (this._moon.shadow.map) { this._moon.shadow.map.dispose(); this._moon.shadow.map = null; }
       this._moon.shadow.needsUpdate = true;
     }
@@ -171,7 +186,7 @@ DL.Camp3D = {
   // 且只提高分段数、不改尺寸/形状，缓存复用避免重复创建。
   _subdivCache: {},
   _subdivide: function (root) {
-    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.high;
     var f = q.subdiv || 1;
     if (f <= 1) return;
     var self = this;
@@ -444,9 +459,9 @@ DL.Camp3D = {
     tex.needsUpdate = true;
     tex.repeat.set(rx || 1, ry || 1);
     // 终极画质：真实法线贴图（共享法线图 clone 后同 repeat），保留轻 bump 叠加细节
-    var ntex = this._normalTex(kind).clone();
-    ntex.needsUpdate = true;
-    ntex.repeat.set(rx || 1, ry || 1);
+    var useNormal = !(DL.Quality && DL.Quality.get().normal === false);
+    var ntex = useNormal ? this._normalTex(kind).clone() : null;
+    if (ntex) { ntex.needsUpdate = true; ntex.repeat.set(rx || 1, ry || 1); }
     var mat = new THREE.MeshStandardMaterial({
       map: tex, normalMap: ntex, bumpMap: tex, bumpScale: 0.28,
       color: color === undefined ? 0xffffff : color,
@@ -484,10 +499,10 @@ DL.Camp3D = {
   _build: function () {
     var self = this;
     var canvas = document.getElementById('camp3d');
-    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.ultra;
+    var q = DL.Quality ? DL.Quality.get() : DL.QUALITY.high;
     this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio((DL.Quality ? DL.Quality.dpr(q) : Math.min(window.devicePixelRatio || 1, 2)) * (DL.Perf ? DL.Perf.scale : 1));
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = q.shadows !== false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // 电影级色调：sRGB 输出 + ACES 胶片曲线，火光高光不死白、暗部有层次
     if (THREE.sRGBEncoding !== undefined) this.renderer.outputEncoding = THREE.sRGBEncoding;
@@ -508,7 +523,7 @@ DL.Camp3D = {
     this.scene.add(new THREE.AmbientLight(0x46587a, 0.42));
     var moon = new THREE.DirectionalLight(0xaac4e8, 0.95);
     moon.position.set(-30, 42, -18);
-    moon.castShadow = true;
+    moon.castShadow = q.shadows !== false;
     moon.shadow.mapSize.set(q.shadow, q.shadow);
     this._moon = moon;   // 存引用：切换画质档位时可调阴影贴图尺寸
     moon.shadow.camera.left = -26; moon.shadow.camera.right = 26;

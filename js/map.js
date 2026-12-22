@@ -307,6 +307,8 @@ DL.Map = {
   },
 
   addSparks: function (state, x, y, color, n) {
+    // v10.4 流畅画质：2D 粒子减半（高画质全开，两档真实有别）
+    if (DL.Quality && DL.Quality.get().particles < 1) n = Math.max(1, Math.round(n * DL.Quality.get().particles));
     for (var i = 0; i < n; i++) {
       if (state.particles.length > 160) break;
       var a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 120;
@@ -2181,9 +2183,12 @@ DL.Map = {
       ctx.moveTo(-9, 8); ctx.lineTo(-8, -18); ctx.lineTo(0, -25); ctx.lineTo(8, -18); ctx.lineTo(9, 8);
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(220,232,244,0.28)'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = open ? '#ffd58a' : '#8a9098';
-      ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(st.icon, 0, -6);
+      // v10.4：71号站石碑不再刻「火」字（诡火本体即标识），其他站点保留图标字
+      if (!st.home) {
+        ctx.fillStyle = open ? '#ffd58a' : '#8a9098';
+        ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(st.icon, 0, -6);
+      }
       // 名称牌
       ctx.fillStyle = 'rgba(6,10,16,0.9)';
       ctx.fillRect(-46, 18, 92, 19);
