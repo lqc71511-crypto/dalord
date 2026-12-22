@@ -8,7 +8,7 @@ assert.ok(C.ENEMY.dogking.hp <= 280 && C.ENEMY.boss.hp <= 420, '夜3/5首领软�
 assert.ok(C.ENEMY.dogking.drop >= 10 && C.ENEMY.boss.drop >= 12, '诡石收入上调');
 assert.ok(C.BUILD.tower.dmg >= 11 && C.SHIELD_DAWN_RESTORE >= 0.55);
 const html = fs.readFileSync('index.html','utf8'), sw = fs.readFileSync('sw.js','utf8');
-assert.ok(html.includes('hud-food') && html.includes('v15.0') && sw.includes("VERSION = '15.0'"));
+assert.ok(html.includes('hud-food') && html.includes('v16.0') && sw.includes("VERSION = '16.0'"));
 DL.Game.init(); DL.Game.startGame(true);
 const s = DL.Game.state;
 assert.strictEqual(s.food, 24, '开局粮食24');

@@ -2255,7 +2255,7 @@ DL.Game = {
     if (s.shake > 0) {
       ctx.translate((Math.random() - 0.5) * s.shake * 16, (Math.random() - 0.5) * s.shake * 16);
     }
-    DL.Map.drawGround(ctx, s); if (DL.Map.drawRegions) DL.Map.drawRegions(ctx, s);
+    DL.Map.drawGround(ctx, s); if (DL.Map.drawTerrain) DL.Map.drawTerrain(ctx, s); if (DL.Map.drawRegions) DL.Map.drawRegions(ctx, s);
     DL.Map.drawDecor(ctx, s);
     DL.Map.drawCamp(ctx, s);
     DL.Base.drawSlots(ctx, s);

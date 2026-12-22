@@ -887,10 +887,230 @@ DL.Map = {
 
   // 地面：古代荒原（干裂黄土 + 残雪 + 枯草 + 石砾，全部程序绘制）
   // 白天是灰蒙蒙的"伪白天"（土黄灰褐）；入夜压暗偏墨夜蓝，暖光只剩诡火
+  // v16 真实地貌层：山脉/河流/森林/荒原/海岸/农田/峡谷，静态烘焙离屏画布，
+  // 每帧只贴视口（半分辨率 2400×2200，手机不掉帧）。高度感=峰体明暗面+投影+等高线。
+  _terrainCanvas: null,
+  _bakeTerrain: function () {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    var C = DL.CONFIG, S = 0.8; // 效果拉满：近全分辨率烘焙（iOS canvas 上限内）
+    var cv = document.createElement('canvas');
+    cv.width = C.WORLD_W * S; cv.height = C.WORLD_H * S;
+    var x = cv.getContext('2d'); if (!x) return null;
+    x.scale(S, S);
+    var seed = 20261222;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    function rr(a, b) { return a + rnd() * (b - a); }
+    function ell(cx, cy, rx, ry, col) { x.fillStyle = col; x.beginPath(); x.ellipse(cx, cy, rx, ry, rr(0, 3), 0, 6.29); x.fill(); }
+    function band(y0, y1, col, wob) { // 不规则边界色带（非直尺矩形）
+      x.fillStyle = col; x.beginPath(); x.moveTo(0, y0 + Math.sin(0) * wob);
+      for (var px = 0; px <= 4800; px += 160) x.lineTo(px, y0 + Math.sin(px * 0.004 + y0) * wob + Math.sin(px * 0.013) * wob * 0.4);
+      x.lineTo(4800, y1); x.lineTo(0, y1); x.closePath(); x.fill();
+    }
+    // —— 基底分区（自北向南小说骨架）——
+    band(0, 4400, '#4a4638', 0);                       // 荒原底
+    band(1780, 4400, '#33513a', 46);                   // 江南以南绿意
+    band(2550, 4400, '#5c5a38', 40);                   // 关西/关东平原
+    band(3480, 4400, '#4e5638', 36);                   // 关东草原
+    // 大色斑驳（土丘/草甸明暗）
+    for (var i = 0; i < 300; i++) {
+      var bx = rr(560, 4300), by = rr(280, 4380);
+      var tone = by < 1650 ? (rnd() < 0.5 ? 'rgba(122,96,58,0.16)' : 'rgba(52,46,36,0.18)')
+        : by < 2550 ? (rnd() < 0.5 ? 'rgba(70,110,66,0.20)' : 'rgba(28,48,34,0.22)')
+        : (rnd() < 0.5 ? 'rgba(140,128,72,0.15)' : 'rgba(66,72,42,0.18)');
+      ell(bx, by, rr(50, 190), rr(22, 70), tone);
+    }
+    // —— 北海：深水渐变+浪纹+泡沫海岸线+沙滩 ——
+    var sea = x.createLinearGradient(0, 0, 0, 330);
+    sea.addColorStop(0, '#0d2c44'); sea.addColorStop(0.75, '#17455e'); sea.addColorStop(1, '#2a6472');
+    x.fillStyle = sea; x.beginPath(); x.moveTo(0, 0); x.lineTo(4800, 0);
+    for (var cx2 = 4800; cx2 >= 0; cx2 -= 120) x.lineTo(cx2, 292 + Math.sin(cx2 * 0.005) * 26 + Math.sin(cx2 * 0.017) * 9);
+    x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(210,230,235,0.20)'; x.lineWidth = 2;
+    for (i = 0; i < 130; i++) { var wx = rr(0, 4750), wy = rr(14, 262); x.beginPath(); x.arc(wx, wy, rr(14, 42), 0.15, 2.6); x.stroke(); }
+    x.strokeStyle = 'rgba(235,242,240,0.55)'; x.lineWidth = 5; x.beginPath();
+    for (cx2 = 0; cx2 <= 4800; cx2 += 120) { var fy = 296 + Math.sin(cx2 * 0.005) * 26 + Math.sin(cx2 * 0.017) * 9; cx2 === 0 ? x.moveTo(cx2, fy) : x.lineTo(cx2, fy); }
+    x.stroke();
+    x.strokeStyle = 'rgba(196,172,128,0.5)'; x.lineWidth = 20; x.beginPath();
+    for (cx2 = 0; cx2 <= 4800; cx2 += 120) { var sy2 = 316 + Math.sin(cx2 * 0.005) * 26; cx2 === 0 ? x.moveTo(cx2, sy2) : x.lineTo(cx2, sy2); }
+    x.stroke();
+    // —— 江北荒原：裂纹/沙丘弧/干河床/岩丘投影 ——
+    x.strokeStyle = 'rgba(34,26,16,0.4)'; x.lineWidth = 1.6;
+    for (i = 0; i < 260; i++) {
+      var kx = rr(600, 4250), ky = rr(330, 1640), ka = rr(0, 6.28);
+      x.beginPath(); x.moveTo(kx, ky);
+      for (var j = 0; j < 4; j++) { ka += rr(-0.8, 0.8); kx += Math.cos(ka) * rr(18, 46); ky += Math.sin(ka) * rr(10, 26); x.lineTo(kx, ky); }
+      x.stroke();
+    }
+    x.strokeStyle = 'rgba(168,138,88,0.35)'; x.lineWidth = 3;
+    for (i = 0; i < 42; i++) { x.beginPath(); x.arc(rr(650, 4200), rr(360, 1620), rr(30, 95), rr(0, 3), rr(3.4, 5.6)); x.stroke(); }
+    x.strokeStyle = 'rgba(96,84,64,0.55)'; x.lineWidth = 15; x.lineCap = 'round';
+    [[900, 420, 1500, 900, 1250, 1640], [3300, 380, 3050, 950, 3500, 1640]].forEach(function (p) {
+      x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[2], p[3], p[4], p[5]); x.stroke();
+    });
+    for (i = 0; i < 120; i++) { // 岩丘：东南投影+西北受光，高度感
+      var hx = rr(640, 4240), hy = rr(350, 1630), hr = rr(16, 52);
+      ell(hx + hr * 0.35, hy + hr * 0.3, hr, hr * 0.55, 'rgba(20,16,12,0.35)');
+      ell(hx, hy, hr, hr * 0.58, 'rgba(104,92,74,0.55)');
+      ell(hx - hr * 0.25, hy - hr * 0.18, hr * 0.55, hr * 0.3, 'rgba(158,140,108,0.5)');
+    }
+    // —— 大江：蜿蜒河道+沙洲+两岸滩涂+渡口桥 ——
+    function riverPath(off) {
+      x.beginPath();
+      for (var px = 0; px <= 4800; px += 120) {
+        var py = 1715 + Math.sin(px * 0.0016) * 52 + Math.sin(px * 0.005) * 18 + (off || 0);
+        px === 0 ? x.moveTo(px, py) : x.lineTo(px, py);
+      }
+    }
+    x.lineCap = 'round';
+    x.strokeStyle = 'rgba(188,164,118,0.75)'; x.lineWidth = 168; riverPath(0); x.stroke();
+    var rg = x.createLinearGradient(0, 1620, 0, 1810);
+    rg.addColorStop(0, '#2c6a7c'); rg.addColorStop(0.5, '#1d4f66'); rg.addColorStop(1, '#2a6274');
+    x.strokeStyle = rg; x.lineWidth = 132; riverPath(0); x.stroke();
+    x.strokeStyle = 'rgba(190,220,228,0.28)'; x.lineWidth = 3;
+    [-38, -14, 16, 40].forEach(function (o) { riverPath(o); x.stroke(); });
+    for (i = 0; i < 26; i++) ell(rr(700, 4200), 1715 + rr(-42, 42), rr(16, 44), rr(5, 10), 'rgba(198,174,126,0.38)');
+    // 渡口石桥（x≈2050 南下主路）
+    x.fillStyle = '#6a6258'; x.fillRect(2018, 1608, 64, 216);
+    x.fillStyle = '#8a8074'; for (i = 0; i < 7; i++) x.fillRect(2018, 1616 + i * 30, 64, 7);
+    x.fillStyle = 'rgba(255,184,77,0.9)';
+    [[2012, 1620], [2088, 1620], [2012, 1804], [2088, 1804]].forEach(function (p) { x.beginPath(); x.arc(p[0], p[1], 6, 0, 6.29); x.fill(); });
+    // —— 江南绿林：密林树冠（避开丹宗/药王谷/驿站空地）+溪流+竹林 ——
+    var clearings = [[2750, 2150, 190], [3300, 2330, 190], [2050, 2250, 210]];
+    function inClear(px, py) { return clearings.some(function (c) { return (px - c[0]) * (px - c[0]) + (py - c[1]) * (py - c[1]) < c[2] * c[2]; }); }
+    for (i = 0; i < 2700; i++) {
+      var tx = rr(600, 4260), ty = rr(1880, 2540);
+      if (inClear(tx, ty)) continue;
+      if (Math.abs(tx - (2050 + (ty - 1830) * 0.32)) < 78) continue;
+      var tr = rr(9, 24);
+      x.fillStyle='rgba(52,38,24,0.8)'; x.fillRect(tx-2,ty+tr*0.4,4,tr*0.7);
+      ell(tx + 5, ty + 6, tr, tr * 0.8, 'rgba(12,26,16,0.5)');
+      ell(tx, ty, tr, tr * 0.82, ['rgba(36,66,42,0.88)', 'rgba(44,78,46,0.88)', 'rgba(30,58,40,0.88)', 'rgba(54,90,52,0.85)'][i % 4]);
+      ell(tx - tr * 0.28, ty - tr * 0.3, tr * 0.42, tr * 0.3, 'rgba(96,130,84,0.45)');
+    }
+    x.strokeStyle = 'rgba(90,150,160,0.6)'; x.lineWidth = 7;
+    [[1500, 1820, 1900, 2150, 1650, 2540], [3600, 1820, 3350, 2180, 3750, 2540]].forEach(function (p) {
+      x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[2], p[3], p[4], p[5]); x.stroke();
+    });
+    // —— 关西农田：阡陌田块+水渠（站点群遍地农田）——
+    var fieldCols = ['rgba(150,138,72,0.34)', 'rgba(104,128,62,0.34)', 'rgba(172,152,84,0.3)', 'rgba(86,112,58,0.34)', 'rgba(128,118,66,0.3)'];
+    for (var fy2 = 2580; fy2 < 3320; fy2 += 92) for (var fx = 660; fx < 4180; fx += 138) {
+      if (rnd() < 0.16) continue;
+      x.fillStyle = fieldCols[Math.floor(rnd() * 5)];
+      x.fillRect(fx + rr(-14, 10), fy2 + rr(-10, 8), rr(96, 140), rr(62, 88));
+      x.strokeStyle = 'rgba(52,64,40,0.5)'; x.lineWidth = 2; x.strokeRect(fx, fy2, 126, 80);
+      x.strokeStyle = 'rgba(70,96,52,0.35)'; x.lineWidth = 1;
+      for (j = 1; j < 5; j++) { x.beginPath(); x.moveTo(fx + 4, fy2 + j * 16); x.lineTo(fx + 122, fy2 + j * 16); x.stroke(); }
+    }
+    x.strokeStyle = 'rgba(84,140,152,0.65)'; x.lineWidth = 9;
+    x.beginPath(); x.moveTo(700, 2960); x.quadraticCurveTo(2400, 2880, 4200, 3000); x.stroke();
+    // —— 关东草原：草甸+南海岸 ——
+    for (i = 0; i < 900; i++) {
+      var gx = rr(620, 4260), gy = rr(3520, 4280);
+      x.strokeStyle = 'rgba(122,146,84,' + rr(0.25, 0.6) + ')'; x.lineWidth = 2;
+      x.beginPath(); x.moveTo(gx, gy); x.lineTo(gx + rr(-5, 5), gy - rr(8, 18)); x.stroke();
+    }
+    var sea2 = x.createLinearGradient(0, 4280, 0, 4400);
+    sea2.addColorStop(0, '#2a6472'); sea2.addColorStop(1, '#123a52');
+    x.fillStyle = sea2; x.beginPath(); x.moveTo(0, 4400); x.lineTo(4800, 4400);
+    for (cx2 = 4800; cx2 >= 0; cx2 -= 120) x.lineTo(cx2, 4312 + Math.sin(cx2 * 0.006) * 20);
+    x.closePath(); x.fill();
+    // —— 江西山脉（西）：层叠山脊+雪峰+谷影，天然屏障 ——
+    function peak(px, py, w, h, snow) {
+      x.fillStyle = 'rgba(16,14,18,0.45)';
+      x.beginPath(); x.moveTo(px - w * 0.4, py + 8); x.lineTo(px + w * 0.75, py + 14); x.lineTo(px + w * 0.5, py); x.closePath(); x.fill();
+      x.fillStyle = '#4a4238'; // 背光面（东）
+      x.beginPath(); x.moveTo(px, py - h); x.lineTo(px + w * 0.55, py); x.lineTo(px, py); x.closePath(); x.fill();
+      x.fillStyle = '#6e6252'; // 受光面（西）
+      x.beginPath(); x.moveTo(px, py - h); x.lineTo(px - w * 0.55, py); x.lineTo(px, py); x.closePath(); x.fill();
+      x.strokeStyle = 'rgba(20,22,28,0.5)'; x.lineWidth = 2;
+      x.beginPath(); x.moveTo(px, py - h); x.lineTo(px - w * 0.18, py - h * 0.45); x.lineTo(px - w * 0.34, py); x.stroke();
+      x.beginPath(); x.moveTo(px, py - h); x.lineTo(px + w * 0.14, py - h * 0.5); x.lineTo(px + w * 0.3, py); x.stroke();
+      x.strokeStyle = 'rgba(230,220,200,0.28)'; x.lineWidth = 1.4;
+      x.beginPath(); x.moveTo(px, py - h); x.lineTo(px - w * 0.3, py - h * 0.25); x.stroke();
+      if (snow) {
+        x.fillStyle = 'rgba(228,236,242,0.92)';
+        x.beginPath(); x.moveTo(px, py - h); x.lineTo(px - w * 0.17, py - h * 0.72); x.lineTo(px - w * 0.05, py - h * 0.78);
+        x.lineTo(px + w * 0.03, py - h * 0.7); x.lineTo(px + w * 0.16, py - h * 0.74); x.closePath(); x.fill();
+      }
+    }
+    for (var row = 0; row < 4; row++) {
+      for (var py2 = 420 + row * 60; py2 < 4360; py2 += rr(150, 230)) {
+        if (py2 > 1560 && py2 < 1900) continue;
+        peak(90 + row * 145 + rr(-36, 36), py2, rr(210, 330) - row * 26, rr(150, 260) - row * 22, row < 2 && rnd() < 0.75);
+      }
+    }
+    // 东大陆腹地：暗雾丘陵
+    for (i = 0; i < 60; i++) peak(rr(4300, 4740), rr(420, 4300), rr(150, 260), rr(90, 180), false);
+    ell(4520, 1500, 190, 90, 'rgba(10,8,16,0.55)'); // 黄泉口峡谷深影
+    // —— 无名山：孤峰+等高线（江北荒原，非山脉）——
+    x.strokeStyle = 'rgba(70,60,44,0.5)'; x.lineWidth = 2;
+    for (i = 1; i <= 4; i++) { x.beginPath(); x.ellipse(2920, 1290, i * 62, i * 40, 0, 0, 6.29); x.stroke(); }
+    peak(2920, 1330, 330, 300, true); peak(2780, 1345, 200, 180, false); peak(3065, 1345, 210, 195, false);
+    // —— 镇诡关：峡谷峭壁+237km关墙+烽火台+关门 ——
+    for (i = 0; i < 34; i++) { var zx = rr(640, 4200); if (Math.abs(zx - 2400) < 260) continue; peak(zx, rr(3340, 3400), rr(110, 240), rr(60, 145), false); }
+    for (i = 0; i < 34; i++) { var zx2 = rr(640, 4200); if (Math.abs(zx2 - 2400) < 260) continue; peak(zx2, rr(3460, 3520), rr(110, 240), rr(55, 130), false); }
+    x.fillStyle = '#4c4438'; x.fillRect(620, 3398, 3600, 34);
+    x.fillStyle = '#6a5f4c'; x.fillRect(620, 3398, 3600, 9);
+    x.fillStyle = 'rgba(18,14,10,0.5)'; x.fillRect(620, 3424, 3600, 8);
+    for (var tx2 = 700; tx2 < 4200; tx2 += 290) {
+      if (Math.abs(tx2 - 2400) < 170) continue; // 关门缺口
+      x.fillStyle = '#5a5040'; x.fillRect(tx2 - 26, 3372, 52, 62);
+      x.fillStyle = '#776a52'; x.fillRect(tx2 - 32, 3362, 64, 13);
+      x.fillStyle = 'rgba(255,140,60,0.85)'; x.beginPath(); x.arc(tx2, 3356, 6, 0, 6.29); x.fill();
+    }
+    x.fillStyle = '#2e2a22'; x.fillRect(2336, 3388, 128, 48); // 关门洞
+    x.fillStyle = '#776a52'; x.fillRect(2318, 3368, 164, 16);
+    // —— 官道：71号站南下渡江→江南→镇诡关门；东去江北城 ——
+    x.strokeStyle = 'rgba(198,172,126,0.6)'; x.lineWidth = 17; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(2050, 900); x.quadraticCurveTo(2020, 1300, 2050, 1620); x.stroke();
+    x.beginPath(); x.moveTo(2050, 1830); x.quadraticCurveTo(2100, 2400, 2280, 3000); x.quadraticCurveTo(2360, 3250, 2400, 3390); x.stroke();
+    x.beginPath(); x.moveTo(2400, 3450); x.quadraticCurveTo(2350, 3850, 2050, 4200); x.stroke();
+    x.beginPath(); x.moveTo(2120, 880); x.quadraticCurveTo(2900, 760, 3880, 960); x.stroke();
+    x.strokeStyle = 'rgba(90,72,48,0.45)'; x.lineWidth = 2; x.setLineDash([4, 16]);
+    x.beginPath(); x.moveTo(2050, 900); x.quadraticCurveTo(2020, 1300, 2050, 1620); x.stroke(); x.setLineDash([]);
+    for (i = 0; i < 9000; i++) {
+      x.fillStyle = rnd() < 0.5 ? 'rgba(255,244,220,0.05)' : 'rgba(10,10,12,0.06)';
+      x.fillRect(rr(0, 4800), rr(0, 4400), rr(1, 3), rr(1, 3));
+    }
+    // 营地空地（夯土，不被地貌盖住建筑）
+    ell(C.CORE_X, C.CORE_Y, 330, 305, 'rgba(92,78,56,0.5)');
+    ell(C.CORE_X, C.CORE_Y, 290, 268, 'rgba(104,88,62,0.45)');
+    this._terrainCanvas = cv;
+    return cv;
+  },
+  _terrainTiles: null,
+  drawTerrain: function (ctx, state) {
+    var C = DL.CONFIG, nb = state.nightBlend || 0;
+    var src = this._terrainCanvas || this._bakeTerrain();
+    if (!src || typeof document === 'undefined') return;
+    if (!this._terrainTiles) this._terrainTiles = new Map();
+    var vx = 0, vy = 0, vw = C.WORLD_W, vh = C.WORLD_H;
+    if (DL.Game && DL.Game.view && DL.Game.view.cssScale) {
+      var v = DL.Game.view;
+      vx = Math.max(0, -v.cssOx / v.cssScale - 80); vy = Math.max(0, -v.cssOy / v.cssScale - 80);
+      vw = Math.min(C.WORLD_W - vx, v.w / v.cssScale + 160);
+      vh = Math.min(C.WORLD_H - vy, v.h / v.cssScale + 160);
+    }
+    var T = 800;
+    ctx.save(); ctx.globalAlpha = 0.96 - nb * 0.12;
+    for (var ty = Math.floor(vy / T) * T; ty < vy + vh; ty += T) {
+      for (var tx = Math.floor(vx / T) * T; tx < vx + vw; tx += T) {
+        var key = tx + ',' + ty, tile = this._terrainTiles.get(key);
+        if (tile) { this._terrainTiles.delete(key); this._terrainTiles.set(key, tile); }
+        else {
+          tile = document.createElement('canvas'); tile.width = T * 0.8; tile.height = T * 0.8;
+          tile.getContext('2d').drawImage(src, tx * 0.8, ty * 0.8, T * 0.8, T * 0.8, 0, 0, T * 0.8, T * 0.8);
+          this._terrainTiles.set(key, tile);
+          if (this._terrainTiles.size > 24) this._terrainTiles.delete(this._terrainTiles.keys().next().value);
+        }
+        ctx.drawImage(tile, tx, ty, T + 1, T + 1);
+      }
+    }
+    ctx.restore();
+  },
   drawRegions: function (ctx, state) {
     var C = DL.CONFIG, nb = state.nightBlend || 0;
     (C.REGIONS || []).forEach(function (r) {
-      ctx.fillStyle = r.color; ctx.fillRect(620, r.y0, 3600, r.y1 - r.y0);
       ctx.strokeStyle = 'rgba(214,174,92,' + (0.20 - nb * 0.08) + ')'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(620, r.y1); ctx.lineTo(4220, r.y1); ctx.stroke();
       ctx.font = '700 34px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -898,8 +1118,6 @@ DL.Map = {
       ctx.fillText(r.name, r.labelX, r.labelY);
     });
     // 江西山脉（西）/大陆腹地（东）竖带
-    ctx.fillStyle = 'rgba(34,40,48,0.42)'; ctx.fillRect(0, 300, 620, 4100);
-    ctx.fillStyle = 'rgba(40,30,52,0.34)'; ctx.fillRect(4220, 300, 580, 4100);
     ctx.save(); ctx.translate(310, 2200); ctx.rotate(-Math.PI / 2);
     ctx.font = '700 34px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(231,238,242,0.34)'; ctx.fillText('江 西 山 脉', 0, 0); ctx.restore();
     ctx.save(); ctx.translate(4510, 2200); ctx.rotate(Math.PI / 2);
