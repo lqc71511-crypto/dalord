@@ -54,6 +54,8 @@ DL.UI = {
         card.addEventListener('click', function () {
           DL.UI.unlockAudio();
           DL.Game.selectBuild(card.getAttribute('data-build'));
+          var bl = document.getElementById('build-list');
+          if (bl) bl.classList.add('hidden');
         });
       })(cards[i]);
     }
@@ -64,7 +66,7 @@ DL.UI = {
     this.els.btnMute.addEventListener('click', function () {
       DL.UI.unlockAudio();
       var m = DL.Audio.toggleMute();
-      DL.UI.els.btnMute.textContent = m ? '×' : '♪';
+      DL.UI.els.btnMute.textContent = m ? '× 静音' : '♪ 声音';
     });
     // 设置面板：标题页 + 游戏内两个入口
     ['btn-settings', 'btn-settings-title'].forEach(function (bid) {
@@ -109,7 +111,7 @@ DL.UI = {
     if (this.els.settingsMute) this.els.settingsMute.addEventListener('click', function () {
       DL.UI.unlockAudio();
       var m = DL.Audio.toggleMute();
-      DL.UI.els.btnMute.textContent = m ? '×' : '♪';
+      DL.UI.els.btnMute.textContent = m ? '× 静音' : '♪ 声音';
       DL.UI.refreshSettings();
     });
     // 画质档位（v10.4 两档）：高画质 ⇄ 流畅画质，切换即时应用到 2D/3D 渲染并持久化
@@ -169,8 +171,12 @@ DL.UI = {
       document.body.classList.toggle('phase-day', day);
     }
     var sky = DL.Map.skyPhase(state);
-    e.phase.textContent = sky.icon + ' ' + sky.label;
-    e.phase.className = 'phase-tag ' + (day ? 'day' : 'night');
+    // v10.6 时钟只要图案：时钟下方只留天气小图标，点它看时段+天气详情
+    if (e.phase) {
+      var wIco = state.weather ? state.weather.icon : sky.icon;
+      if (this._last.phaseIco !== wIco) { this._last.phaseIco = wIco; e.phase.textContent = wIco; }
+      e.phase.title = sky.label + (state.weather ? ' · ' + state.weather.name : '');
+    }
     // v7 章节目标：跟着原著一步步推进，给玩家明确核心目标
     if (e.goal && C.CHAPTERS) {
       var ch = C.CHAPTERS[state.chapter || 0];
@@ -185,14 +191,14 @@ DL.UI = {
 
     var prog, clockMins = 720;
     if (day) {
-      // HUD 显示游戏时钟（06:00–18:00），进度条为白天流逝比例
       clockMins = DL.Game.clockMinutes(state);
       this._set('timer', e.timer, DL.Game.formatClock(clockMins));
+      if (e.timer && e.timer.classList) e.timer.classList.add('hidden');
       prog = 1 - state.dayTimer / C.DAY_DURATION;
     } else if (state.wave) {
-      // 剩余 = 还没刷出的 + 场上活着的；进度条 = 已击退比例
       var remain = Math.max(0, state.wave.total - state.wave.spawned) + state.enemies.length;
-      this._set('timer', e.timer, '诡物剩余 ' + remain + '/' + state.wave.total);
+      this._set('timer', e.timer, '👹 ' + remain + '/' + state.wave.total);
+      if (e.timer && e.timer.classList) e.timer.classList.remove('hidden');
       prog = state.wave.total ? 1 - remain / state.wave.total : 0;
     } else { prog = 0; }
     // 当前行动与预计消耗时间（赶路/采集）
@@ -205,7 +211,7 @@ DL.UI = {
         if (e.btnCancelAction) e.btnCancelAction.classList.toggle('hidden', !at);
       }
     }
-    e.bar.style.width = Math.max(0, Math.min(100, prog * 100)) + '%';
+    if (e.bar) e.bar.style.width = Math.max(0, Math.min(100, prog * 100)) + '%';
 
     // 圆形钟表：太阳在轨道顶、月亮在底，整组绕盘心 (36,36) 顺时针转。
     // 白天角度 = (clockMinutes - 720) / 4：06:00→-90° 太阳左地平、
@@ -226,16 +232,18 @@ DL.UI = {
 
     // 诡火血条
     var ratio = Math.max(0, state.coreHp / state.coreMax);
-    this._set('core', e.core, Math.ceil(state.coreHp) + ' / ' + state.coreMax);
-    e.coreFill.style.width = (ratio * 100) + '%';
-    e.coreFill.className = ratio < 0.3 ? 'low' : (ratio < 0.6 ? 'mid' : '');
+    if (e.core) this._set('core', e.core, Math.ceil(state.coreHp) + ' / ' + state.coreMax);
+    if (e.coreFill) {
+      e.coreFill.style.width = (ratio * 100) + '%';
+      e.coreFill.className = ratio < 0.3 ? 'low' : (ratio < 0.6 ? 'mid' : '');
+    }
 
     // 庇护罩血条（诡物先攻罩，罩破才进营）
-    if (e.shield && e.shieldFill) {
+    if (e.shieldFill) {
       var sMax = state.shieldMax || C.SHIELD_MAX_HP;
       var sHp = Math.max(0, state.shieldHp || 0);
       var sRatio = Math.max(0, Math.min(1, sHp / sMax));
-      this._set('shield', e.shield, sHp <= 0 ? '已破！' : Math.ceil(sHp) + ' / ' + sMax);
+      if (e.shield) this._set('shield', e.shield, sHp <= 0 ? '已破！' : Math.ceil(sHp) + ' / ' + sMax);
       e.shieldFill.style.width = (sRatio * 100) + '%';
       e.shieldFill.className = sRatio < 0.3 ? 'low' : (sRatio < 0.6 ? 'mid' : '');
       if (e.shieldChip) e.shieldChip.classList.toggle('broken', sHp <= 0);
@@ -265,6 +273,7 @@ DL.UI = {
   },
 
   _set: function (key, el, val) {
+    if (!el) return;
     if (this._last[key] === val) return;
     this._last[key] = val;
     el.textContent = val;
@@ -287,7 +296,7 @@ DL.UI = {
       var flv = DL.Base.fireLv(state), wlv = DL.Base.wallLv(state);
       name = '诡火祭坛'; level = '诡火 ' + flv + ' 级';
       ratio = Math.max(0, state.coreHp / state.coreMax);
-      rows = [['诡火', Math.ceil(state.coreHp) + ' / ' + state.coreMax + ' · ' + flv + '级'],
+      rows = [['站点', '71号站 · ' + DL.CAMP_TIERS[state.campTier || 1].name], ['诡火', Math.ceil(state.coreHp) + ' / ' + state.coreMax + ' · ' + flv + '级'],
         ['安全区', '直径 ' + DL.FIRE.DIAMETER[flv] + 'm · 震慑 -' + Math.round(((flv - 1) * DL.FIRE.DETER_PER_LV + DL.Base.fireDirCount(state, 'deter') * 0.06) * 100) + '% 移速'],
         ['庇护罩', Math.ceil(state.shieldHp || 0) + ' / ' + (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)],
         ['环状城墙', wlv ? (wlv + '级 · ' + Math.ceil(state.wallHp || 0) + ' / ' + state.wallMaxHp +
@@ -516,10 +525,80 @@ DL.UI = {
     setTimeout(function () { el.parentNode.classList.remove('bump'); }, 160);
   },
 
-  // ---------- 诡物图鉴 ----------
+  // ---------- 图鉴（v10.6 六页签：教学/怪物/种子/蓝图/武器/科技） ----------
+  CODEX_TABS: [['teach', '教学'], ['monster', '怪物'], ['seed', '种子'],
+    ['blueprint', '蓝图'], ['weapon', '武器'], ['tech', '科技']],
+  _codexTab: 'monster',
+  _renderCodexTabs: function (state) {
+    var box = document.getElementById('codex-tabs');
+    if (!box) return;
+    var self = this;
+    box.innerHTML = this.CODEX_TABS.map(function (t) {
+      return '<button class="codex-tab' + (self._codexTab === t[0] ? ' sel' : '') +
+        '" data-tab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    var tabs = box.querySelectorAll ? box.querySelectorAll('.codex-tab') : [];
+    for (var i = 0; i < tabs.length; i++) {
+      (function (tab) {
+        tab.addEventListener('click', function () {
+          self._codexTab = tab.getAttribute('data-tab');
+          DL.Audio.click();
+          self.showCodex(state);
+        });
+      })(tabs[i]);
+    }
+  },
+  _codexPageHtml: function (state) {
+    var tab = this._codexTab;
+    if (tab === 'teach') return '<div class="codex-doc">' +
+      '<p><b>白天布防</b>：点地面移动，点树/石头/物资箱采集；点右下「建造」打开建筑列表，选建筑后在火光范围内点空地放置。点建筑可升级/切索敌。</p>' +
+      '<p><b>诡火与城墙</b>：点中央诡火看站点信息、升级诡火（三选一方向）、用诡石打造环状城墙、管理居民（精进/自愿燃命）。</p>' +
+      '<p><b>夜里守城</b>：诡物先扑庇护罩，罩破才进营。Q / 燃火斩按钮放技能；守满 7 夜通关第一章。</p>' +
+      '<p><b>基地</b>：右下基地图点开：进入站点（3D 走动）、居民、添薪、存档、设置。左上时钟看时段，点天气图标看详情；右上小地图点哪镜头去哪。</p></div>';
+    if (tab === 'seed') return '<div class="codex-doc">' +
+      '<p>🌱 <b>农田种子</b>：建造农田后黎明自动收获木材/粮秣（+9 木），是营地自给的根基。</p>' +
+      '<p>🌿 <b>天材地宝</b>（诡草 / 七星草）：祭塔击杀有概率产出，诡火升 7 级必需。</p>' +
+      '<p class="codex-soon">更多作物种子（耐寒麦、火纹椒…）尚未实装，后续版本开放。</p></div>';
+    if (tab === 'blueprint') {
+      var rows = Object.keys(DL.CONFIG.BUILD).filter(function (k) {
+        return DL.CONFIG.BUILD[k].blueprint;
+      }).map(function (k) {
+        var cfg = DL.CONFIG.BUILD[k];
+        var got = DL.Base.isBlueprintUnlocked(state, k);
+        var bp = DL.CONFIG.BLUEPRINTS[cfg.blueprint];
+        return '<p>' + (got ? '📜' : '🔒') + ' <b>' + cfg.name + '</b> · ' +
+          (got ? '已解锁，可在建筑列表建造' : '未解锁：' + (bp ? bp.desc : '')) + '</p>';
+      }).join('');
+      return '<div class="codex-doc">' + (rows || '<p>暂无蓝图建筑。</p>') + '</div>';
+    }
+    if (tab === 'weapon') return '<div class="codex-doc">' +
+      '<p>🔥 <b>燃火斩</b>：夜里主动技能（Q），对前方诡物造成范围伤害，连杀有奖励。</p>' +
+      '<p>🦷 <b>犬王獠牙</b>：击杀精英尸犬王·獠掉落的装备。</p>' +
+      '<p>🏹 <b>箭塔床弩</b>：自动索敌（最近/精英优先/残血收割），点塔切换。</p>' +
+      '<p class="codex-soon">领主武器锻造尚未实装，后续版本开放。</p></div>';
+    if (tab === 'tech') {
+      var tier = DL.CAMP_TIERS[state.campTier || 1];
+      return '<div class="codex-doc">' +
+        '<p>🏕 <b>营地等级</b>：' + tier.name + '（扩建营地在建筑列表，孤站→营地→村落→城池→巨城）。</p>' +
+        '<p>🔥 <b>诡火方向</b>：每次升级三选一（降炮塔消耗/增强震慑/农作物速熟/护罩坚韧/诡火旺盛/炮塔增伤）。</p>' +
+        '<p>🧱 <b>城墙质变</b>：3 级荆棘反甲 · 4 级诡血纹路 · 5 级禁飞（原著）。</p>' +
+        '<p class="codex-soon">独立科技树尚未实装，现以诡火方向+营地扩建代替。</p></div>';
+    }
+    return '';
+  },
   showCodex: function (state) {
     var e = this.els;
     if (!e.codexOverlay) return;
+    this._renderCodexTabs(state);
+    var page = document.getElementById('codex-page');
+    var isMonster = this._codexTab === 'monster';
+    if (page) {
+      page.innerHTML = isMonster ? '' : this._codexPageHtml(state);
+      page.classList.toggle('hidden', isMonster);
+    }
+    if (e.codexGrid) e.codexGrid.classList.toggle('hidden', !isMonster);
+    if (e.codexDetail) e.codexDetail.classList.toggle('hidden', !isMonster);
+    if (!isMonster) { e.codexOverlay.classList.remove('hidden'); return; }
     var codex = (state && state.codex) || {};
     var unlocked = DL.CODEX.filter(function (c) { return codex[c.type]; }).length;
     if (e.codexProgress) e.codexProgress.textContent = '已解锁 ' + unlocked + ' / ' + DL.CODEX.length + '（击杀解锁）';
@@ -702,7 +781,7 @@ DL.UI = {
     if (e.volBgmVal) e.volBgmVal.textContent = Math.round(v.bgm * 100) + '%';
     if (e.volSfxVal) e.volSfxVal.textContent = Math.round(v.sfx * 100) + '%';
     if (e.settingsMute) e.settingsMute.textContent = '静音：' + (v.muted ? '开' : '关');
-    if (e.btnMute) e.btnMute.textContent = v.muted ? '×' : '♪';
+    if (e.btnMute) e.btnMute.textContent = v.muted ? '× 静音' : '♪ 声音';
     if (e.settingsQuality && DL.Quality) e.settingsQuality.textContent = '画质：' + DL.QUALITY[DL.Quality.level()].name;
     if (e.settingsFps && DL.Perf) e.settingsFps.textContent = '帧率显示：' + (DL.Perf.hud() ? '开' : '关');
     if (e.settingsBuild3d && DL.Build3D) e.settingsBuild3d.textContent = '3D 建筑：' + (DL.Build3D.isEnabled() ? '开' : '关');

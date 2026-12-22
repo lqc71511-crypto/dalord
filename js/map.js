@@ -110,13 +110,18 @@ DL.Map = {
     ctx.strokeStyle = 'rgba(120,100,70,0.18)'; ctx.lineWidth = 1;
     for (var gx = 0; gx <= 4; gx++) { ctx.beginPath(); ctx.moveTo(gx * W / 4, 0); ctx.lineTo(gx * W / 4, H); ctx.stroke(); }
     for (var gy = 0; gy <= 3; gy++) { ctx.beginPath(); ctx.moveTo(0, gy * H / 3); ctx.lineTo(W, gy * H / 3); ctx.stroke(); }
-    // 视野框（当前镜头看到的世界范围）
+    // 视野框（当前镜头看到的世界范围）：平滑插值，镜头跟随的微抖不传到小地图
     if (DL.Game && DL.Game.view && DL.Game.view.cssScale) {
       var v = DL.Game.view;
-      var vx0 = Math.max(0, -v.cssOx / v.cssScale), vy0 = Math.max(0, -v.cssOy / v.cssScale);
-      var vw = v.w / v.cssScale, vh = v.h / v.cssScale;
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
-      ctx.strokeRect(vx0 * sx, vy0 * sy, vw * sx, vh * sy);
+      var tx = Math.max(0, -v.cssOx / v.cssScale) * sx, ty = Math.max(0, -v.cssOy / v.cssScale) * sy;
+      var tw = v.w / v.cssScale * sx, th = v.h / v.cssScale * sy;
+      var mv = this._mmView;
+      if (!mv) mv = this._mmView = { x: tx, y: ty, w: tw, h: th };
+      var mk = 0.35;
+      mv.x += (tx - mv.x) * mk; mv.y += (ty - mv.y) * mk;
+      mv.w += (tw - mv.w) * mk; mv.h += (th - mv.h) * mk;
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1;
+      ctx.strokeRect(mv.x, mv.y, mv.w, mv.h);
     }
     // 庇护罩范围
     var shieldR = DL.Base.shieldRadius(state);
@@ -2152,6 +2157,8 @@ DL.Map = {
     var known = state.stations || {};
     for (var i = 0; i < list.length; i++) {
       var st = list[i];
+      // v10.6 本站不画石碑/名称牌：诡火本体即标识，站点信息点诡火浮现
+      if (st.home) continue;
       var open = (st.tier || 1) <= Math.max(1, (state.campTier || 1) + 1);
       var cur = state.currentStation === st.id;
       var visited = !!known[st.id];

@@ -22,7 +22,68 @@ DL.Game = {
 
     DL.UI.init();
     var btnCamp = document.getElementById('btn-camp');
-    if (btnCamp) btnCamp.addEventListener('click', function () { DL.UI.unlockAudio(); self.enterCamp(); });
+    if (btnCamp) btnCamp.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var bp0 = document.getElementById('base-panel');
+      if (bp0) bp0.classList.add('hidden');
+      self.enterCamp();
+    });
+    // v10.6 精简界面：建造列表 / 基地面板点开才出现
+    var togglePanel = function (id, otherId) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var willShow = el.classList.contains('hidden');
+      el.classList.toggle('hidden', !willShow);
+      if (willShow && otherId) {
+        var o = document.getElementById(otherId);
+        if (o) o.classList.add('hidden');
+      }
+      DL.Audio.click();
+    };
+    var btnBuildOpen = document.getElementById('btn-build-open');
+    if (btnBuildOpen) btnBuildOpen.addEventListener('click', function () {
+      DL.UI.unlockAudio(); togglePanel('build-list', 'base-panel');
+    });
+    var blClose = document.getElementById('build-list-close');
+    if (blClose) blClose.addEventListener('click', function () {
+      document.getElementById('build-list').classList.add('hidden');
+    });
+    var btnBase = document.getElementById('btn-base');
+    if (btnBase) btnBase.addEventListener('click', function () {
+      DL.UI.unlockAudio(); togglePanel('base-panel', 'build-list');
+    });
+    var baseClose = document.getElementById('base-close');
+    if (baseClose) baseClose.addEventListener('click', function () {
+      document.getElementById('base-panel').classList.add('hidden');
+    });
+    var btnRes = document.getElementById('btn-base-residents');
+    if (btnRes) btnRes.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      document.getElementById('base-panel').classList.add('hidden');
+      if (self.state) {
+        self.state.selBuilding = 'core';
+        self.state._residentOpen = true;
+        DL.UI._last.bpSig = '';
+        self._focusCamp();
+      }
+    });
+    var btnRepair = document.getElementById('btn-base-repair');
+    if (btnRepair) btnRepair.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      document.getElementById('base-panel').classList.add('hidden');
+      self.selectBuild('repair');
+    });
+    var btnBaseLand = document.getElementById('btn-base-landscape');
+    if (btnBaseLand) btnBaseLand.addEventListener('click', function () { self.enterLandscape(); });
+    // 基地小图：用 GPT 画的诡火祭坛素材（内嵌 data URI，零下载）
+    var baseThumb = document.getElementById('base-thumb');
+    if (baseThumb && DL.Assets && DL.Assets.LIST && DL.Assets.LIST.altar) {
+      baseThumb.src = DL.Assets.LIST.altar;
+      baseThumb.onload = function () {
+        var fb = document.querySelector('.base-thumb-fallback');
+        if (fb) fb.style.display = 'none';
+      };
+    }
     var btnCampExit = document.getElementById('btn-camp-exit');
     if (btnCampExit) btnCampExit.addEventListener('click', function () { DL.UI.unlockAudio(); self.exitCamp(); DL.Audio.click(); });
     var btnCampNight = document.getElementById('btn-camp-night');
@@ -130,10 +191,9 @@ DL.Game = {
       var C = DL.CONFIG;
       var wx = fx * C.WORLD_W, wy = fy * C.WORLD_H;
       var v = self.view, sc = v.baseCssScale * self.camZoom;
-      self.camOx = v.w / 2 - wx * sc;
-      self.camOy = v.h / 2 - wy * sc;
-      self.camFollowPause = 2.5;
-      self._clampCamera();
+      // v10.6 平滑滑过去，不瞬移、不乱滑动；停留 6 秒再回跟随
+      self._camTween = { ox: v.w / 2 - wx * sc, oy: v.h / 2 - wy * sc };
+      self.camFollowPause = 6;
       DL.Audio.click();
     });
     this.refreshSaveUI();
@@ -199,6 +259,16 @@ DL.Game = {
   followPlayer: function (dt) {
     var s = this.state, v = this.view;
     if (!s || !v || !v.baseCssScale || s.view === '3d') return;
+    if (this._camTween) {
+      var kt = Math.min(1, dt * 4.5);
+      this.camOx += (this._camTween.ox - this.camOx) * kt;
+      this.camOy += (this._camTween.oy - this.camOy) * kt;
+      if (Math.abs(this._camTween.ox - this.camOx) < 1.5 &&
+          Math.abs(this._camTween.oy - this.camOy) < 1.5) this._camTween = null;
+      this._clampCamera();
+      if (this.camFollowPause > 0) this.camFollowPause -= dt;
+      return;
+    }
     if (!this.camFollow) return;
     if (this.camFollowPause > 0) { this.camFollowPause -= dt; return; }
     var sc = v.baseCssScale * this.camZoom;
@@ -1196,7 +1266,7 @@ DL.Game = {
       // 构建失败时清理可能已创建的半初始化状态，允许下次重试
       try { DL.Camp3D.exit(); } catch (e2) {}
       DL.Camp3D.built = false;
-      DL.UI.toast(s, '3D 营地未能启动（' + (e && e.message ? e.message : '渲染异常') + '），再点一次「入城走走」重试');
+      DL.UI.toast(s, '3D 营地未能启动（' + (e && e.message ? e.message : '渲染异常') + '），再点一次「进入站点」重试');
       return false;
     }
     s.view = '3d';
@@ -1631,12 +1701,12 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【站点传送】江北荒原上还散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟等传送石阵，走近点它会黑屏过场并先预加载地形贴图，抵达后那片荒原的资源与探索点重新生成。镜头跟随你滚动探索，右上角小地图显示全图与所有站点（点它可跳到任意位置），点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你传送到了其它站点，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v10.5 居民与光照】精进/燃命不再固定弹窗：点诡火祭坛→「居民」面板，自己选人精进或自愿燃命（二次确认）；场景光照随清晨/上午/中午/下午/黄昏/入夜平滑变化，2D 与入城 3D 同步；入城左上「返回营地」；天气点顶部阶段牌查看，图鉴在右下小钮组。\n【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【站点传送】江北荒原上还散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟等传送石阵，走近点它会黑屏过场并先预加载地形贴图，抵达后那片荒原的资源与探索点重新生成。镜头跟随你滚动探索，右上角小地图显示全图与所有站点（点它可跳到任意位置），点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你传送到了其它站点，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v10.6 界面精简】页面只留骨架：左上时钟（图案）+天数+天气小图标，顶部图标资源条（🪵🪨+红晶诡石），右上小地图与图鉴书（教学/怪物/种子/蓝图/武器/科技）；底部建造钮打开建筑列表，右下基地图打开基地面板（进入站点/居民/添薪/存档/设置），中央诡火点开才显示站点信息。\n【v10.5 居民与光照】精进/燃命不再固定弹窗：点诡火祭坛→「居民」面板，自己选人精进或自愿燃命（二次确认）；场景光照随清晨/上午/中午/下午/黄昏/入夜平滑变化，2D 与入城 3D 同步；入城左上「返回营地」；天气点顶部阶段牌查看，图鉴在右下小钮组。\n【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
         { k: '建造 / 升级', v: '1-9 选卡 → 点营地空地自由选址；点建筑升级/切索敌' },
         { k: '技能 / 图鉴', v: '夜里 Q 燃火斩 · 右上图鉴 · 点访客盘问真伪' },
-        { k: '入城 / 入夜', v: 'V 走营地 · 空格入夜' },
+        { k: '进入站点 / 入夜', v: '基地面板进入站点（V）· 空格入夜' },
         { k: '3D 建筑', v: '设置里切换立体建模 / 旧版扁平绘制' },
         { k: '取消', v: '右键 / Esc' }
       ],

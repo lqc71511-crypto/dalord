@@ -1474,7 +1474,7 @@ DL.Base = {
       ctx.save();
       ctx.globalAlpha = 0.96 - nb * 0.10;
       // 俯视略压扁贴合地面透视；贴图中心对准祭坛，留程序火焰在上层跳动
-      var aw = 108, ah = 92;
+      var aw = 152, ah = 130;
       ctx.drawImage(_altarTex, C.CORE_X - aw / 2, C.CORE_Y + 5 - ah / 2, aw, ah);
       ctx.restore();
     } else {
@@ -1619,8 +1619,7 @@ DL.Base = {
       ctx.fill();
     }
     // 核心血条（祭坛脚下）
-    DL.drawBar(ctx, C.CORE_X - 28, C.CORE_Y + 36, 56, 4.5, coreRatio, '#ffb45e',
-      Math.ceil(state.coreHp) + '/' + state.coreMax);
+    DL.drawBar(ctx, C.CORE_X - 28, C.CORE_Y + 44, 56, 4, coreRatio, '#ffb45e', null);
     if (state.selBuilding === 'core') {
       ctx.strokeStyle = 'rgba(255,213,138,' + (0.65 + 0.3 * Math.sin(t * 5)) + ')';
       ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 14;

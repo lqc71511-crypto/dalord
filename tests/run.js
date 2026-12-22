@@ -255,7 +255,7 @@ try {
   assert.strictEqual(st5.coreHp, coreBefore, '罩未破诡火不应受伤');
   DL.UI.update(st5);
   assert.ok(els['hud-shield'].textContent.includes('/'), 'HUD应显示护罩血量: ' + els['hud-shield'].textContent);
-  assert.ok(fs2.readFileSync('index.html', 'utf8').includes('id="hud-shield"'), '护罩HUD应在index.html');
+  assert.ok(fs2.readFileSync('index.html', 'utf8').includes('id="hud-shield-fill"'), '护罩细条应在index.html（v10.6 数字牌移除）');
   // 打破护罩 → 警示 + 诡物进营
   st5.shieldHp = 4; foe.atkCd = 0;
   for (let i = 0; i < 20 && st5.shieldHp > 0; i++) G.update(0.05);
@@ -314,7 +314,7 @@ try {
   assert.strictEqual(st6.phase, 'night', '第二下应入夜');
   // 夜晚 HUD 显示剩余诡物
   DL.UI.update(st6);
-  assert.ok(els['hud-timer'].textContent.includes('诡物剩余'), '夜晚HUD应显示剩余: ' + els['hud-timer'].textContent);
+  assert.ok(els['hud-timer'].textContent.includes('👹'), '夜晚HUD应显示剩余计数: ' + els['hud-timer'].textContent);
   // 夜里点建造卡有反馈，不静默
   G.selectBuild('tower');
   assert.ok(els['toast'].textContent.includes('夜里不能建造'), '夜里建造应有提示');
@@ -447,7 +447,7 @@ try {
   // UI 结构
   assert.ok(html4.includes('id="btn-ui-toggle"') && html4.includes('id="btn-zoom-reset"'), '缺收起/全景按钮');
   assert.ok(html4.includes('id="build-panel"') && html4.includes('id="bp-upgrade"'), '缺建筑信息面板');
-  assert.ok(html4.includes('id="hud-remain"') && html4.includes('id="hud-sun"'), '缺昼夜剩余/太阳图标');
+  assert.ok(html4.includes('id="hud-clock"') && html4.includes('weather-mini'), '缺时钟图案/天气小图标（v10.6）');
   assert.ok(css4.includes('backdrop-filter: blur(14px)') && css4.includes('body.ui-collapsed'), '缺毛玻璃/收起样式');
   assert.ok(css4.includes('body.phase-night #build-bar'), '夜里底栏应收起');
   // 2D 无 NPC 名字，3D 保留随机名
@@ -782,11 +782,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.5'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.6'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v10-5') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v10-6') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);
