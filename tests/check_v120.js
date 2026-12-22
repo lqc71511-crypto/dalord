@@ -1,0 +1,22 @@
+// v12 大更新：粮食/平衡/加速30秒
+const assert = require('assert'), fs = require('fs');
+const { sandbox: S } = require('./harness');
+const DL = S.DL, C = DL.CONFIG;
+assert.strictEqual(C.ACCEL_SEC_PER_SCRAP, 30, '1诡石=-30秒');
+assert.strictEqual(C.FOOD_PER_RESIDENT, 1);
+assert.ok(C.ENEMY.dogking.hp <= 280 && C.ENEMY.boss.hp <= 420, '夜3/5首领软化');
+assert.ok(C.ENEMY.dogking.drop >= 10 && C.ENEMY.boss.drop >= 12, '诡石收入上调');
+assert.ok(C.BUILD.tower.dmg >= 11 && C.SHIELD_DAWN_RESTORE >= 0.55);
+const html = fs.readFileSync('index.html','utf8'), sw = fs.readFileSync('sw.js','utf8');
+assert.ok(html.includes('hud-food') && html.includes('v12.0') && sw.includes("VERSION = '12.0'"));
+DL.Game.init(); DL.Game.startGame(true);
+const s = DL.Game.state;
+assert.strictEqual(s.food, 24, '开局粮食24');
+s.phase='day'; s.wood=999; s.stone=999; s.scrap=10; s.buildings=[];
+DL.Base.build(s,'tower',-1,C.CORE_X+180,C.CORE_Y);
+const tw=s.buildings[0];
+assert.strictEqual(tw.buildLeft,35);
+assert.strictEqual(DL.Base.accelCost(tw),2,'35秒需2诡石');
+DL.Base.update(s,6);
+assert.strictEqual(DL.Base.accelCost(tw),1,'剩29秒需1诡石');
+console.log('v12断言通过 | 粮食/平衡软化/诡石收入/加速30秒');

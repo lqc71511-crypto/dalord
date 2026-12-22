@@ -66,7 +66,7 @@ DL.CONFIG = {
   // 设定外的寒霜塔/药棚/仓库/诡火灯塔保留类型定义仅为兼容旧存档与 3D 模型，不出现在建造栏。
   BUILD: {
     // ---- 前期·生存基础 ----
-    tower:  { name: '箭塔', wood: 18, stone: 10, scrap: 0,  hp: 85,  range: 198, dmg: 9, cd: 0.55, era: 'early', lore: '林夜生存期第一座防御工事，4 级升「箭堡」' },
+    tower:  { name: '箭塔', wood: 18, stone: 10, scrap: 0,  hp: 85,  range: 215, dmg: 11, cd: 0.55, era: 'early', lore: '林夜生存期第一座防御工事，4 级升「箭堡」' },
     wall:   { name: '石砌城墙',   wood: 6,  stone: 16, scrap: 0,  hp: 260, shieldBonus: 35, era: 'early', lore: '第一堵环状城墙以 200 枚诡石建成，可耗诡石修复' },
     trap:   { name: '捕兽夹', wood: 8,  stone: 4,  scrap: 0,  hp: 40,  range: 92,  dmg: 16, cd: 1.5, era: 'early', lore: '早期猎杀诡物、换取第一桶金的工具' },
     farm:   { name: '农田', wood: 12, stone: 2,  scrap: 0,  hp: 55,  era: 'early', lore: '种田（猴头菇、诡石矿脉种子），保障粮秣' },
@@ -91,6 +91,10 @@ DL.CONFIG = {
     cannon: { name: '玄武炮塔蓝图', build: 'cannon', desc: '击杀诡将·无面掉落，或天道赐福三选一', icon: '图' }
   },
   // 环状城墙：沿护罩内缘 12 等分分段吸附，逐段拼成环（设定集「城墙 / 环状城墙」）
+  // v11.1 建造队列（Evan 定版）：普通建筑耗木/石 + 建造时间，单队列依次施工；
+  // 诡石可加速瞬间完工（1 枚抵 4 秒）。诡火/环墙本就只耗诡石，瞬间建成。
+  BUILD_TIME: { tower: 35, trap: 15, farm: 25, hut: 30, spike: 20, watch: 35, altar: 45, cannon: 60, frost: 35, medic: 30, warehouse: 40, gen: 35 },
+  ACCEL_SEC_PER_SCRAP: 30, // Evan: 1 诡石 = -30 秒
   WALL_SEGMENTS: 12,
   WALL_RADIUS: 248,
   // 居民房：夜里庇护非战斗人员（流民）；无房则黎明有人心/物资损失
@@ -98,6 +102,8 @@ DL.CONFIG = {
   SHELTER_LOSS: 6,          // 无庇护时每名流民造成的诡火损失
   // 前期建筑产出
   FARM_YIELD: 9,            // 每座农田黎明产木材
+  FARM_FOOD: 8,             // 每座农田黎明产粮食
+  FOOD_PER_RESIDENT: 1,     // 每名居民黎明耗粮 1
   WATCH_RANGE: 0.10,        // 每座哨塔：全塔射程 +10%
   ALTAR_SCRAP: 1,           // 每座祭塔：每次击杀额外诡石
   // v11 站点：无传送，只能走路抵达；点燃诡火揭开该区域迷雾（文明6式）。
@@ -127,15 +133,15 @@ DL.CONFIG = {
   SHIELD_RADIUS: 294,        // 庇护罩光圈半径（2D 俯视，光圈边缘即生死线）
   SHIELD_RED_BUILDINGS: 5,   // 建筑数达到此值，庇护罩由蓝白小罩升为红色大罩
   SHIELD_MAX_HP: 340,        // 庇护罩血量：诡物必须先攻破护罩才能进营
-  SHIELD_DAWN_RESTORE: 0.45, // 黎明护罩自动恢复比例（其余靠添薪续火修）
+  SHIELD_DAWN_RESTORE: 0.60, // 黎明护罩自动恢复比例（其余靠添薪续火修）
 
   // 敌人原型（实际血量/速度/伤害按天数在 enemyStats 里成长）
   ENEMY: {
     walker: { name: '尸犬', hp: 30,  speed: 56, dmg: 8,  r: 12, cd: 1.0, color: '#3a3f47', drop: 1 },  // 开局诡物：四足尸犬，黑甲红眼
     runner: { name: '猎尸犬', hp: 22,  speed: 102, dmg: 5,  r: 9,  cd: 0.75, color: '#4a4038', drop: 1 },
-    brute:  { name: '独眼巨诡', hp: 175, speed: 36, dmg: 20, r: 20, cd: 1.3, color: '#3a3f4a', drop: 2 },
-    dogking:{ name: '尸犬王·獠', hp: 340, speed: 40, dmg: 22, r: 27, cd: 1.25, color: '#241f26', drop: 6 }, // 精英：扑击+召唤小犬，掉诡石+装备
-    boss:   { name: '诡将·无面', hp: 500, speed: 30, dmg: 30, r: 30, cd: 1.4, color: '#241f2e', drop: 6 },
+    brute:  { name: '独眼巨诡', hp: 175, speed: 36, dmg: 20, r: 20, cd: 1.3, color: '#3a3f4a', drop: 3 },
+    dogking:{ name: '尸犬王·獠', hp: 260, speed: 40, dmg: 17, r: 27, cd: 1.25, color: '#241f26', drop: 12 }, // 精英：扑击+召唤小犬，掉诡石+装备
+    boss:   { name: '诡将·无面', hp: 400, speed: 30, dmg: 24, r: 30, cd: 1.4, color: '#241f2e', drop: 15 },
     mist:   { name: '雾行者', hp: 46, speed: 74, dmg: 10, r: 13, cd: 1.0, color: '#5a6a7a', drop: 2 },
     splitter:{ name: '裂口诡', hp: 120, speed: 42, dmg: 14, r: 19, cd: 1.15, color: '#4a2e3a', drop: 3 },
     bonewing:{ name: '骨翼诡', hp: 85, speed: 88, dmg: 13, r: 15, cd: 1.05, color: '#6a6250', drop: 3 },
@@ -175,8 +181,8 @@ DL.waveForDay = function (day) {
   if (day >= 5) for (i = 0; i < Math.min(4, Math.floor((day - 3) / 2)); i++) list.push('splitter');
   if (day >= 6) for (i = 0; i < Math.min(4, day - 5); i++) list.push('bonewing');
   // 原著诡物入场：猴头鬼第2夜、肉虫诡第4夜、轿子女诡第6夜压轴
-  if (day >= 2) for (i = 0; i < Math.min(6, day); i++) list.push('monkey');
-  if (day >= 4) for (i = 0; i < Math.min(5, day - 2); i++) list.push('worm');
+  if (day >= 2) for (i = 0; i < Math.min(4, day - 1); i++) list.push('monkey');
+  if (day >= 4) for (i = 0; i < Math.min(3, day - 3); i++) list.push('worm');
   if (day === 6 || day >= 9) list.push('bride');
   if (day === 3 || day === 6 || day >= 8) list.push('dogking');
   if (day === 5 || day === 7 || day >= 9) list.push('boss');
@@ -186,7 +192,7 @@ DL.waveForDay = function (day) {
 // 按天数给敌人属性加成
 DL.enemyStats = function (type, day) {
   var b = DL.CONFIG.ENEMY[type];
-  var s = 1 + (day - 1) * 0.105;
+  var s = 1 + (day - 1) * 0.09; // v12 平衡：夜3/5尖峰软化
   return {
     name: b.name,
     hp: Math.round(b.hp * s),

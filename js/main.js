@@ -549,11 +549,11 @@ DL.Game = {
     if (!s || s.phase === 'gameover') return false;
     var d = {
       v: 1, savedAt: Date.now(),
-      day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap,
+      day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap, food: s.food || 0,
       coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
       shieldHp: Math.ceil(s.shieldHp || 0), shieldMax: s.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
       freeBuild: !!s.freeBuild,
-      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near', wallSeg: (typeof b.wallSeg === 'number' ? b.wallSeg : null) }; }),
+      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near', wallSeg: (typeof b.wallSeg === 'number' ? b.wallSeg : null), constructing: !!b.constructing, buildLeft: b.buildLeft || 0, buildTotal: b.buildTotal || 0 }; }),
       // v9 蓝图 / 站点传送进度
       blueprints: s.blueprints || {}, stations: s.stations || {}, currentStation: s.currentStation || 's71', scout: s.scout || null, mount: s.mount || 'walk', seeds: s.seeds || {},
       blessingPending: !!s.blessingPending,
@@ -599,7 +599,7 @@ DL.Game = {
   applySave: function (d) {
     this.resetState();
     var s = this.state, C = DL.CONFIG;
-    s.day = d.day; s.wood = d.wood | 0; s.stone = d.stone | 0; s.scrap = d.scrap | 0;
+    s.day = d.day; s.wood = d.wood | 0; s.stone = d.stone | 0; s.scrap = d.scrap | 0; s.food = (typeof d.food === 'number' ? d.food : 24);
     s.coreMax = d.coreMax || C.CORE_MAX_HP;
     s.coreHp = Math.max(1, Math.min(s.coreMax, d.coreHp || s.coreMax));
     s.shieldMax = d.shieldMax || C.SHIELD_MAX_HP;
@@ -667,6 +667,7 @@ DL.Game = {
         cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: b.targetMode || 'near'
       };
       if (typeof b.wallSeg === 'number') rb.wallSeg = b.wallSeg;
+      if (b.constructing) { rb.constructing = true; rb.buildLeft = b.buildLeft || 5; rb.buildTotal = b.buildTotal || rb.buildLeft; }
       s.buildings.push(rb);
     });
     DL.Base.syncShieldMax(s, false);
@@ -744,7 +745,7 @@ DL.Game = {
       phase: 'day',
       day: 1,
       dayTimer: C.DAY_DURATION,
-      wood: 55, stone: 45, scrap: 10,
+      wood: 55, stone: 45, scrap: 10, food: 24,
       coreHp: C.CORE_MAX_HP, coreMax: C.CORE_MAX_HP,
       shieldHp: C.SHIELD_MAX_HP, shieldMax: C.SHIELD_MAX_HP,
       shieldFx: [], shieldFlash: 0, _shieldWarned: false,
@@ -1157,6 +1158,7 @@ DL.Game = {
     for (var bi = 0; bi < s.buildings.length; bi++) {
       var bb = s.buildings[bi];
       if (Math.hypot(bb.x - x, bb.y - y) < 30) {
+        if (bb.constructing) { DL.Base.accelerate(s, bb); return; }
         s.selBuilding = bb; DL.Audio.click(); return;
       }
     }
@@ -1503,8 +1505,22 @@ DL.Game = {
     var farmN = DL.Base.countType(s, 'farm');
     if (farmN) {
       var fy = Math.round(C.FARM_YIELD * farmN * (1 + DL.Base.fireDirCount(s, 'farm') * 0.6));
-      s.wood += fy;
-      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 140, '农田收成 +' + fy + ' 木', '#9fd07a');
+      var ff = Math.round((C.FARM_FOOD || 8) * farmN * (1 + DL.Base.fireDirCount(s, 'farm') * 0.6));
+      s.wood += fy; s.food = (s.food || 0) + ff;
+      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 140, '农田收成 +' + fy + ' 木 +' + ff + ' 粮', '#9fd07a');
+    }
+    // v12 粮食：每名居民黎明耗粮 1（林夜+张西号+流民），缺粮人心浮动
+    var residents = 2 + DL.campPopulation(s.day - 1).d2 + (s.popBonus || 0);
+    var needFood = residents * (C.FOOD_PER_RESIDENT || 1);
+    if ((s.food || 0) >= needFood) {
+      s.food -= needFood;
+      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 176, '口粮 -' + needFood + ' · 余粮 ' + s.food, '#e4d2ac');
+    } else {
+      var shortFood = needFood - (s.food || 0);
+      s.food = 0;
+      s.coreHp = Math.max(1, s.coreHp - Math.min(10, shortFood * 2));
+      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 176, '缺粮 ' + shortFood + ' · 人心浮动（建农田！）', '#ff9a80');
+      DL.UI.toast(s, '粮食不足：' + residents + ' 人需粮 ' + needFood + ' · 建农田产粮');
     }
     var pop = DL.campPopulation(s.day - 1).d2 + (s.popBonus || 0);
     if (pop > 0) {
@@ -2109,6 +2125,7 @@ DL.Game = {
     DL.Base.drawShield(ctx, s);
     DL.Base.drawLights(ctx, s);
     DL.Base.draw(ctx, s);
+    DL.Base.drawConstruction(ctx, s);
     DL.Combat.draw(ctx, s);
     DL.Combat.drawSkillFx(ctx, s);
     DL.Map.drawVisitor(ctx, s);

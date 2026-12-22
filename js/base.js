@@ -24,7 +24,7 @@ DL.Base = {
   countType: function (state, type) {
     var n = 0;
     for (var i = 0; i < state.buildings.length; i++) {
-      if (state.buildings[i].type === type) n++;
+      if (state.buildings[i].type === type && !state.buildings[i].constructing) n++;
     }
     return n;
   },
@@ -175,6 +175,11 @@ DL.Base = {
     var nb = { type: type, slot: useSlot, x: pos.x, y: pos.y, level: 1,
       hp: cfg.hp, maxHp: cfg.hp, cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: 'near' };
     if (wseg) nb.wallSeg = wseg.seg;
+    // v11.1 建造队列：普通建筑进入施工（城墙段/诡火系诡石瞬间建成，豁免）
+    var bt = (DL.CONFIG.BUILD_TIME || {})[type] || 0;
+    if (bt > 0 && type !== 'wall') {
+      nb.constructing = true; nb.buildTotal = bt; nb.buildLeft = bt;
+    }
     state.buildings.push(nb);
     if (type === 'wall') {
       this.syncShieldMax(state, true);
@@ -184,7 +189,10 @@ DL.Base = {
     }
     DL.Audio.build();
     DL.Map.addSparks(state, pos.x, pos.y, '#ffcf7a', 8);
-    if (type !== 'wall') DL.UI.toast(state, '已立起：' + cfg.name);
+    if (nb.constructing) {
+      var q = state.buildings.filter(function (x) { return x.constructing; }).length;
+      DL.UI.toast(state, '施工中：' + cfg.name + ' · 约 ' + nb.buildTotal + ' 秒 · 点它 1诡石=-30秒');
+    } else if (type !== 'wall') DL.UI.toast(state, '已立起：' + cfg.name);
     if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
     return true;
   },
@@ -445,6 +453,7 @@ DL.Base = {
     var C = DL.CONFIG;
     var genLv = 0, watchLv = 0;
     for (var i = 0; i < state.buildings.length; i++) {
+      if (state.buildings[i].constructing) continue;
       if (state.buildings[i].type === 'gen') genLv += state.buildings[i].level || 1;
       if (state.buildings[i].type === 'watch') watchLv += state.buildings[i].level || 1;
     }
@@ -464,8 +473,73 @@ DL.Base = {
     };
   },
 
+  accelCost: function (b) {
+    if (!b || !b.constructing) return 0;
+    return Math.max(1, Math.ceil((b.buildLeft || 0) / (DL.CONFIG.ACCEL_SEC_PER_SCRAP || 4)));
+  },
+  // 诡石加速：瞬间完工
+  accelerate: function (state, b) {
+    if (!b || !b.constructing) return false;
+    var cost = this.accelCost(b), cfg = DL.CONFIG.BUILD[b.type];
+    if (state.scrap < cost) {
+      DL.Audio.deny();
+      DL.UI.toast(state, '诡石不足：加速 ' + cfg.name + ' 需 ' + cost + ' 枚（还差 ' + (cost - state.scrap) + '）');
+      return false;
+    }
+    state.scrap -= cost;
+    this._finishBuild(state, b, true);
+    return true;
+  },
+  _finishBuild: function (state, b, byScrap) {
+    b.constructing = false; b.buildLeft = 0;
+    var cfg = DL.CONFIG.BUILD[b.type];
+    DL.Audio.build();
+    DL.Map.addSparks(state, b.x, b.y, byScrap ? '#ff8a6e' : '#ffcf7a', 12);
+    DL.Map.addFloat(state, b.x, b.y - 40, cfg.name + ' 建成', '#e4d2ac');
+    DL.UI.toast(state, '已立起：' + cfg.name + (byScrap ? '（诡石加速）' : ''));
+    if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
+  },
+  // 施工脚手架 + 进度条（队列中显示「排队」）
+  drawConstruction: function (ctx, state) {
+    var first = null;
+    for (var i = 0; i < state.buildings.length; i++) {
+      if (state.buildings[i].constructing) { first = state.buildings[i]; break; }
+    }
+    for (var j = 0; j < state.buildings.length; j++) {
+      var b = state.buildings[j];
+      if (!b.constructing) continue;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(194,164,114,0.85)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x - 20, b.y + 12); ctx.lineTo(b.x - 20, b.y - 26);
+      ctx.moveTo(b.x + 20, b.y + 12); ctx.lineTo(b.x + 20, b.y - 26);
+      ctx.moveTo(b.x - 24, b.y - 26); ctx.lineTo(b.x + 24, b.y - 26);
+      ctx.moveTo(b.x - 20, b.y - 6); ctx.lineTo(b.x + 20, b.y - 6);
+      ctx.stroke();
+      var pct = b.buildTotal ? 1 - (b.buildLeft || 0) / b.buildTotal : 0;
+      ctx.fillStyle = 'rgba(11,17,20,0.8)';
+      ctx.fillRect(b.x - 22, b.y - 38, 44, 6);
+      ctx.fillStyle = '#c2a472';
+      ctx.fillRect(b.x - 21, b.y - 37, 42 * Math.max(0, Math.min(1, pct)), 4);
+      ctx.fillStyle = '#e7eef2'; ctx.font = '600 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('施工 ' + Math.ceil(b.buildLeft) + 's', b.x, b.y - 44);
+      ctx.restore();
+    }
+  },
+
   // 每帧：塔的攻击冷却与开火（只在夜晚）
   update: function (state, dt) {
+    // v11.1 建造队列：单队列依次施工，只在白天推进
+    if (state.phase === 'day') {
+      // 并行施工：居民分队同时开工，队列只是先后下单顺序
+      for (var qi = 0; qi < state.buildings.length; qi++) {
+        var qb = state.buildings[qi];
+        if (!qb.constructing) continue;
+        qb.buildLeft -= dt;
+        if (qb.buildLeft <= 0) this._finishBuild(state, qb, false);
+      }
+    }
     var i;
     for (i = 0; i < state.buildings.length; i++) {
       var b = state.buildings[i];
@@ -483,7 +557,7 @@ DL.Base = {
     if (state.phase === 'night' && (state.shieldHp || 0) > 0) {
       var medicLv = 0;
       for (i = 0; i < state.buildings.length; i++) {
-        if (state.buildings[i].type === 'medic') medicLv += state.buildings[i].level || 1;
+        if (state.buildings[i].type === 'medic' && !state.buildings[i].constructing) medicLv += state.buildings[i].level || 1;
       }
       if (medicLv) {
         state.shieldHp = Math.min(state.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
@@ -494,6 +568,7 @@ DL.Base = {
     for (i = 0; i < state.buildings.length; i++) {
       var tw = state.buildings[i];
       // v9 前期设定工事：箭塔/玄武炮(蓝图)/寒霜塔(旧档)，以及捕兽夹、地刺
+      if (tw.constructing) continue;
       if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'frost' &&
           tw.type !== 'trap' && tw.type !== 'spike') continue;
       tw.cd -= dt;

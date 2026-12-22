@@ -52,8 +52,8 @@ assert.ok(!html.includes('minimap-label'), '小地图文字标签应移除');
 // 7. 布局骨架 + 版本
 assert.ok(css.includes('v10.6 精简美学'), '应有 v10.6 CSS 段');
 assert.ok(css.includes('#build-bar { display: grid'), '建筑列表应网格完整显示');
-assert.ok(html.includes('v11.0') && sw.includes("VERSION = '11.0'") && sw.includes('dalingzhu-v11-0'),
-  '版本号应统一 11.0');
+assert.ok(html.includes('v12.0') && sw.includes("VERSION = '12.0'") && sw.includes('dalingzhu-v12-0'),
+  '版本号应统一 12.0');
 assert.ok(!html.includes('?v=10.6'), '资源查询串不应残留 10.6');
 
 // 8. 运行时：图鉴页签切换 + HUD 精简刷新不崩

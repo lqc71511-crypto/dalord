@@ -55,6 +55,7 @@ function mkEnemy(type, x, y) {
     bob: 0, lunge: 0, atkAnim: 0, seed: 1, drop: e.drop, slowT: 0, slowMul: 1, elite: false };
   s2.enemies.push(en); return en;
 }
+s2.buildings.forEach(b => { b.constructing = false; }); // v12.0 施工完成
 const cannon = s2.buildings.find(b => b.type === 'cannon');
 const frost = s2.buildings.find(b => b.type === 'frost');
 const a1 = mkEnemy('walker', cannon.x + 120, cannon.y);

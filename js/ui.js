@@ -16,7 +16,7 @@ DL.UI = {
       day: id('hud-day'), goal: id('hud-goal'),
       phase: id('hud-phase'), timer: id('hud-timer'), bar: id('hud-bar'), remain: id('hud-remain'), sun: id('hud-sun'), actionHint: id('action-hint'),
       clock: id('hud-clock'), clockOrbit: id('clock-orbit'), clockHand: id('clock-hand'),
-      wood: id('hud-wood'), stone: id('hud-stone'), scrap: id('hud-scrap'),
+      wood: id('hud-wood'), stone: id('hud-stone'), scrap: id('hud-scrap'), food: id('hud-food'),
       core: id('hud-core'), coreFill: id('hud-core-fill'),
       shield: id('hud-shield'), shieldFill: id('hud-shield-fill'), shieldChip: id('shield-chip'),
       team: id('team-row'),
@@ -158,6 +158,7 @@ DL.UI = {
     if (!e || !state) return;
     this._set('day', e.day, state.day);
     this._set('wood', e.wood, state.wood);
+    if (e.food) this._set('food', e.food, state.food || 0);
     this._set('stone', e.stone, state.stone);
     this._set('scrap', e.scrap, state.scrap);
 

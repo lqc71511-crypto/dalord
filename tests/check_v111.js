@@ -1,0 +1,24 @@
+// 建造时间 + 诡石加速（1枚=-30秒）
+const assert = require('assert');
+const { sandbox: S } = require('./harness');
+const DL = S.DL;
+DL.Game.init(); DL.Game.startGame(true);
+const s = DL.Game.state;
+s.phase = 'day'; s.wood = 999; s.stone = 999; s.scrap = 50; s.buildings = [];
+assert.ok(DL.Base.build(s, 'tower', -1, DL.CONFIG.CORE_X + 180, DL.CONFIG.CORE_Y));
+const tw = s.buildings[0];
+assert.ok(tw.constructing && tw.buildLeft === 35, '箭塔施工35秒');
+assert.strictEqual(DL.Base.countType(s, 'tower'), 0, '施工中不生效');
+assert.ok(DL.Base.build(s, 'hut', -1, DL.CONFIG.CORE_X - 180, DL.CONFIG.CORE_Y));
+const hut = s.buildings[1];
+DL.Base.update(s, 10);
+assert.ok(Math.abs(tw.buildLeft - 25) < 0.01 && Math.abs(hut.buildLeft - 20) < 0.01, '并行施工');
+assert.strictEqual(DL.Base.accelCost(tw), 1, '剩25秒=1诡石');
+const scrapB = s.scrap;
+assert.ok(DL.Base.accelerate(s, tw) && !tw.constructing && s.scrap === scrapB - 1);
+DL.Base.update(s, 20);
+assert.ok(!hut.constructing, '居民房完工');
+s.scrap = 0;
+assert.ok(DL.Base.build(s, 'trap', -1, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y + 180));
+assert.strictEqual(DL.Base.accelerate(s, s.buildings[2]), false, '诡石不足不能加速');
+console.log('建造断言通过 | 施工时间/并行/1诡石-30秒/施工不生效');

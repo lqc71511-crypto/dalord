@@ -13,12 +13,12 @@ const tw = st.buildings[0];
 assert.deepStrictEqual(JSON.parse(JSON.stringify(DL.Base.upgradeCost(st, tw))), { wood: 31, stone: 17, scrap: 0 });
 assert.deepStrictEqual(JSON.parse(JSON.stringify(DL.Upgrade.costFor(st, tw))), { wood: 31, stone: 17, scrap: 0 });
 const w0 = st.wood, s0 = st.stone;
-assert.strictEqual(DL.Base.towerStats(st, tw).dmg, 9);
+assert.strictEqual(DL.Base.towerStats(st, tw).dmg, 11);
 assert.ok(DL.Base.upgrade(st, tw) && tw.level === 2);
 assert.strictEqual(w0 - st.wood, 31); assert.strictEqual(s0 - st.stone, 17);
 // 单次缩放：Lv2 箭伤 13（不是双重缩放的 ~19），射程 210
-assert.strictEqual(DL.Base.towerStats(st, tw).dmg, 13, 'Lv2 dmg=' + DL.Base.towerStats(st, tw).dmg);
-assert.strictEqual(Math.round(DL.Base.towerStats(st, tw).range), 210);
+assert.strictEqual(DL.Base.towerStats(st, tw).dmg, 16, 'Lv2 dmg=' + DL.Base.towerStats(st, tw).dmg);
+assert.strictEqual(Math.round(DL.Base.towerStats(st, tw).range), 228);
 assert.strictEqual(tw.maxHp, 119); // 85×1.40
 assert.strictEqual(DL.Base.maxHpFor('tower', 2), 119, '读档 maxHp 公式一致');
 // Lv2→3 造价 木54 石30
