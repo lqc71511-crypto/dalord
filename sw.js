@@ -1,21 +1,21 @@
 // sw.js —— PWA 离线缓存（添加到主屏幕后全屏、断网也能玩）
-// v9.0 更新策略（修「打开没变化」）：
+// v10.0 更新策略（修「打开没变化」）：
 // 旧版 cache-first 先给旧版、后台才更新，必须开两次才见新版。
 // 新版：代码类（html/js/css/manifest）network-first，有网必拿最新，
 // 断网才回退缓存；图片 cache-first。安装时 cache:'reload' 绕 HTTP 缓存预缓存；
 // 激活后把已打开的旧页面导航到带版本号的 URL，强制换新版（每版只跳一次）。
-var VERSION = '9.0';
-var CACHE = 'dalingzhu-v9-0';
+var VERSION = '10.0';
+var CACHE = 'dalingzhu-v10-0';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/fuel.js', './js/upgrade.js', './js/characters.js',
-  './js/map.js', './js/base.js', './js/combat.js', './js/ui.js',
+  './js/map.js', './js/build3d.js', './js/base.js', './js/combat.js', './js/ui.js',
   './js/vendor/three.min.js',
   './js/vendor/postfx/CopyShader.js', './js/vendor/postfx/LuminosityHighPassShader.js',
   './js/vendor/postfx/EffectComposer.js', './js/vendor/postfx/ShaderPass.js',
   './js/vendor/postfx/RenderPass.js', './js/vendor/postfx/MaskPass.js', './js/vendor/postfx/UnrealBloomPass.js',
   './js/camp3d.js', './js/main.js',
-  './assets/portrait_ash.jpg', './assets/portrait_lin.jpg', './assets/portrait_mo.jpg'  // v9 sprite/底图已内嵌 js/assets.js，不再单独预缓存
+  './assets/portrait_ash.jpg', './assets/portrait_lin.jpg', './assets/portrait_mo.jpg',
 ];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

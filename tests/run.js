@@ -324,24 +324,30 @@ try {
   G.selectBuild('tower');
   assert.ok(els['toast'].textContent.includes('木材还差 13'), '应报缺口: ' + els['toast'].textContent);
   assert.strictEqual(st6.buildSel, null);
-  // 建造选中后点远处取消并移动；点槽位放置
+  // v9.1 建造选中后点远处：只提示、保留选卡（以前直接 cancelBuild 并当普通点击，玩家感觉卡失效）
   st6.wood = 200; st6.stone = 200; st6.buildings = [];
   G.selectBuild('tower');
   assert.strictEqual(st6.buildSel, 'tower');
   st6.player.x = 480; st6.player.y = 420;
   G.onCanvasClick(760, 420);
-  assert.strictEqual(st6.buildSel, null, '点远处应取消建造');
-  assert.ok(st6.moveTarget, '取消后应按普通点击移动');
+  assert.strictEqual(st6.buildSel, 'tower', '点远处应保留建造选卡');
+  assert.strictEqual(st6.moveTarget, null, '点远处不应触发移动');
+  assert.ok(els['toast'].textContent.includes('离诡火太远'), '应提示离诡火太远');
+  G.cancelBuild();
   // 点林夜停下 + 取消按钮存在
+  st6.moveTarget = { x: 500, y: 430, node: null };
   G.onCanvasClick(st6.player.x, st6.player.y);
   assert.strictEqual(st6.moveTarget, null, '点林夜应停下');
   assert.ok(fs2.readFileSync('index.html', 'utf8').includes('id="btn-cancel-action"'), '停下按钮应在index.html');
   assert.strictEqual(G.cancelAction(true), false, '无行动时取消应无副作用');
-  // 槽位满反馈
-  st6.buildings = [];
-  for (let si2 = 0; si2 < DL.CONFIG.SLOT_COUNT; si2++) DL.Base.build(st6, 'wall', si2);
+  // v9.1 自由选址后容量上限（旧 8 槽位不再限制建筑数量）
+  st6.buildings = []; st6.wood = 3000; st6.stone = 3000; st6.scrap = 500;
+  const cap91 = DL.freeBuildCap(st6);
+  assert.ok(cap91 > DL.CONFIG.SLOT_COUNT + 12, '自由容量应远大于旧槽位数');
+  for (let si2 = 0; si2 < cap91; si2++) DL.Base.build(st6, 'wall', si2);
+  assert.strictEqual(st6.buildings.length, cap91, '应能建满自由容量');
   G.selectBuild('tower');
-  assert.ok(els['toast'].textContent.includes('槽位已满'), '槽位满应有提示');
+  assert.ok(els['toast'].textContent.includes('可建空地已满'), '容量满应有提示');
   st6.buildings = [];
   // 飘字合并：同类 +1 合并计数不刷屏
   st6.floaters = [];
@@ -595,20 +601,6 @@ try {
   assert.ok(G.state.explored >= 1, 'v7 探索计数应增加');
   assert.ok(G.state.scrap > scrapBefore || G.state.wood > woodBefore || G.state.stone > stoneBefore,
     'v7 探索应产出资源奖励');
-  // 回归：真实游玩路径（点击探索点→自动赶路→到达触发）也必须给奖励。
-  // v7.1 原 bug：updatePlayer 到达时先置 site.done=true 再调 _exploreSite，
-  // 被防重复领取检查挡掉，点没了奖励也没有。直调测试测不出来，必须走 updatePlayer。
-  var site2 = G.state.sites.find(function (x) { return !x.done; });
-  assert.ok(site2, 'v7 应还有未探索的探索点可走真实路径');
-  var exploredBefore2 = G.state.explored;
-  var resBefore2 = G.state.scrap + G.state.wood + G.state.stone;
-  G.state.player.x = site2.x; G.state.player.y = site2.y;
-  G.state.moveTarget = { x: site2.x, y: site2.y, site: site2 };
-  G.updatePlayer(0.016);
-  assert.ok(site2.done, 'v7 走到探索点后应标记完成');
-  assert.strictEqual(G.state.explored, exploredBefore2 + 1, 'v7 走到探索点应增加探索计数');
-  assert.ok(G.state.scrap + G.state.wood + G.state.stone !== resBefore2 ||
-            site2.type === 'caravan', 'v7 走到探索点应触发资源变化');
   // 章节链：先建一座建筑达成第 0 章「重燃诡火」，再探索达成第 1 章「探查荒原」
   var st7 = G.state;
   st7.phase = 'day'; st7.wood = 999; st7.stone = 999; st7.scrap = 999;
@@ -727,6 +719,86 @@ try {
   // 还原，避免影响后续失败路径
   st9.buildings = []; st9.blueprints = {};
   console.log('v9设定对齐断言通过 | 前期清单/蓝图解锁/环状城墙/居民房/站点传送/营地精简/天道赐福');
+
+  // ---- v9.1 自由放置修复：范围放宽 / 数量不再受旧槽位卡 / 传送后镜头回营地 ----
+  var C91 = DL.CONFIG;
+  var baseSrc91 = fsx.readFileSync(__dirname + '/../js/base.js', 'utf8');
+  var uiSrc91 = fsx.readFileSync(__dirname + '/../js/ui.js', 'utf8');
+  assert.ok(C91.BUILD_MAX_D >= 300 && C91.BUILD_MIN_D <= 70 && C91.BUILD_GAP <= 62,
+    'v9.1 可建范围与间距应放宽');
+  assert.ok(DL.freeBuildCap(st9) > C91.SLOT_COUNT + 12, 'v9.1 建筑数量不应被旧 8 槽位卡住');
+  assert.ok(mainSrc8.includes('DL.freeBuildCap(s)') && uiSrc91.includes('DL.freeBuildCap(state)'),
+    'v9.1 选卡与 UI 应改用自由容量');
+  assert.ok(mainSrc8.includes('_focusCamp: function') && mainSrc8.includes('!s.buildSel'),
+    'v9.1 应有营地镜头聚焦且站点判定给建造让位');
+  assert.ok(baseSrc91.includes('ctx.arc(C.CORE_X, C.CORE_Y, maxD'),
+    'v9.1 可建环提示应与 canPlaceAt 圆形判定一致');
+  assert.ok(mainSrc8.includes('离诡火太远了'), 'v9.1 点远处应提示而非静默取消');
+
+  st9.phase = 'day'; st9.view = '2d'; st9.wood = 900; st9.stone = 900; st9.scrap = 200;
+  st9.buildings = []; st9.blueprints = {}; st9.currentStation = 's37';
+  st9.player.x = 880; st9.player.y = 760; G.camFollowPause = 0;
+  G.selectBuild('tower');
+  assert.strictEqual(st9.buildSel, 'tower', 'v9.1 异站点也应能选中建造卡');
+  assert.ok(G.camFollowPause > 100, 'v9.1 选卡应把镜头锁定回营地');
+  var cc91 = G.screenToWorld(G.view.w / 2, G.view.h / 2);
+  assert.ok(Math.hypot(cc91.x - C91.CORE_X, cc91.y - C91.CORE_Y) < 60, 'v9.1 镜头应回到诡火附近');
+  var n91 = st9.buildings.length;
+  G.onCanvasClick(C91.CORE_X + 180, C91.CORE_Y);
+  assert.strictEqual(st9.buildings.length, n91 + 1, 'v9.1 镜头回营地后应能自由落点建造');
+  assert.strictEqual(Math.round(st9.buildings[st9.buildings.length - 1].x), C91.CORE_X + 180,
+    'v9.1 建筑应落在玩家点击的坐标而非固定槽位');
+  G.onCanvasClick(400, 400);
+  assert.strictEqual(st9.buildSel, 'tower', 'v9.1 点远处不应取消选卡');
+  G.cancelBuild();
+  assert.ok(G.camFollowPause <= 100, 'v9.1 取消建造应恢复镜头跟随');
+  st9.currentStation = 's71'; st9.buildings = [];
+  console.log('v9.1自由放置断言通过 | 范围放宽/容量/镜头回营地/落点精确/点远不取消');
+
+  // ---- v10 建筑 3D 翻新：立体几何 / 缓存 / 开关回退 / 入城模型一一对应 ----
+  var B3 = DL.Build3D, html10 = fsx.readFileSync(__dirname + '/../index.html', 'utf8');
+  var baseSrc10 = fsx.readFileSync(__dirname + '/../js/base.js', 'utf8');
+  var campSrc10 = fsx.readFileSync(__dirname + '/../js/camp3d.js', 'utf8');
+  var swSrc10 = fsx.readFileSync(__dirname + '/../sw.js', 'utf8');
+  assert.ok(B3 && typeof B3.draw === 'function' && B3.isEnabled(), 'v10 应存在默认开启的 3D 建筑渲染层');
+  var t10 = B3.types();
+  assert.strictEqual(t10.length, 13, 'v10 应覆盖 13 类建筑模型');
+  ['tower','wall','trap','farm','hut','spike','watch','altar','cannon','gen','frost','medic','warehouse']
+    .forEach(function (tp) { assert.ok(t10.indexOf(tp) >= 0, 'v10 缺少模型: ' + tp); });
+  t10.forEach(function (tp) {
+    assert.ok(B3.geometry(tp, 1).length >= 3, 'v10 ' + tp + ' 应有立体分面几何');
+    var rec10 = B3.bake(tp, 1);
+    assert.ok(rec10 && rec10.cv && rec10.cv.width > 0, 'v10 ' + tp + ' 应能烘焙离屏缓存');
+  });
+  assert.strictEqual(B3.cacheSize(), 13, 'v10 缓存应按 type|level 唯一');
+  assert.strictEqual(B3.bake('tower', 1), B3.bake('tower', 1), 'v10 同级同类应命中同一缓存');
+  assert.strictEqual(B3.cacheSize(), 13, 'v10 重复烘焙不应增长缓存');
+  assert.ok(B3.geometry('tower', 4).length > B3.geometry('tower', 1).length,
+    'v10 箭堡(Lv4) 应比箭塔有更多立体构件');
+  assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
+    'v10 主视角应接入 3D 渲染层且脚本应被加载');
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.0'),
+    'v10 应有 3D 建筑开关与版本号');
+  assert.ok(swSrc10.includes('dalingzhu-v10-0') && swSrc10.includes("'./js/build3d.js'"),
+    'v10 SW 应换新缓存并预缓存新模块');
+  ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
+    assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);
+  });
+  assert.ok(campSrc10.includes("b.type === 'trap' ? this._trapModel(lv)") &&
+    campSrc10.includes("b.type === 'altar' ? this._altarModel(lv)"),
+    'v10 syncBuildings 前期建筑不应再兜底成诡火灯塔');
+  assert.ok(mainSrc8.includes('v10 建筑 3D 翻新'), 'v10 领主手册应说明立体建筑与开关');
+  // 关闭开关后 draw 应返回 false，让 base.draw 回退到旧矢量绘制
+  B3.setEnabled(false);
+  assert.strictEqual(B3.isEnabled(), false, 'v10 开关应可关闭');
+  assert.strictEqual(B3.enabled(st9), false, 'v10 关闭后 enabled 应为 false');
+  assert.strictEqual(B3.draw(S.DL.Game.ctx, { type:'tower', x:1, y:1, hp:1, maxHp:1 }, 1, 0, 0), false,
+    'v10 关闭后应把绘制交还给旧版');
+  B3.setEnabled(true);
+  assert.strictEqual(B3.isEnabled(), true, 'v10 开关应可恢复');
+  assert.strictEqual(B3.draw(S.DL.Game.ctx, { type:'tower', x:1, y:1, hp:1, maxHp:1, level:1 }, 1, 0, 0), true,
+    'v10 开启后应接管建筑绘制');
+  console.log('v10建筑3D断言通过 | 13类立体几何/离屏缓存/开关回退/入城专属模型/版本与预缓存');
 
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;

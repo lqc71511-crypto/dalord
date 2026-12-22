@@ -2216,3 +2216,9 @@ body.camp-open #minimap-wrap, body.phase-night #minimap-wrap { display: none; }
 .build-card.locked { opacity: .58; filter: grayscale(.55); }
 .build-card.locked .bc { color: #e0a878; }
 .build-card.locked .bi { color: #9aa4ae; }
+.opening-overlay{position:fixed;inset:0;background:#000;z-index:9999;display:flex;align-items:center;justify-content:center}
+.opening-overlay.hidden{display:none}
+.opening-overlay video{width:100%;height:100%;object-fit:contain;background:#000}
+.opening-loading{position:absolute;color:#ffd58a;font-size:18px;letter-spacing:2px}
+.opening-loading.hidden{display:none}
+.btn-opening-skip{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));background:rgba(10,14,24,.65);color:#ffd58a;border:1px solid rgba(255,213,138,.6);border-radius:20px;padding:8px 18px;font-size:15px;z-index:2}

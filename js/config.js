@@ -118,9 +118,9 @@ DL.CONFIG = {
   SLOT_COUNT: 8,
   BUILD_CLICK_RADIUS: 34,    // 兼容旧逻辑的点击判定半径
   // v8 自由选址：建筑可点在营地内任意合法位置，需满足下列约束
-  BUILD_MIN_D: 92,           // 离祭坛最小距离（不压住诡火）
-  BUILD_MAX_D: 268,          // 离祭坛最大距离（营地/护罩范围内，随营地等级放宽）
-  BUILD_GAP: 76,             // 建筑彼此最小间距，避免重叠
+  BUILD_MIN_D: 70,           // 离祭坛最小距离（不压住诡火；v9.1 从 92 放宽）
+  BUILD_MAX_D: 300,          // 离祭坛最大距离（≈庇护罩内缘，随营地等级放宽；v9.1 从 268 放宽）
+  BUILD_GAP: 62,             // 建筑彼此最小间距，避免重叠（v9.1 从 76 缩小，让自由选址真正摆得开）
   SHIELD_RADIUS: 294,        // 庇护罩光圈半径（2D 俯视，光圈边缘即生死线）
   SHIELD_RED_BUILDINGS: 5,   // 建筑数达到此值，庇护罩由蓝白小罩升为红色大罩
   SHIELD_MAX_HP: 340,        // 庇护罩血量：诡物必须先攻破护罩才能进营
@@ -232,6 +232,11 @@ DL.CAMP_TIERS = [
 ];
 DL.slotCount = function (state) {
   return DL.CAMP_TIERS[Math.max(1, Math.min(5, (state && state.campTier) || 1))].slots;
+};
+// v9.1 自由选址后，旧「槽位数」只用于 3D 动画相位/兼容字段，不再限制建筑数量。
+// 实际上限由可建面积 + BUILD_GAP 自然决定，这里给一个宽松的结构性上限防止异常存档撑爆。
+DL.freeBuildCap = function (state) {
+  return DL.slotCount(state) + DL.CONFIG.WALL_SEGMENTS + 12;
 };
 
 // ---- 诡物图鉴（击杀解锁）----

@@ -802,11 +802,11 @@ DL.Base = {
       ctx.strokeStyle = 'rgba(255,206,120,' + (0.30 + pulse * 0.35) + ')';
       ctx.lineWidth = 2;
       ctx.setLineDash([7, 8]); ctx.lineDashOffset = -t * 14;
-      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, maxD, maxD * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(C.CORE_X, C.CORE_Y, maxD, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(255,120,90,0.28)';
       ctx.lineWidth = 1.4; ctx.setLineDash([3, 6]);
-      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, C.BUILD_MIN_D, C.BUILD_MIN_D * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(C.CORE_X, C.CORE_Y, C.BUILD_MIN_D, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
       if (state.buildCursor && this.canPlaceAt(state, state.buildCursor.x, state.buildCursor.y)) {
         var bc = state.buildCursor;
@@ -819,7 +819,7 @@ DL.Base = {
     } else {
       ctx.strokeStyle = 'rgba(220,215,200,0.12)';
       ctx.lineWidth = 1.3; ctx.setLineDash([4, 7]);
-      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, maxD, maxD * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(C.CORE_X, C.CORE_Y, maxD, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
     }
   },
@@ -848,6 +848,9 @@ DL.Base = {
     // ---- 建筑（厚涂材质 + 体积阴影 + 等级外观）----
     for (i = 0; i < state.buildings.length; i++) {
       var b = state.buildings[i], lv = b.level || 1;
+      // v10 建筑 3D 翻新：立体分面光照模型（离屏烘焙缓存）优先接管；
+      // 关闭开关或烘焙失败时自动回退到下方 v9 矢量绘制，玩法/存档零影响。
+      if (DL.Build3D && DL.Build3D.draw(ctx, b, lv, nb, t)) continue;
       // 落地阴影（右下偏移，月光方向）
       ctx.fillStyle = 'rgba(0,0,0,0.42)';
       ctx.beginPath(); ctx.ellipse(b.x + 5, b.y + 11, 21, 7, 0.08, 0, Math.PI * 2); ctx.fill();

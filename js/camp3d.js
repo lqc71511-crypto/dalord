@@ -114,7 +114,7 @@ DL.Camp3D = {
     this.renderer.shadowMap.enabled = true;
     if (THREE.ACESFilmicToneMapping !== undefined) this.renderer.toneMappingExposure = q.exposure;
     // 辉光后处理随档位开关（极低档省电关闭）
-    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q); // 低档进3D后切回高档补建辉光（Muse v6.3修复，外部包未含故重打）
+    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q); // 低档进3D后切回高档补建辉光（Muse修复）
     if (this._bloomPass) this._bloomPass.enabled = !!q.bloom;
     // 阴影贴图改尺寸后必须丢弃旧纹理，否则 three 不会重建 depth map
     if (this._moon && this._moon.shadow && this._moon.shadow.mapSize.x !== q.shadow) {
@@ -2922,18 +2922,24 @@ DL.Camp3D = {
       var b = state.buildings[i];
       var p = this._worldTo3D(b);
       var lv = b.level || 1;
-      // 七类建筑各有模型（旧版炮塔/寒霜/药棚/仓库全被画成诡火灯塔）
+      // v10：13 类建筑各有专属模型（v9 前期 6 类曾全部被兜底成诡火灯塔）
       var model = b.type === 'tower' ? this._arrowTower(lv)
         : b.type === 'cannon' ? this._cannonTower(lv)
         : b.type === 'frost' ? this._frostTower(lv)
         : b.type === 'medic' ? this._medicShed(lv)
         : b.type === 'warehouse' ? this._warehouse(lv)
         : b.type === 'wall' ? this._cityWall(lv)
-        : this._fireEye(lv);
+        : b.type === 'trap' ? this._trapModel(lv)
+        : b.type === 'farm' ? this._farmModel(lv)
+        : b.type === 'hut' ? this._hutModel(lv)
+        : b.type === 'spike' ? this._spikeModel(lv)
+        : b.type === 'watch' ? this._watchModel(lv)
+        : b.type === 'altar' ? this._altarModel(lv)
+        : this._fireEye(lv);   // gen 及未知旧档类型的兼容兜底
       model.position.set(p.x, 0, p.z);
-      // 槽位与 2D 一一对应（同角度公式）；防御建筑朝外，药棚/仓库门朝营地内
+      // 槽位与 2D 一一对应（同角度公式）；防御建筑朝外，药棚/仓库/居民房/农田门朝营地内
       model.rotation.y = -p.angle + Math.PI / 2 +
-        ((b.type === 'medic' || b.type === 'warehouse') ? Math.PI : 0);
+        ((b.type === 'medic' || b.type === 'warehouse' || b.type === 'hut' || b.type === 'farm') ? Math.PI : 0);
       model.traverse(function (o) {
         if (o.isMesh && o.material && !o.material.transparent) {
           if (o.geometry && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
@@ -3430,6 +3436,198 @@ DL.Camp3D = {
       var wallTrim = new THREE.Mesh(new THREE.BoxGeometry(4.34, 0.12, 1.3), this._ironDarkMat());
       wallTrim.position.y = 2.18;
       g.add(wallTrim);
+    }
+    return g;
+  },
+
+  // ---------- v10 前期建筑专属 3D 模型 ----------
+  // v9 新增的 6 类设定集建筑此前在 syncBuildings 里全部兜底成 _fireEye（诡火灯塔），
+  // 入城后「农田/居民房/捕兽夹/地刺/哨塔/祭塔」长得一模一样。这里逐一补建模，
+  // 尺度与 _arrowTower / _cityWall 对齐，材质沿用 _texMat 缓存，避免额外贴图开销。
+  _trapModel: function (level) {
+    var g = new THREE.Group();
+    var iron = this._ironDarkMat(), ironL = this._ironMat();
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.13, 7, 20), iron);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.14;
+    g.add(ring);
+    var plate = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 12), this._texMat('wood', 0x8a6a48, 1.4, 1, 0.95));
+    plate.position.y = 0.14; g.add(plate);
+    for (var i = 0; i < 10; i++) {
+      var a = i / 10 * Math.PI * 2;
+      var tooth = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.46, 5), ironL);
+      tooth.position.set(Math.cos(a) * 0.78, 0.38, Math.sin(a) * 0.78);
+      tooth.rotation.z = -Math.cos(a) * 0.34;
+      tooth.rotation.x = Math.sin(a) * 0.34;
+      g.add(tooth);
+    }
+    var chain = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 5, 14), iron);
+    chain.rotation.x = Math.PI / 2; chain.position.set(0.95, 0.1, 0.3);
+    g.add(chain);
+    if (level >= 2) {
+      var rim = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.055, 6, 22), ironL);
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.1; g.add(rim);
+    }
+    return g;
+  },
+
+  _farmModel: function (level) {
+    var g = new THREE.Group();
+    var soil = this._texMat('dirt', 0x6b5636, 2.6, 1.6, 1);
+    var bed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.26, 2.5), soil);
+    bed.position.y = 0.13; g.add(bed);
+    var leaf = this._mat(0x78a85c, { roughness: 0.9 });
+    var stalk = this._texMat('woodV', 0x9a8258, 0.5, 1, 1);
+    for (var r = 0; r < 4; r++) {
+      var rz = -0.88 + r * 0.58;
+      var ridge = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.16, 0.3), this._texMat('dirt', 0x554328, 2.6, 1, 1));
+      ridge.position.set(0, 0.3, rz); g.add(ridge);
+      for (var k = 0; k < 5; k++) {
+        var mx = -1.15 + k * 0.57 + (r % 2) * 0.12;
+        var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 5), stalk);
+        stem.position.set(mx, 0.5, rz); g.add(stem);
+        var cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), leaf);
+        cap.scale.y = 0.72; cap.position.set(mx, 0.69, rz); g.add(cap);
+      }
+    }
+    [-1.65, 1.65].forEach(function (x) {
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 2.6), this._texMat('wood', 0x7c5c3a, 0.6, 2, 0.95));
+      rail.position.set(x, 0.4, 0); g.add(rail);
+    }, this);
+    if (level >= 2) {
+      var scare = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.1, 5), stalk);
+      scare.position.set(1.35, 0.8, -0.95); g.add(scare);
+      var arms = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.07, 0.07), stalk);
+      arms.position.set(1.35, 1.15, -0.95); g.add(arms);
+    }
+    return g;
+  },
+
+  _hutModel: function (level) {
+    var g = new THREE.Group();
+    var wood = this._texMat('wood', 0x9a7648, 2, 1.2, 0.95);
+    var dark = this._texMat('woodV', 0x6b4a2c, 0.7, 2, 0.95);
+    var stone = this._texMat('stone', 0x8b939e, 2.4, 1, 0.97);
+    var base = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.3, 2.9), stone);
+    base.position.y = 0.15; g.add(base);
+    var walls = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 2.6), wood);
+    walls.position.y = 1.22; g.add(walls);
+    for (var b = 0; b < 4; b++) {
+      var beam = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.09, 2.68), dark);
+      beam.position.y = 0.55 + b * 0.46; g.add(beam);
+    }
+    // 双坡茅草顶：用旋转 45° 的四棱锥近似（与 _arrowTower 顶同款材质）
+    var roof = new THREE.Mesh(new THREE.ConeGeometry(2.35, 1.3, 4), this._texMat('roof', 0xc4a272, 2.6, 1.6, 1));
+    roof.position.y = 2.82; roof.rotation.y = Math.PI / 4; roof.scale.z = 0.86;
+    g.add(roof);
+    // 门（朝营地外 +z）
+    var door = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.25, 0.08), dark);
+    door.position.set(0, 0.94, 1.33); g.add(door);
+    var knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), this._copperMat());
+    knob.position.set(0.3, 0.95, 1.39); g.add(knob);
+    // 窗：夜里透出暖光（非战斗人员躲进屋）
+    var winMat = this._mat(0xffc879, { emissive: 0xff9338, emissiveIntensity: 1.5, roughness: 0.6 });
+    var win = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.07), winMat);
+    win.position.set(-1.05, 1.4, 1.33); g.add(win);
+    var winGlow = this._glowSprite(0xffb060, 2.4, 0.30);
+    winGlow.position.set(-1.05, 1.4, 1.5); g.add(winGlow);
+    [-0.34, 0.34].forEach(function (dx) {
+      var bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.52, 0.09), dark);
+      bar.position.set(-1.05 + dx, 1.4, 1.39); g.add(bar);
+    });
+    var chimney = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.95, 0.38), stone);
+    chimney.position.set(-0.9, 3.0, -0.6); g.add(chimney);
+    if (level >= 2) {
+      var lean = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), wood);
+      lean.position.set(1.7, 0.72, -0.7); g.add(lean);
+    }
+    return g;
+  },
+
+  _spikeModel: function (level) {
+    var g = new THREE.Group();
+    var wood = this._texMat('wood', 0x6b4a2c, 2, 1, 0.96);
+    var base = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.24, 1.7), wood);
+    base.position.y = 0.12; g.add(base);
+    var ironL = this._ironMat(), ironD = this._ironDarkMat();
+    for (var i = 0; i < 7; i++) {
+      var row = i % 3, h = 0.9 + row * 0.28;
+      var sp = new THREE.Mesh(new THREE.ConeGeometry(0.14, h, 4), i % 2 ? ironL : ironD);
+      sp.position.set(-1.4 + i * 0.47, 0.24 + h / 2, -0.55 + row * 0.53);
+      sp.rotation.y = Math.PI / 4;
+      sp.rotation.x = (row - 1) * 0.16;
+      g.add(sp);
+    }
+    for (var s = -1; s <= 1; s += 2) {
+      var brace = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.12), ironD);
+      brace.position.set(0, 0.3, s * 0.78); g.add(brace);
+    }
+    if (level >= 2) {
+      for (var q = 0; q < 3; q++) {
+        var sp2 = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.75, 4), ironL);
+        sp2.position.set(-0.8 + q * 0.8, 0.62, 0); g.add(sp2);
+      }
+    }
+    return g;
+  },
+
+  _watchModel: function (level) {
+    var g = new THREE.Group();
+    var wood = this._texMat('wood', 0xb08a62, 1.6, 1, 0.95), dark = this._texMat('woodV', 0x7c5c3a, 0.7, 2, 0.95);
+    [[-0.9, -0.7], [0.9, -0.7], [-0.9, 0.7], [0.9, 0.7]].forEach(function (c) {
+      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 3.1, 6), dark);
+      leg.position.set(c[0], 1.55, c[1]); g.add(leg);
+    });
+    var deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 2.0), wood);
+    deck.position.y = 3.15; g.add(deck);
+    for (var i = 0; i < 4; i++) {
+      var a = i * Math.PI / 2;
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.34, 0.07), wood);
+      rail.position.set(Math.sin(a) * 1.05, 3.42, Math.cos(a) * 0.9);
+      rail.rotation.y = a; g.add(rail);
+    }
+    var roof = new THREE.Mesh(new THREE.ConeGeometry(1.95, 1.05, 4), this._texMat('roof', 0xcbb083, 2.2, 1.4, 1));
+    roof.position.y = 4.35; roof.rotation.y = Math.PI / 4; g.add(roof);
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.15, 5), dark);
+    pole.position.set(0, 5.35, 0); g.add(pole);
+    var flag = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.38, 0.03), this._texMat('cloth', 0x8a3a34, 1.2, 1, 1));
+    flag.position.set(0.35, 5.66, 0); g.add(flag);
+    var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 7),
+      this._mat(0xffc06a, { emissive: 0xff8a3c, emissiveIntensity: 1.8, roughness: 0.5 }));
+    lamp.position.set(-0.95, 3.5, 0.85); g.add(lamp);
+    var lg = this._glowSprite(0xffa050, 1.7, 0.32); lg.position.copy(lamp.position); g.add(lg);
+    if (level >= 2) {
+      var trim = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.1, 2.08), this._ironDarkMat());
+      trim.position.y = 3.03; g.add(trim);
+    }
+    return g;
+  },
+
+  _altarModel: function (level) {
+    var g = new THREE.Group();
+    var st = this._texMat('stone', 0x9aa2ac, 2.6, 1, 0.97);
+    var stD = this._texMat('stone', 0x6f7883, 2.4, 1, 0.97);
+    [[1.65, 1.45, 0.5], [1.3, 1.1, 0.5], [0.95, 0.8, 0.5]].forEach(function (t, i) {
+      var step = new THREE.Mesh(new THREE.CylinderGeometry(t[1], t[0], t[2], 10), i === 1 ? stD : st);
+      step.position.y = 0.25 + i * 0.5; g.add(step);
+    });
+    var basin = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.6, 0.42, 10), this._ironDarkMat());
+    basin.position.y = 1.7; g.add(basin);
+    var flame = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.95, 8),
+      this._mat(0xffb45e, { emissive: 0xff7a30, emissiveIntensity: 2.2, roughness: 0.4 }));
+    flame.position.y = 2.35; g.add(flame);
+    var core = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 7),
+      this._mat(0xa8dcff, { emissive: 0x2a7ac8, emissiveIntensity: 1.6, roughness: 0.3 }));
+    core.position.y = 2.25; g.add(core);
+    var glow = this._glowSprite(0xff9a48, 3.2, 0.36); glow.position.y = 2.3; g.add(glow);
+    for (var i2 = 0; i2 < 6; i2++) {
+      var a2 = i2 / 6 * Math.PI * 2;
+      var gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0),
+        this._mat(0xc22a2e, { emissive: 0x8a1418, emissiveIntensity: 1.2, roughness: 0.3 }));
+      gem.position.set(Math.cos(a2) * 1.5, 0.6, Math.sin(a2) * 1.5); g.add(gem);
+    }
+    if (level >= 2) {
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.045, 6, 26), this._copperMat());
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.12; g.add(ring);
     }
     return g;
   },

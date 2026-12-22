@@ -7,7 +7,7 @@ function mkCtx() {
     get(t, k) {
       if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => grad;
       if (k === 'measureText') return () => ({ width: 10 });
-      if (['fillRect','rect','beginPath','arc','ellipse','fill','moveTo','lineTo','closePath','stroke','strokeRect','setLineDash','clearRect','save','restore','translate','rotate','scale','roundRect','quadraticCurveTo','bezierCurveTo','drawImage','fillText','strokeText','setTransform','transform'].includes(k)) return noop;
+      if (['fillRect','rect','beginPath','arc','ellipse','fill','moveTo','lineTo','closePath','stroke','strokeRect','setLineDash','clearRect','save','restore','translate','rotate','scale','clip','roundRect','quadraticCurveTo','bezierCurveTo','drawImage','fillText','strokeText','setTransform','transform'].includes(k)) return noop;
       return t[k];
     },
     set(t, k, v) { t[k] = v; return true; }
@@ -49,7 +49,7 @@ sandbox.document = {
   createElement: () => mkEl('canvas')
 };
 vm.createContext(sandbox);
-['config', 'assets', 'audio', 'fuel', 'upgrade', 'characters', 'map', 'base', 'combat', 'ui', 'camp3d', 'main'].forEach(n =>
+['config', 'assets', 'audio', 'fuel', 'upgrade', 'characters', 'map', 'build3d', 'base', 'combat', 'ui', 'camp3d', 'main'].forEach(n =>
   vm.runInContext(fs.readFileSync('js/' + n + '.js', 'utf8'), sandbox, { filename: n + '.js' }));
 
 module.exports = { sandbox, els, rafQ };

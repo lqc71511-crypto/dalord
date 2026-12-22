@@ -41,6 +41,7 @@ DL.UI = {
       volBgmVal: id('vol-bgm-val'), volSfxVal: id('vol-sfx-val'),
       settingsMute: id('settings-mute'), settingsContinue: id('settings-continue'),
       settingsQuality: id('settings-quality'), settingsFps: id('settings-fps'),
+      settingsBuild3d: id('settings-build3d'),
       codexOverlay: id('codex-overlay'), codexGrid: id('codex-grid'),
       codexDetail: id('codex-detail'), codexProgress: id('codex-progress')
     };
@@ -126,6 +127,21 @@ DL.UI = {
       DL.UI.refreshSettings();
       DL.UI.toast(null, '帧率显示已' + (on ? '开启' : '关闭'));
     });
+    // v10 3D 建筑开关：切回旧版扁平绘制的兜底入口（持久化）
+    if (this.els.settingsBuild3d && DL.Build3D) {
+      try {
+        var b3 = localStorage.getItem('dalingzhu-build3d');
+        if (b3 === '0') DL.Build3D.setEnabled(false);
+      } catch (e3) {}
+      this.els.settingsBuild3d.addEventListener('click', function () {
+        DL.UI.unlockAudio();
+        var nv = !DL.Build3D.isEnabled();
+        DL.Build3D.setEnabled(nv);
+        try { localStorage.setItem('dalingzhu-build3d', nv ? '1' : '0'); } catch (e4) {}
+        DL.UI.refreshSettings();
+        DL.UI.toast(null, nv ? '建筑已切换为 3D 立体建模' : '建筑已切回旧版扁平绘制');
+      });
+    }
     var sUpd = document.getElementById('settings-update');
     if (sUpd) sUpd.addEventListener('click', function () { DL.UI.forceUpdate(); });
     this.refreshSettings();
@@ -369,7 +385,7 @@ DL.UI = {
       }
       var afford = DL.Base.canAfford(state, c);
       var usable = day && afford && !locked;
-      if (type !== 'repair' && type !== 'expand' && state.buildings.length >= DL.slotCount(state)) usable = false;
+      if (type !== 'repair' && type !== 'expand' && state.buildings.length >= DL.freeBuildCap(state)) usable = false;
       if (cfg && cfg.unlockTier && (state.campTier || 1) < cfg.unlockTier) usable = false;
       if (type === 'expand' && (state.campTier || 1) >= 5) usable = false;
       if (type === 'repair' && state.coreHp >= state.coreMax &&
@@ -585,6 +601,7 @@ DL.UI = {
     if (e.btnMute) e.btnMute.textContent = v.muted ? '×' : '♪';
     if (e.settingsQuality && DL.Quality) e.settingsQuality.textContent = '画质：' + DL.QUALITY[DL.Quality.level()].name;
     if (e.settingsFps && DL.Perf) e.settingsFps.textContent = '帧率显示：' + (DL.Perf.hud() ? '开' : '关');
+    if (e.settingsBuild3d && DL.Build3D) e.settingsBuild3d.textContent = '3D 建筑：' + (DL.Build3D.isEnabled() ? '开' : '关');
     var d = (DL.Game && DL.Game.readSave) ? DL.Game.readSave() : null;
     if (e.settingsInfo) {
       e.settingsInfo.textContent = d
