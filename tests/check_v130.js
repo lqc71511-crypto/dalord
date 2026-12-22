@@ -6,7 +6,7 @@ assert.strictEqual(C.SITES.faction.wallHp,400);
 assert.ok(C.DROP_BLUEPRINTS.length>=4&&C.DROP_TREASURES.length>=3);
 const map=fs.readFileSync('js/map.js','utf8'),base=fs.readFileSync('js/base.js','utf8'),main=fs.readFileSync('js/main.js','utf8');
 assert.ok(map.includes('0.70')&&map.includes('0.95'),'遗箱70/25/5');
-assert.ok(map.includes('脚环椭圆')&&map.includes('工具标')&&map.includes('装饰压扁'));
+assert.ok(map.includes('脚环椭圆')&&!map.includes('工具标')&&map.includes('装饰压扁'));
 assert.ok(base.includes('72 段呼吸环')&&base.includes('12 符文')&&base.includes('201 + (255'));
 assert.ok(!base.includes("'120,200,255'"),'蓝罩已删');
 assert.ok(main.includes('_startExplore')&&main.includes('_grantDrop')&&main.includes('factionAnger'));

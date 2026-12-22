@@ -2873,29 +2873,13 @@ DL.Map = {
       ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 22, 7.5, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); ctx.stroke();
       ctx.lineCap = 'butt'; ctx.shadowBlur = 0;
       var nearP = state.player && Math.hypot(state.player.x - n.x, state.player.y - n.y) < 190;
-      // 采集动画：点击资源并抵达采集时才显示挥斧/挥镐+碎屑（平时无工具标志）
+      // 采集反馈：无悬浮工具图标，人物挥臂在 characters.js；此处只留砍中碎屑
       var gatheringThis = state.gathering && state.moveTarget && state.moveTarget.node === n && n.remain > 0;
-      if (gatheringThis) {
-        var gt = (state.time || 0) * 7;
-        var swing = Math.sin(gt);
-        var px2 = state.player ? state.player.x : n.x - 24, py2 = state.player ? state.player.y - 18 : n.y - 18;
-        ctx.save();
-        ctx.translate(px2, py2);
-        ctx.rotate((n.x >= px2 ? 0.5 : -0.5) + swing * 0.85);
-        ctx.strokeStyle = '#7a5a36'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(17, -13); ctx.stroke();
-        ctx.fillStyle = '#aeb9c4';
-        ctx.beginPath();
-        if (n.type === 'stone') { ctx.moveTo(10, -19); ctx.quadraticCurveTo(22, -20, 25, -10); ctx.lineTo(19, -8); ctx.quadraticCurveTo(16, -14, 9, -14); }
-        else { ctx.moveTo(13, -20); ctx.quadraticCurveTo(25, -18, 24, -6); ctx.quadraticCurveTo(17, -9, 13, -8); }
-        ctx.closePath(); ctx.fill();
-        ctx.restore();
-        if (swing > 0.82) { // 砍中瞬间碎屑飞溅
-          ctx.fillStyle = n.type === 'stone' ? 'rgba(190,200,212,0.9)' : 'rgba(150,110,64,0.95)';
-          for (var chip = 0; chip < 7; chip++) {
-            var ca = chip * 0.9 + n.x;
-            ctx.beginPath(); ctx.arc(n.x + Math.cos(ca) * (8 + chip * 2.4), n.y - 8 - Math.abs(Math.sin(ca)) * 13, 1.8, 0, 6.29); ctx.fill();
-          }
+      if (gatheringThis && Math.sin((state.time || 0) * 9) > 0.82) {
+        ctx.fillStyle = n.type === 'stone' ? 'rgba(190,200,212,0.9)' : 'rgba(150,110,64,0.95)';
+        for (var chip = 0; chip < 7; chip++) {
+          var ca = chip * 0.9 + n.x;
+          ctx.beginPath(); ctx.arc(n.x + Math.cos(ca) * (8 + chip * 2.4), n.y - 8 - Math.abs(Math.sin(ca)) * 13, 1.8, 0, 6.29); ctx.fill();
         }
       }
       // 玩家采集时的高亮脉冲

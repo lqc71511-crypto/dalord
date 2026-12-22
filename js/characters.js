@@ -172,7 +172,7 @@ DL.drawBar = function (ctx, x, y, w, h, ratio, color, label) {
 // 斗篷飘动；夜里火把光锥照亮前方。
 DL.drawPlayer = function (ctx, p, state) {
   var t = state ? state.time : 0;
-  var moving = !!(state && state.moveTarget);
+  var moving = !!(p.moving && !(state && state.gathering)); // 到达切idle：只实际位移才播走路
   var gathering = !!(state && state.gathering);
   var swing = moving ? Math.sin(t * 11) : Math.sin(t * 2.2) * 0.25;
   var bob = moving ? Math.abs(Math.sin(t * 11)) * 1.6 : Math.sin(t * 2.2) * 0.5;
