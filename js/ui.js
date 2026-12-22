@@ -360,12 +360,15 @@ DL.UI = {
       if (c.stone) parts.push(state.stone < c.stone ? '<em class="lack">石' + c.stone + '</em>' : '石' + c.stone);
       if (c.scrap) parts.push(state.scrap < c.scrap ? '<em class="lack">诡石' + c.scrap + '</em>' : '诡石' + c.scrap);
       var txt = parts.join(' ');
+      // v9 蓝图锁定：后期建筑未拿到蓝图时置灰并写明获取途径
+      var locked = !!(cfg && cfg.blueprint && !DL.Base.isBlueprintUnlocked(state, type));
+      if (locked) txt = '🔒 蓝图未解锁';
       if (this._last['cost-' + type] !== txt) {
         this._last['cost-' + type] = txt;
         costEl.innerHTML = txt;
       }
       var afford = DL.Base.canAfford(state, c);
-      var usable = day && afford;
+      var usable = day && afford && !locked;
       if (type !== 'repair' && type !== 'expand' && state.buildings.length >= DL.slotCount(state)) usable = false;
       if (cfg && cfg.unlockTier && (state.campTier || 1) < cfg.unlockTier) usable = false;
       if (type === 'expand' && (state.campTier || 1) >= 5) usable = false;
@@ -373,6 +376,7 @@ DL.UI = {
           (state.shieldHp || 0) >= (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)) usable = false;
       card.classList.toggle('sel', state.buildSel === type);
       card.classList.toggle('off', !usable);
+      card.classList.toggle('locked', locked);
       if (card.setAttribute) card.setAttribute('aria-disabled', usable ? 'false' : 'true');
     }
     // 入夜 / 入城按钮（入城只在白天）；存档夜里置灰（点仍有提示）

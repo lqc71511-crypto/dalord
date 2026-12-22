@@ -50,8 +50,68 @@ DL.Base = {
     state.scrap -= c.scrap;
   },
 
-  // 在指定空槽位建造
-  build: function (state, type, slotIndex) {
+  // v8 自由选址：判断某个世界坐标能否放建筑（纯函数，可单测）
+  // 约束：白天 / 在营地可建环内 / 不压祭坛 / 不与已有建筑重叠。
+  canPlaceAt: function (state, x, y, ignore) {
+    var C = DL.CONFIG;
+    if (!state || state.phase !== 'day') return false;
+    if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return false;
+    var dx = x - C.CORE_X, dy = y - C.CORE_Y;
+    var d = Math.hypot(dx, dy);
+    // 可建环随营地等级放宽：巨城范围更大
+    var maxD = C.BUILD_MAX_D + (DL.CAMP_TIERS[Math.max(1, Math.min(5, state.campTier || 1))].shieldR || 0);
+    if (d < C.BUILD_MIN_D || d > maxD) return false;
+    for (var i = 0; i < state.buildings.length; i++) {
+      var b = state.buildings[i];
+      if (b === ignore) continue;
+      if (Math.hypot(x - b.x, y - b.y) < C.BUILD_GAP) return false;
+    }
+    return true;
+  },
+
+  // v9 蓝图：后期建筑必须解锁蓝图才能造（击杀首领掉落 / 天道赐福）
+  isBlueprintUnlocked: function (state, type) {
+    var cfg = DL.CONFIG.BUILD[type];
+    if (!cfg || !cfg.blueprint) return true;
+    return !!(state && state.blueprints && state.blueprints[cfg.blueprint]);
+  },
+  unlockBlueprint: function (state, id) {
+    var bp = DL.CONFIG.BLUEPRINTS[id];
+    if (!bp) return false;
+    state.blueprints = state.blueprints || {};
+    if (state.blueprints[id]) return false;
+    state.blueprints[id] = 1;
+    if (DL.UI && DL.UI.toast) DL.UI.toast(state, '蓝图入手：' + bp.name + ' · ' + DL.CONFIG.BUILD[bp.build].name + ' 已解锁');
+    if (DL.Map && DL.Map.addFloat) DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 70, '蓝图解锁 · ' + bp.name, '#ffd58a');
+    return true;
+  },
+  // v9 居民房：夜里庇护非战斗人员（流民）
+  shelterCap: function (state) {
+    // 开局预置的那座居民房（drawCamp 绘制，2D/3D 各一座）算 1 座，
+    // 之后玩家自建的居民房按 countType 累加。
+    return (this.countType(state, 'hut') + 1) * DL.CONFIG.SHELTER_CAP;
+  },
+  hasShelter: function (state) { return this.shelterCap(state) > 0; },
+
+  // v9 环状城墙：把任意落点吸附到护罩内缘 12 等分的一个段位
+  wallSegment: function (state, x, y) {
+    var C = DL.CONFIG;
+    var ang = Math.atan2(y - C.CORE_Y, x - C.CORE_X);
+    var n = C.WALL_SEGMENTS;
+    var seg = ((Math.round((ang + Math.PI) / (Math.PI * 2) * n) % n) + n) % n;
+    var a = seg / n * Math.PI * 2 - Math.PI;
+    return { seg: seg, angle: a, x: C.CORE_X + Math.cos(a) * C.WALL_RADIUS,
+             y: C.CORE_Y + Math.sin(a) * C.WALL_RADIUS * 0.94 };
+  },
+  wallSegTaken: function (state, seg) {
+    for (var i = 0; i < state.buildings.length; i++) {
+      if (state.buildings[i].type === 'wall' && state.buildings[i].wallSeg === seg) return true;
+    }
+    return false;
+  },
+
+  // 在指定坐标建造（v8：slotIndex 仅作兼容；传入 x,y 时以玩家落点为准）
+  build: function (state, type, slotIndex, x, y) {
     if (state.phase !== 'day') return false;
     var cfg = DL.CONFIG.BUILD[type];
     if (!cfg || !cfg.hp) return false;                 // repair 走 repairCore
@@ -60,7 +120,44 @@ DL.Base = {
       DL.UI.toast(state, cfg.name + ' 需要营地扩建到「' + DL.CAMP_TIERS[cfg.unlockTier].name + '」');
       return false;
     }
-    if (this.buildingAtSlot(state, slotIndex)) return false;
+    if (!this.isBlueprintUnlocked(state, type)) {
+      DL.Audio.deny();
+      var bp = DL.CONFIG.BLUEPRINTS[cfg.blueprint];
+      DL.UI.toast(state, cfg.name + ' 需先获得蓝图：' + (bp ? bp.desc : '击杀首领或天道赐福'));
+      return false;
+    }
+    // 自由坐标：给了 x,y 就用落点；否则退回槽位坐标（兼容旧调用/测试）
+    var pos, free = (typeof x === 'number' && typeof y === 'number'), wseg = null;
+    if (free) {
+      if (type === 'wall') {
+        // 城墙走环状段位吸附：点环上任意处 → 落到最近的空段
+        wseg = this.wallSegment(state, x, y);
+        if (this.wallSegTaken(state, wseg.seg)) {
+          // 该段已建，向后找最近的空段
+          var found = -1, n = DL.CONFIG.WALL_SEGMENTS;
+          for (var k = 1; k < n; k++) {
+            var a1 = (wseg.seg + k) % n, a2 = (wseg.seg - k + n) % n;
+            if (!this.wallSegTaken(state, a1)) { found = a1; break; }
+            if (!this.wallSegTaken(state, a2)) { found = a2; break; }
+          }
+          if (found < 0) { DL.Audio.deny(); DL.UI.toast(state, '环状城墙已合拢'); return false; }
+          wseg = this.wallSegment(state,
+            DL.CONFIG.CORE_X + Math.cos(found / n * Math.PI * 2 - Math.PI) * 300,
+            DL.CONFIG.CORE_Y + Math.sin(found / n * Math.PI * 2 - Math.PI) * 300);
+        }
+        pos = { x: wseg.x, y: wseg.y, angle: wseg.angle };
+      } else {
+        if (!this.canPlaceAt(state, x, y)) {
+          DL.Audio.deny();
+          DL.UI.toast(state, '这里放不下：要在营地火光范围内，且别挨着其他建筑');
+          return false;
+        }
+        pos = { x: x, y: y, angle: Math.atan2(y - DL.CONFIG.CORE_Y, x - DL.CONFIG.CORE_X) };
+      }
+    } else {
+      if (this.buildingAtSlot(state, slotIndex)) return false;
+      pos = this.slotPos(slotIndex, state);
+    }
     var c = this.cost(state, type);
     if (!this.canAfford(state, c)) {
       DL.Audio.deny();
@@ -68,17 +165,30 @@ DL.Base = {
       return false;
     }
     this.pay(state, c);
-    var pos = this.slotPos(slotIndex, state);
-    state.buildings.push({
-      type: type, slot: slotIndex, x: pos.x, y: pos.y, level: 1,
-      hp: cfg.hp, maxHp: cfg.hp, cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: 'near'
-    });
-    if (type === 'wall') this.syncShieldMax(state, true);
+    // slot：自由建造时分配一个空闲槽号（用于 3D 动画相位/兼容字段），位置仍用落点
+    var useSlot = free ? this._nextFreeSlot(state) : slotIndex;
+    var nb = { type: type, slot: useSlot, x: pos.x, y: pos.y, level: 1,
+      hp: cfg.hp, maxHp: cfg.hp, cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: 'near' };
+    if (wseg) nb.wallSeg = wseg.seg;
+    state.buildings.push(nb);
+    if (type === 'wall') {
+      this.syncShieldMax(state, true);
+      var walls = this.countType(state, 'wall');
+      if (walls >= DL.CONFIG.WALL_SEGMENTS) DL.UI.toast(state, '环状城墙合拢了 · 71 号站有了完整的墙');
+      else DL.UI.toast(state, '已立起：石砌城墙（' + walls + '/' + DL.CONFIG.WALL_SEGMENTS + ' 段）');
+    }
     DL.Audio.build();
     DL.Map.addSparks(state, pos.x, pos.y, '#ffcf7a', 8);
-    DL.UI.toast(state, '已立起：' + cfg.name);
+    if (type !== 'wall') DL.UI.toast(state, '已立起：' + cfg.name);
     if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
     return true;
+  },
+
+  // 找一个未被占用的槽号（仅作兼容标识）
+  _nextFreeSlot: function (state) {
+    var n = DL.slotCount(state) + 16;
+    for (var i = 0; i < n; i++) if (!this.buildingAtSlot(state, i)) return i;
+    return state.buildings.length;
   },
 
   // 添薪续火：白天可用，耗木/石/诡石，同时回诡火 + 修复庇护罩
@@ -126,9 +236,17 @@ DL.Base = {
     state.campTier = tier + 1;
     state.coreMax += next.coreBonus - DL.CAMP_TIERS[tier].coreBonus;
     state.coreHp = Math.min(state.coreMax, state.coreHp + 20);
-    for (var i = 0; i < state.buildings.length; i++) {
-      var b = state.buildings[i], pos = this.slotPos(b.slot, state);
-      b.x = pos.x; b.y = pos.y; b.angle = pos.angle + Math.PI;
+    // v8 自由选址：保留玩家摆好的建筑位置，不再按槽位重排（旧档无 freePos 标记时仍重排）
+    if (!state.freeBuild) {
+      for (var i = 0; i < state.buildings.length; i++) {
+        var b = state.buildings[i], pos = this.slotPos(b.slot, state);
+        b.x = pos.x; b.y = pos.y; b.angle = pos.angle + Math.PI;
+      }
+    } else {
+      for (var i = 0; i < state.buildings.length; i++) {
+        var b = state.buildings[i];
+        b.angle = Math.atan2(b.y - DL.CONFIG.CORE_Y, b.x - DL.CONFIG.CORE_X) + Math.PI;
+      }
     }
     DL.Audio.build(); DL.Audio.dawn();
     DL.Map.addSparks(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 30, '#ffd58a', 26);
@@ -223,9 +341,10 @@ DL.Base = {
   // 箭塔当前有效属性（诡火灯塔加成 + 灰烬被动 + 燃命全局加成）
   towerStats: function (state, building) {
     var C = DL.CONFIG;
-    var genLv = 0;
+    var genLv = 0, watchLv = 0;
     for (var i = 0; i < state.buildings.length; i++) {
       if (state.buildings[i].type === 'gen') genLv += state.buildings[i].level || 1;
+      if (state.buildings[i].type === 'watch') watchLv += state.buildings[i].level || 1;
     }
     var buffs = DL.Heroes.buffs(state);
     var cfg = C.BUILD.tower;
@@ -237,7 +356,7 @@ DL.Base = {
       dmg: baseCfg.dmg
         * (1 + buffs.towerDmg + genLv * C.GEN_DMG + (state.towerDmgBonus || 0)),
       cd: baseCfg.cd / (1 + genLv * C.GEN_RATE) / (1 + 0.12 * (lv - 1)) * wm.towerCd,
-      range: baseCfg.range * wm.towerRange,
+      range: baseCfg.range * wm.towerRange * (1 + watchLv * C.WATCH_RANGE),
       splash: baseCfg.splash || 0,
       slow: baseCfg.slow || 0, slowDur: baseCfg.slowDur || 0
     };
@@ -272,7 +391,9 @@ DL.Base = {
     if (state.phase !== 'night') return;
     for (i = 0; i < state.buildings.length; i++) {
       var tw = state.buildings[i];
-      if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'frost') continue;
+      // v9 前期设定工事：箭塔/玄武炮(蓝图)/寒霜塔(旧档)，以及捕兽夹、地刺
+      if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'frost' &&
+          tw.type !== 'trap' && tw.type !== 'spike') continue;
       tw.cd -= dt;
       if (tw.cd > 0) continue;
       var ts = this.towerStats(state, tw);
@@ -310,12 +431,125 @@ DL.Base = {
         DL.Combat.damageEnemy(state, target, ts.dmg);
         DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#a8dcff');
         DL.Map.addSparks(state, target.x, target.y, '#a8dcff', 6);
+      } else if (tw.type === 'trap' || tw.type === 'spike') {
+        // 捕兽夹 / 地刺：贴地机关，不发射弹道，命中时崩起碎屑
+        DL.Combat.damageEnemy(state, target, ts.dmg);
+        DL.Map.addSparks(state, target.x, target.y, tw.type === 'trap' ? '#d8c088' : '#9fb0c6', 5);
       } else {
         DL.Combat.damageEnemy(state, target, ts.dmg);
         DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#ffd58a');
         DL.Audio.shoot();
       }
     }
+  },
+
+  // v9 前期新建筑的程序绘制（设定集里的生存基础/防御工事，风格与厚涂材质一致）
+  _drawSimpleBuilding: function (ctx, b, lv, nb, t) {
+    var C = DL.CONFIG, x = b.x, y = b.y;
+    ctx.save();
+    ctx.translate(x, y);
+    // 通用石/木基座
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(3, 12, 20, 6, 0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4c535c';
+    ctx.beginPath(); ctx.ellipse(0, 8, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,228,236,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(0, 5.6, 17, 5, 0, 0, Math.PI * 2); ctx.stroke();
+    var T = b.type;
+    if (T === 'hut') {
+      // 袖珍小屋 / 木屋：木板墙 + 茅草双坡顶 + 夜里亮灯的窗
+      ctx.fillStyle = '#60432a'; ctx.fillRect(-15, -12, 30, 19);
+      ctx.strokeStyle = 'rgba(32,20,10,0.6)'; ctx.lineWidth = 0.9;
+      for (var pi = 0; pi < 5; pi++) { ctx.beginPath(); ctx.moveTo(-15 + pi * 6, -12); ctx.lineTo(-15 + pi * 6, 7); ctx.stroke(); }
+      var rg = ctx.createLinearGradient(0, -22, 0, -10);
+      rg.addColorStop(0, '#a5814b'); rg.addColorStop(1, '#6f5330');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.moveTo(-20, -12); ctx.lineTo(0, -24); ctx.lineTo(20, -12); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(48,34,16,0.6)';
+      ctx.beginPath(); ctx.moveTo(-20, -12); ctx.lineTo(20, -12); ctx.stroke();
+      ctx.fillStyle = '#3a2818'; ctx.fillRect(-4, -3, 8, 10);
+      // 窗：夜里透出暖光（流民躲进屋）
+      var lit = nb > 0.35;
+      ctx.fillStyle = lit ? '#ffcf7a' : '#2b3138'; ctx.fillRect(7, -8, 7, 6);
+      if (lit) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255,190,110,' + (0.10 + nb * 0.16) + ')';
+        ctx.beginPath(); ctx.arc(10.5, -5, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#2f2214'; ctx.lineWidth = 1; ctx.strokeRect(7, -8, 7, 6);
+    } else if (T === 'farm') {
+      // 农田：四垄畦 + 猴头菇苗
+      for (var r = 0; r < 4; r++) {
+        ctx.fillStyle = r % 2 ? '#4a3c28' : '#55462f';
+        ctx.fillRect(-17, -12 + r * 6, 34, 4.6);
+        for (var q = 0; q < 5; q++) {
+          var mx = -14 + q * 7 + (r % 2) * 2;
+          ctx.fillStyle = '#7ba85f';
+          ctx.beginPath(); ctx.ellipse(mx, -10 + r * 6, 2.2, 3.4, 0.3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(200,230,170,0.5)';
+          ctx.beginPath(); ctx.ellipse(mx - 0.6, -11 + r * 6, 0.9, 1.4, 0.3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.strokeStyle = 'rgba(190,170,120,0.4)';
+      ctx.beginPath(); ctx.moveTo(-18, 8); ctx.lineTo(18, 8); ctx.stroke();
+    } else if (T === 'trap') {
+      // 捕兽夹：铁齿环 + 踏板
+      ctx.strokeStyle = '#8a9099'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(0, 2, 13, 7, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#5a4a34';
+      ctx.beginPath(); ctx.ellipse(0, 2, 6.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+      for (var ti = 0; ti < 10; ti++) {
+        var a = ti / 10 * Math.PI * 2;
+        ctx.strokeStyle = '#b8bec6'; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 12, 2 + Math.sin(a) * 6);
+        ctx.lineTo(Math.cos(a) * 8, 2 + Math.sin(a) * 3.6);
+        ctx.stroke();
+      }
+    } else if (T === 'spike') {
+      // 地刺：三排朝外的尖木/铁刺
+      for (var sk = 0; sk < 7; sk++) {
+        var sx = -15 + sk * 5, sh = 12 + (sk % 3) * 4;
+        ctx.fillStyle = sk % 2 ? '#7c848e' : '#5d646d';
+        ctx.beginPath(); ctx.moveTo(sx - 2.2, 6); ctx.lineTo(sx, 6 - sh); ctx.lineTo(sx + 2.2, 6); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(220,230,240,0.45)'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(sx, 6 - sh); ctx.lineTo(sx + 1, 6 - sh * 0.4); ctx.stroke();
+      }
+    } else if (T === 'watch') {
+      // 哨塔：四柱高台 + 顶棚 + 小旗
+      ctx.strokeStyle = '#5b4028'; ctx.lineWidth = 2.4;
+      [-9, 9].forEach(function (px) { ctx.beginPath(); ctx.moveTo(px, 6); ctx.lineTo(px, -18); ctx.stroke(); });
+      ctx.fillStyle = '#6d5030'; ctx.fillRect(-12, -20, 24, 3.4);
+      var wg = ctx.createLinearGradient(0, -32, 0, -20);
+      wg.addColorStop(0, '#9c7a48'); wg.addColorStop(1, '#6b5230');
+      ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.moveTo(-14, -22); ctx.lineTo(0, -32); ctx.lineTo(14, -22); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#3d2c1a'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(9, -6); ctx.stroke();
+      ctx.fillStyle = '#c96a3b';
+      ctx.beginPath(); ctx.moveTo(0, -32); ctx.lineTo(9 + Math.sin(t * 3) * 2, -29); ctx.lineTo(0, -26); ctx.closePath(); ctx.fill();
+    } else if (T === 'altar') {
+      // 祭塔：三层石台 + 火盆
+      for (var al = 0; al < 3; al++) {
+        ctx.fillStyle = al % 2 ? '#5a626d' : '#464d57';
+        ctx.beginPath(); ctx.ellipse(0, 6 - al * 5, 16 - al * 3.4, 5 - al * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#6b5a44';
+      ctx.beginPath(); ctx.ellipse(0, -10, 8, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,150,70,' + (0.5 + 0.2 * Math.sin(t * 6)) + ')';
+      ctx.beginPath(); ctx.ellipse(0, -13, 4.6, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    // 等级徽记
+    if (lv > 1) {
+      ctx.fillStyle = '#ffd782';
+      for (var gi2 = 0; gi2 < lv - 1; gi2++) {
+        ctx.beginPath(); ctx.arc(-5 + gi2 * 10, 11, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
   },
 
   // 光晕工具（加色混合，先设 lighter 再调用）
@@ -532,34 +766,61 @@ DL.Base = {
     ctx.restore();
   },
 
-  // 白天槽位提示 + 选中建造时的可放置脉冲
+  // v8 自由选址提示：选中建造时画出一圈"可建环带"与鼠标预览点，
+  // 未选中时画淡淡的内外边界，让玩家知道能往哪儿放。
   drawSlots: function (ctx, state) {
     if (state.phase !== 'day') return;
     var C = DL.CONFIG, t = state.time;
-    for (var s = 0; s < DL.slotCount(state); s++) {
-      if (this.buildingAtSlot(state, s)) continue;
-      var p = this.slotPos(s, state);
-      if (state.buildSel) {
-        var pulse = 0.55 + 0.35 * Math.sin(t * 5 + s);
-        ctx.fillStyle = 'rgba(255,200,110,0.08)';
-        ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,206,120,' + pulse + ')';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(p.x, p.y, 18, 0, Math.PI * 2); ctx.stroke();
-        // 加号
-        ctx.strokeStyle = 'rgba(255,220,160,' + pulse + ')';
-        ctx.beginPath();
-        ctx.moveTo(p.x - 5, p.y); ctx.lineTo(p.x + 5, p.y);
-        ctx.moveTo(p.x, p.y - 5); ctx.lineTo(p.x, p.y + 5);
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = 'rgba(220,215,200,0.16)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 5]);
-        ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI * 2); ctx.stroke();
-        ctx.setLineDash([]);
+    var maxD = C.BUILD_MAX_D + (DL.CAMP_TIERS[Math.max(1, Math.min(5, state.campTier || 1))].shieldR || 0);
+    // v9 城墙：选「石砌城墙」时画出 12 段环状城墙的段位，逐段拼环
+    if (state.buildSel === 'wall') {
+      var n = C.WALL_SEGMENTS, R = C.WALL_RADIUS;
+      var hi = state.buildCursor ? this.wallSegment(state, state.buildCursor.x, state.buildCursor.y).seg : -1;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,206,120,0.42)'; ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 7]); ctx.lineDashOffset = -t * 10;
+      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      for (var ws = 0; ws < n; ws++) {
+        var wa = ws / n * Math.PI * 2 - Math.PI;
+        var wx = C.CORE_X + Math.cos(wa) * R, wy = C.CORE_Y + Math.sin(wa) * R * 0.94;
+        var taken = this.wallSegTaken(state, ws);
+        ctx.fillStyle = taken ? 'rgba(150,160,172,0.32)'
+          : (ws === hi ? 'rgba(126,231,135,0.35)' : 'rgba(255,206,120,0.16)');
+        ctx.beginPath(); ctx.ellipse(wx, wy, 17, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = taken ? 'rgba(160,170,182,0.5)'
+          : (ws === hi ? 'rgba(126,231,135,0.95)' : 'rgba(255,206,120,0.7)');
+        ctx.lineWidth = ws === hi ? 2.2 : 1.2;
+        ctx.beginPath(); ctx.ellipse(wx, wy, 17, 8, 0, 0, Math.PI * 2); ctx.stroke();
       }
+      ctx.restore();
+      return;
+    }
+    if (state.buildSel) {
+      var pulse = 0.5 + 0.28 * Math.sin(t * 4);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,206,120,' + (0.30 + pulse * 0.35) + ')';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 8]); ctx.lineDashOffset = -t * 14;
+      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, maxD, maxD * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,120,90,0.28)';
+      ctx.lineWidth = 1.4; ctx.setLineDash([3, 6]);
+      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, C.BUILD_MIN_D, C.BUILD_MIN_D * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      if (state.buildCursor && this.canPlaceAt(state, state.buildCursor.x, state.buildCursor.y)) {
+        var bc = state.buildCursor;
+        ctx.fillStyle = 'rgba(126,231,135,0.14)';
+        ctx.beginPath(); ctx.arc(bc.x, bc.y, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(126,231,135,0.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(bc.x, bc.y, 22, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = 'rgba(220,215,200,0.12)';
+      ctx.lineWidth = 1.3; ctx.setLineDash([4, 7]);
+      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, maxD, maxD * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
     }
   },
 
@@ -619,6 +880,12 @@ DL.Base = {
         }
         ctx.restore();
         continue;   // 已用 sprite，跳过下方整段矢量绘制
+      }
+
+      // v9 设定集前期建筑（捕兽夹/农田/居民房/地刺/哨塔/祭塔）走统一程序绘制
+      if (['trap', 'farm', 'hut', 'spike', 'watch', 'altar'].indexOf(b.type) >= 0) {
+        this._drawSimpleBuilding(ctx, b, lv, nb, t);
+        continue;
       }
 
       if (b.type === 'tower') {

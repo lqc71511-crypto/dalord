@@ -2169,5 +2169,50 @@ body.immersive .btn-night,
 body.immersive #btn-night,
 body.immersive .hud-right { opacity: 0 !important; pointer-events: none !important; transition: opacity .2s ease; }
 body.immersive #btn-ui-toggle,
+body.immersive #btn-immersive,
 body.immersive #btn-immersive-exit { opacity: 1 !important; pointer-events: auto !important; }
+/* v8 沉浸模式下仍可点入城/入夜：避免"入城走走点击无反应"（Tab 误入沉浸态时） */
+body.immersive .btn-camp, body.immersive #btn-night { opacity: 1 !important; pointer-events: auto !important; }
 #hud, #bottom-bar, #build-bar { transition: opacity .2s ease; }
+
+/* v8 大地图小地图：右上角世界缩略，点击跳转镜头 */
+#minimap-wrap {
+  position: absolute; top: 96px; right: 14px; z-index: 14;
+  width: 182px; height: 108px; border-radius: 10px; overflow: hidden;
+  background: rgba(8,12,20,0.78); border: 1px solid rgba(255,213,138,0.28);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.45); cursor: pointer;
+  transition: opacity .2s ease;
+}
+#minimap { width: 100%; height: 100%; display: block; }
+.minimap-label {
+  position: absolute; left: 6px; bottom: 4px; font-size: 9px; letter-spacing: .12em;
+  color: rgba(255,213,138,0.55); pointer-events: none; text-shadow: 0 1px 3px #000;
+}
+body.camp-open #minimap-wrap, body.phase-night #minimap-wrap { display: none; }
+
+/* v9 站点传送：黑屏过场 + 预加载 */
+.warp-overlay {
+  position: absolute; inset: 0; z-index: 60; display: flex;
+  flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at center, rgba(12,18,28,0.96), rgba(2,4,8,0.995));
+  opacity: 0; pointer-events: none; transition: opacity .32s ease;
+}
+.warp-overlay.show { opacity: 1; pointer-events: auto; }
+.warp-ring {
+  width: 96px; height: 96px; border-radius: 50%;
+  border: 2px solid rgba(124,200,255,0.22);
+  border-top-color: rgba(255,205,120,0.9);
+  border-right-color: rgba(124,200,255,0.75);
+  animation: warpSpin 1.1s linear infinite;
+  box-shadow: 0 0 40px rgba(124,200,255,0.18), inset 0 0 30px rgba(255,190,110,0.10);
+}
+@keyframes warpSpin { to { transform: rotate(360deg); } }
+.warp-label {
+  margin-top: 26px; font-size: 17px; letter-spacing: .18em;
+  color: #f0e2c4; text-shadow: 0 2px 12px rgba(255,190,110,0.4);
+}
+.warp-sub { margin-top: 9px; font-size: 11px; letter-spacing: .14em; color: rgba(180,196,214,0.6); }
+/* v9 蓝图锁定卡 */
+.build-card.locked { opacity: .58; filter: grayscale(.55); }
+.build-card.locked .bc { color: #e0a878; }
+.build-card.locked .bi { color: #9aa4ae; }

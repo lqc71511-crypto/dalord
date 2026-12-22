@@ -2,14 +2,19 @@
 window.DL = window.DL || {};
 
 DL.CONFIG = {
-  // v7 江北荒原扩建：地图从 1600×900 扩到 2240×1260，护罩仍居中且尺寸不变，
-  // 于是罩外探索空间大幅增加（资源点/遗迹/流民/诡巢有地方放）。等比 16:9。
-  WORLD_W: 2240,
-  WORLD_H: 1260,
-  CORE_X: 1120,              // 诡火祭坛位置（地图中央）
-  CORE_Y: 630,
+  // v8 真·无缝大地图：世界从 2240×1260 扩到 4800×2800（面积约 4.8 倍），
+  // 护罩仍居中且尺寸不变。关键区别：相机不再 fit 整个世界，默认只显示
+  // VIEW_SPAN_W 宽的局部视野并跟随玩家（饥荒/星露谷式滚动探索），配小地图导航。
+  WORLD_W: 4800,
+  WORLD_H: 2800,
+  CORE_X: 2400,              // 诡火祭坛位置（地图中央）
+  CORE_Y: 1400,
+  VIEW_SPAN_W: 1560,         // 一屏可见的世界宽度（世界单位）；越小角色越大、探索感越强
+  RESOURCE_MAX_D: 1950,      // 资源点最大分布半径
+  SITE_MAX_D: 2180,          // 探索点最大分布半径
+  ENEMY_SPAWN_R: 940,        // 诡物出生半径（相对核心固定，保证夜战时长可控且更短）
 
-  DAY_DURATION: 115,         // v7 白天延长：55s → 115s，给探索/采集留够时间
+  DAY_DURATION: 105,         // v8 白天略缩：115s → 105s，配合大地图节奏（夜晚也同步缩短）
   DAY_START_MIN: 360,        // 游戏时钟：伪昼 06:00 开始
   DAY_END_MIN: 1080,         // 18:00 自动入夜（720 游戏分钟 / 白天时长按上面对应）
   NODE_CLICK_RADIUS: 38,     // 点击资源点的判定半径（世界单位）
@@ -55,25 +60,67 @@ DL.CONFIG = {
     { id: 'greatwall', title: '万里长城', desc: '终极天灾降临前，把防线连成横贯荒原的长城。', check: 'tier5' }
   ],
 
-  // 可建造物（cost 会被「灰烬」被动打折，计算在 base.js）
+  // v9 严格按《三千庇护》/《我在永夜打造庇护所》设定集重做建筑体系。
+  // 前期（生存期 1—18 章）：诡火、捕兽夹、农田、袖珍小屋/木屋、城墙、地刺、哨塔、箭塔(→箭堡)、祭塔。
+  // 后期战略/蓝图建筑（玄武炮塔等）不在前期建造栏，需击杀首领掉蓝图或天道赐福解锁。
+  // 设定外的寒霜塔/药棚/仓库/诡火灯塔保留类型定义仅为兼容旧存档与 3D 模型，不出现在建造栏。
   BUILD: {
-    tower:  { name: '箭塔', wood: 18, stone: 10, scrap: 0,  hp: 85,  range: 198, dmg: 9, cd: 0.55 },
-    cannon: { name: '玄武炮塔', wood: 22, stone: 26, scrap: 6, hp: 120, range: 215, dmg: 34, cd: 1.9, splash: 62, unlockTier: 2 },
-    frost:  { name: '寒霜塔', wood: 16, stone: 14, scrap: 10, hp: 75, range: 185, dmg: 4, cd: 0.8, slow: 0.45, slowDur: 1.6, unlockTier: 3 },
-    medic:  { name: '药棚', wood: 20, stone: 8, scrap: 4, hp: 70, unlockTier: 2 },
-    warehouse:{ name: '仓库', wood: 26, stone: 18, scrap: 0, hp: 110, unlockTier: 2 },
-    wall:   { name: '石砌城墙',   wood: 6,  stone: 16, scrap: 0,  hp: 260, shieldBonus: 35 }, // 每座城墙庇护罩上限 +40/级，罩破后优先被啃
-    gen:    { name: '诡火灯塔', wood: 14, stone: 10, scrap: 8, hp: 60 }, // 原著前期建筑：灯塔供能，全塔射速/伤害提升
-    // 添薪续火：耗木/石/诡石，同时回诡火并修复庇护罩（罩破也能重撑）
-    repair: { name: '添薪续火', wood: 10, stone: 5, scrap: 2, heal: 25, shieldHeal: 70 }
+    // ---- 前期·生存基础 ----
+    tower:  { name: '箭塔', wood: 18, stone: 10, scrap: 0,  hp: 85,  range: 198, dmg: 9, cd: 0.55, era: 'early', lore: '陈凡生存期第一座防御工事，4 级升「箭堡」' },
+    wall:   { name: '石砌城墙',   wood: 6,  stone: 16, scrap: 0,  hp: 260, shieldBonus: 35, era: 'early', lore: '第一堵环状城墙以 200 枚诡石建成，可耗诡石修复' },
+    trap:   { name: '捕兽夹', wood: 8,  stone: 4,  scrap: 0,  hp: 40,  range: 92,  dmg: 16, cd: 1.5, era: 'early', lore: '早期猎杀诡物、换取第一桶金的工具' },
+    farm:   { name: '农田', wood: 12, stone: 2,  scrap: 0,  hp: 55,  era: 'early', lore: '种田（猴头菇、诡石矿脉种子），保障粮秣' },
+    hut:    { name: '居民房', wood: 14, stone: 6,  scrap: 0,  hp: 80,  era: 'early', lore: '袖珍小屋→木屋；入夜后非战斗人员躲进去' },
+    spike:  { name: '地刺', wood: 6,  stone: 8,  scrap: 0,  hp: 60,  range: 74,  dmg: 9,  cd: 0.9, era: 'early', lore: '贴地防御工事，专啃靠近护罩的诡物' },
+    watch:  { name: '哨塔', wood: 16, stone: 8,  scrap: 2,  hp: 70,  era: 'early', lore: '崛起期与城墙/祭塔/农田构成完整防御生态' },
+    altar:  { name: '祭塔', wood: 20, stone: 16, scrap: 6,  hp: 90,  era: 'early', unlockTier: 2, lore: '献祭诡物尸体获取资源' },
+    // ---- 添薪续火（动作，非建筑）----
+    repair: { name: '添薪续火', wood: 10, stone: 5, scrap: 2, heal: 25, shieldHeal: 70 },
+    // ---- 后期·蓝图解锁（击杀首领掉落 / 天道赐福）----
+    cannon: { name: '玄武炮塔', wood: 22, stone: 26, scrap: 6, hp: 120, range: 215, dmg: 34, cd: 1.9, splash: 62, era: 'late', blueprint: 'cannon' },
+    // ---- 设定外类型：仅兼容旧存档 / 3D 模型 / 图鉴文案，不进建造栏 ----
+    frost:  { name: '寒霜塔', wood: 16, stone: 14, scrap: 10, hp: 75, range: 185, dmg: 4, cd: 0.8, slow: 0.45, slowDur: 1.6, era: 'legacy' },
+    medic:  { name: '药棚', wood: 20, stone: 8, scrap: 4, hp: 70, era: 'legacy' },
+    warehouse:{ name: '仓库', wood: 26, stone: 18, scrap: 0, hp: 110, era: 'legacy' },
+    gen:    { name: '诡火灯塔', wood: 14, stone: 10, scrap: 8, hp: 60, era: 'legacy' }
   },
-  GEN_RATE: 0.20,            // 每座诡火灯塔：全部箭塔射速 +20%
-  GEN_DMG: 0.15,             // 每座诡火灯塔：全部箭塔伤害 +15%
+  // 建造栏顺序（严格前期设定；玄武炮以「蓝图未解锁」占位卡出现）
+  BUILD_ORDER: ['tower', 'wall', 'trap', 'farm', 'hut', 'spike', 'watch', 'altar', 'repair', 'cannon', 'expand'],
+  // 蓝图：后期建筑靠击杀首领掉落或天道赐福（设定集「翠雨天降 / 天道赐福」）解锁
+  BLUEPRINTS: {
+    cannon: { name: '玄武炮塔蓝图', build: 'cannon', desc: '击杀诡将·无面掉落，或天道赐福三选一', icon: '图' }
+  },
+  // 环状城墙：沿护罩内缘 12 等分分段吸附，逐段拼成环（设定集「城墙 / 环状城墙」）
+  WALL_SEGMENTS: 12,
+  WALL_RADIUS: 248,
+  // 居民房：夜里庇护非战斗人员（流民）；无房则黎明有人心/物资损失
+  SHELTER_CAP: 4,           // 每座居民房可容纳的流民数
+  SHELTER_LOSS: 6,          // 无庇护时每名流民造成的诡火损失
+  // 前期建筑产出
+  FARM_YIELD: 9,            // 每座农田黎明产木材
+  WATCH_RANGE: 0.10,        // 每座哨塔：全塔射程 +10%
+  ALTAR_SCRAP: 1,           // 每座祭塔：每次击杀额外诡石
+  // 站点：江北荒原上的其他站点 / 特殊地形，走近点击后黑屏传送（先预加载再切场景）
+  STATIONS: [
+    { id: 's71',    name: '71 号站',     x: 2400, y: 1400, icon: '火', tier: 1, desc: '你用三枚诡石重燃诡火的废弃站点', home: true },
+    { id: 's37',    name: '37 号站点',   x: 880,  y: 760,  icon: '弃', tier: 1, desc: '江北陈家在荒原的废弃站点，陈凡被放逐之地' },
+    { id: 'market', name: '江北坊市',   x: 3920, y: 900,  icon: '市', tier: 2, desc: '低阶交易节点，青袍男人赠图由此导入坐标' },
+    { id: 'wang',   name: '丘壑王家站', x: 1180, y: 2240, icon: '王', tier: 2, desc: '王奎以 5 枚诡石「天使投资」的站长据点' },
+    { id: 'mount',  name: '无名山',     x: 3700, y: 2220, icon: '山', tier: 3, desc: '地龙迁移后开凿洞穴建立的核心基地' },
+    { id: 'cold',   name: '极寒窟',     x: 4300, y: 2500, icon: '寒', tier: 4, desc: '北上远征终点，玄武族归附之地（后期）' }
+  ],
+  STATION_CLICK_RADIUS: 62,
+  GEN_RATE: 0.20,            // 兼容旧「诡火灯塔」存档：全塔射速 +20%
+  GEN_DMG: 0.15,             // 兼容旧存档：全塔伤害 +15%
   SACRIFICE_TOWER_DMG: 0.12,   // 每次燃命：全箭塔伤害 +12%
 
-  SLOT_RADIUS: 208,  // 外圈防御工事环          // 建筑槽位环绕祭坛的半径
+  SLOT_RADIUS: 208,  // 兼容旧档/3D 动画相位的默认环半径（新建筑位置由玩家点击决定）
   SLOT_COUNT: 8,
-  BUILD_CLICK_RADIUS: 34,    // 点击放置的判定半径
+  BUILD_CLICK_RADIUS: 34,    // 兼容旧逻辑的点击判定半径
+  // v8 自由选址：建筑可点在营地内任意合法位置，需满足下列约束
+  BUILD_MIN_D: 92,           // 离祭坛最小距离（不压住诡火）
+  BUILD_MAX_D: 268,          // 离祭坛最大距离（营地/护罩范围内，随营地等级放宽）
+  BUILD_GAP: 76,             // 建筑彼此最小间距，避免重叠
   SHIELD_RADIUS: 294,        // 庇护罩光圈半径（2D 俯视，光圈边缘即生死线）
   SHIELD_RED_BUILDINGS: 5,   // 建筑数达到此值，庇护罩由蓝白小罩升为红色大罩
   SHIELD_MAX_HP: 340,        // 庇护罩血量：诡物必须先攻破护罩才能进营

@@ -11,7 +11,9 @@ DL.Map = {
     this.genDecor(state);
     // 种子随机：同种子+天数 → 同布局（可复现）；构成/富集点每日变化
     var rng = DL.makeRng(state.worldSeed ^ Math.imul(state.day || 1, 2654435761));
-    var defs = ['tree', 'tree', 'tree', 'tree', 'stone', 'stone', 'stone', 'crate', 'crate', 'crate'];
+    // v8 大地图：资源点数量随地图面积增加（原 10 → 22），散布荒原各处
+    var defs = ['tree','tree','tree','tree','tree','tree','stone','stone','stone','stone','stone',
+                'crate','crate','crate','crate','tree','tree','stone','crate','tree','stone','crate'];
     var extra = rng();
     if (extra < 0.3) defs.push('crate');
     else if (extra < 0.55) defs.push('tree');
@@ -23,9 +25,8 @@ DL.Map = {
     // 否则村落/城镇/巨城会把树石刷进光圈里。
     var shieldR = DL.Base.shieldRadius(state);
     var minD = shieldR + 48;
-    // v7 扩建：地图放大到 2240×1260，资源点外移给探索留空间（原 maxD 560 → 820）
-    // y 轴 0.72 压缩：d*0.72 不能顶到地图边（1260/2-52 ≈ 578）
-    var maxD = 820;
+    // v8 大地图：资源点散布到整个荒原（4800×2800），远处更肥，鼓励滚动探索
+    var maxD = C.RESOURCE_MAX_D || 1950;
     if (maxD < minD + 70) maxD = minD + 70;   // 极端等级兜底
 
     state.nodes = [];
@@ -72,7 +73,7 @@ DL.Map = {
     rng = rng || DL.makeRng((state.worldSeed || 1) ^ Math.imul(state.day || 1, 40503));
     var shieldR = DL.Base.shieldRadius(state);
     var minD = shieldR + 150;
-    var maxD = Math.min(880, C.WORLD_W * 0.44);
+    var maxD = C.SITE_MAX_D || 2180;   // v8 大地图：探索点散布到荒原深处
     var kinds = ['ruin', 'refugees', 'lair', 'caravan'];
     var count = (C.SITE_COUNT || 4) + (state.campTier >= 3 ? 1 : 0) + (state.campTier >= 5 ? 1 : 0);
     state.sites = [];
@@ -95,6 +96,64 @@ DL.Map = {
     }
   },
 
+  // v8 大地图小地图：把整个世界缩略画到右上角 canvas，标注玩家/营地/资源/探索点。
+  drawMinimap: function (state) {
+    if (typeof document === 'undefined') return;
+    var cv = document.getElementById('minimap');
+    if (!cv || !cv.getContext) return;
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    var C = DL.CONFIG, W = cv.width, H = cv.height;
+    var sx = W / C.WORLD_W, sy = H / C.WORLD_H;
+    // 底：荒漠底色 + 网格
+    ctx.fillStyle = '#1a1a14'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(120,100,70,0.18)'; ctx.lineWidth = 1;
+    for (var gx = 0; gx <= 4; gx++) { ctx.beginPath(); ctx.moveTo(gx * W / 4, 0); ctx.lineTo(gx * W / 4, H); ctx.stroke(); }
+    for (var gy = 0; gy <= 3; gy++) { ctx.beginPath(); ctx.moveTo(0, gy * H / 3); ctx.lineTo(W, gy * H / 3); ctx.stroke(); }
+    // 视野框（当前镜头看到的世界范围）
+    if (DL.Game && DL.Game.view && DL.Game.view.cssScale) {
+      var v = DL.Game.view;
+      var vx0 = Math.max(0, -v.cssOx / v.cssScale), vy0 = Math.max(0, -v.cssOy / v.cssScale);
+      var vw = v.w / v.cssScale, vh = v.h / v.cssScale;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+      ctx.strokeRect(vx0 * sx, vy0 * sy, vw * sx, vh * sy);
+    }
+    // 庇护罩范围
+    var shieldR = DL.Base.shieldRadius(state);
+    ctx.strokeStyle = 'rgba(120,190,255,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(C.CORE_X * sx, C.CORE_Y * sy, shieldR * sx, shieldR * sy, 0, 0, Math.PI * 2); ctx.stroke();
+    // 资源点
+    if (state.nodes) for (var i = 0; i < state.nodes.length; i++) {
+      var n = state.nodes[i];
+      ctx.fillStyle = n.remain > 0 ? 'rgba(150,200,140,0.75)' : 'rgba(90,90,90,0.5)';
+      ctx.fillRect(n.x * sx - 1, n.y * sy - 1, 2.2, 2.2);
+    }
+    // 探索点（未探索金色，已探索暗）
+    if (state.sites) for (var j = 0; j < state.sites.length; j++) {
+      var st = state.sites[j];
+      ctx.fillStyle = st.done ? 'rgba(110,110,110,0.55)' : '#ffd058';
+      ctx.beginPath(); ctx.arc(st.x * sx, st.y * sy, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // v9 其他站点（传送石阵）
+    var sts = C.STATIONS || [];
+    for (var q = 0; q < sts.length; q++) {
+      var sq = sts[q];
+      ctx.fillStyle = state.currentStation === sq.id ? '#ff8a3d' : '#7cc8ff';
+      ctx.beginPath(); ctx.arc(sq.x * sx, sq.y * sy, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(124,200,255,0.55)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(sq.x * sx, sq.y * sy, 5.2, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 营地核心（诡火橙点）
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath(); ctx.arc(C.CORE_X * sx, C.CORE_Y * sy, 3.6, 0, Math.PI * 2); ctx.fill();
+    // 玩家（白点 + 光晕）
+    var p = state.player || { x: C.CORE_X, y: C.CORE_Y };
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath(); ctx.arc(p.x * sx, p.y * sy, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(p.x * sx, p.y * sy, 2.6, 0, Math.PI * 2); ctx.fill();
+  },
+
   // 随机地貌装饰（同世界种子固定：枯树/巨石/残垣/兽骨/雪丘，罩外散布）
   genDecor: function (state) {
     if (state.decor && state.decorSeed === state.worldSeed) return;
@@ -102,9 +161,11 @@ DL.Map = {
     var rng = DL.makeRng((state.worldSeed || 1) ^ 0x5f3759df);
     var kinds = ['deadtree', 'rock', 'ruin', 'bones', 'drift', 'deadtree', 'rock'];
     state.decor = [];
-    for (var i = 0; i < 34; i++) {
+    // v8 大地图：装饰从 34 增到 130，散布半径扩到 1900，荒原不再空旷
+    var decorN = 130, decorMax = (C.RESOURCE_MAX_D || 1950) * 0.98;
+    for (var i = 0; i < decorN; i++) {
       var a = rng() * Math.PI * 2;
-      var d = 330 + rng() * 430;
+      var d = 330 + rng() * (decorMax - 330);
       var x = C.CORE_X + Math.cos(a) * d;
       var y = C.CORE_Y + Math.sin(a) * d * 0.72;
       if (x < 40 || x > C.WORLD_W - 40 || y < 70 || y > C.WORLD_H - 40) continue;
@@ -731,9 +792,26 @@ DL.Map = {
     var _tex = (DL.Assets && DL.Assets.img && DL.Assets.img.ground);
     if (_tex && _tex.naturalWidth > 0 && ctx.drawImage) {
       ctx.save();
-      // 白天保留较多质感，夜里压低让暖光与冷色分区主导
+      // v8 大地图：底图改成平铺（约 1600×900 一个 tile），避免拉伸整张导致糊；
+      // 平铺后纹理密度与原 2240 世界接近，滚动探索时质感稳定。
       ctx.globalAlpha = 0.85 - nb * 0.28;
-      ctx.drawImage(_tex, 0, 0, C.WORLD_W, C.WORLD_H);
+      // 用循环 drawImage 平铺（比 createPattern 更可靠，兼容各种 canvas 实现）。
+      // 只画覆盖当前视野的 tile，避免大地图全量绘制开销。
+      var tileW = 1600, tileH = 900;
+      var vx0 = 0, vy0 = 0, vx1 = C.WORLD_W, vy1 = C.WORLD_H;
+      if (DL.Game && DL.Game.view && DL.Game.view.cssScale && DL.Game.state) {
+        var vv = DL.Game.view;
+        vx0 = Math.max(0, -vv.cssOx / vv.cssScale - tileW);
+        vy0 = Math.max(0, -vv.cssOy / vv.cssScale - tileH);
+        vx1 = Math.min(C.WORLD_W, vx0 + vv.w / vv.cssScale + tileW * 2);
+        vy1 = Math.min(C.WORLD_H, vy0 + vv.h / vv.cssScale + tileH * 2);
+      }
+      var tx = Math.floor(vx0 / tileW) * tileW, ty = Math.floor(vy0 / tileH) * tileH;
+      for (var ty2 = ty; ty2 < vy1; ty2 += tileH) {
+        for (var tx2 = tx; tx2 < vx1; tx2 += tileW) {
+          ctx.drawImage(_tex, tx2, ty2, tileW, tileH);
+        }
+      }
       ctx.restore();
       // 贴图偏冷，叠一层土黄调让它融入荒原基调（夜里转冷蓝）
       ctx.fillStyle = nb > 0.5 ? 'rgba(20,30,52,0.20)' : 'rgba(74,58,36,0.22)';
@@ -1251,196 +1329,6 @@ DL.Map = {
         ctx.fillStyle = wg; ctx.fillRect(x - 22 * s, y - 18 * s, 68 * s, 64 * s); ctx.restore();
       }
     }
-    function tent(x, y, s, rot) {
-      shadow(x, y, 24 * s, 9 * s);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
-      var tentG = ctx.createRadialGradient(-8, -9, 2, 0, 0, 25);
-      tentG.addColorStop(0, '#b3a184'); tentG.addColorStop(0.55, '#9a8a72'); tentG.addColorStop(1, '#6e5f49');
-      ctx.fillStyle = tentG;
-      ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(70,58,40,0.35)';
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 23, 0.4, 2.4); ctx.closePath(); ctx.fill();
-      // 帆布补丁 + 缝线
-      ctx.fillStyle = '#7a6a52'; ctx.fillRect(7, -14, 9, 8);
-      ctx.strokeStyle = 'rgba(50,40,26,0.8)'; ctx.lineWidth = 0.9; ctx.setLineDash([2.4, 2]);
-      ctx.strokeRect(7, -14, 9, 8); ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(255,240,210,0.28)';
-      ctx.beginPath(); ctx.arc(0, 0, 15, Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
-      ctx.strokeStyle = 'rgba(90,76,54,0.7)'; ctx.lineWidth = 1.2;
-      for (var i = 0; i < 6; i++) {
-        var a = i / 6 * Math.PI * 2;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 23); ctx.stroke();
-      }
-      // 帐顶积雪顺锥面放射下滑（近顶厚、向裙边收细），东南背风裙边堆雪
-      ctx.fillStyle = 'rgba(232,240,248,0.55)';
-      ctx.beginPath(); ctx.ellipse(0, -1, 7.6, 5.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(232,240,248,0.34)'; ctx.lineCap = 'round';
-      for (var ts3 = 0; ts3 < 7; ts3++) {
-        var tsa = ts3 / 7 * Math.PI * 2 + 0.4;
-        ctx.lineWidth = 1.9;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(tsa) * 6, Math.sin(tsa) * 4.6);
-        ctx.lineTo(Math.cos(tsa) * 19, Math.sin(tsa) * 19);
-        ctx.stroke();
-      }
-      ctx.lineCap = 'butt';
-      ctx.fillStyle = 'rgba(214,226,238,0.6)';
-      ctx.beginPath(); ctx.ellipse(15, 13, 12, 4.6, 0.6, 0, Math.PI * 2); ctx.fill();
-      // 皮绳系带（哑光暖棕+针脚，无金属高光）压住毛边织物帐裙
-      ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, 20.5, 0.25, 2.75); ctx.stroke();
-      ctx.strokeStyle = 'rgba(232,214,178,0.75)'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2.4]);
-      ctx.beginPath(); ctx.arc(0, 0, 20.5, 0.25, 2.75); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#ffb45e';   // 帐口暖光
-      ctx.beginPath(); ctx.moveTo(-5, 21); ctx.lineTo(0, 9); ctx.lineTo(5, 21); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#4a3421'; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
-      // 帐篷风绳 + 地钉
-      ctx.strokeStyle = 'rgba(70,56,38,0.8)'; ctx.lineWidth = 1;
-      for (var ri = 0; ri < 4; ri++) {
-        var ra = ri / 4 * Math.PI * 2 + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(ra) * 17, Math.sin(ra) * 17);
-        ctx.lineTo(Math.cos(ra) * 29, Math.sin(ra) * 29);
-        ctx.stroke();
-        ctx.fillStyle = '#4a3421';
-        ctx.fillRect(Math.cos(ra) * 29 - 1, Math.sin(ra) * 29 - 1, 2.4, 2.4);
-      }
-      ctx.restore();
-    }
-    function barrels(x, y) {
-      [[0, 0], [15, 5], [6, -11]].forEach(function (o) {
-        shadow(x + o[0], y + o[1], 9, 4);
-        ctx.fillStyle = '#6b4a2f'; ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 8.5, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 8.5, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = 'rgba(46,30,16,0.65)'; ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        for (var bv = -2; bv <= 2; bv++) {
-          ctx.moveTo(x + o[0] + bv * 3.4, y + o[1] - 7.6);
-          ctx.quadraticCurveTo(x + o[0] + bv * 3.9, y + o[1], x + o[0] + bv * 3.4, y + o[1] + 7.6);
-        }
-        ctx.stroke();
-        ctx.strokeStyle = '#2e333b'; ctx.lineWidth = 1.7;
-        ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 6.8, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 3.6, 0, Math.PI * 2); ctx.stroke();
-        // 旧铁箍冷色窄高光（西北受光）——与皮革的哑光暖面一眼分开
-        ctx.strokeStyle = 'rgba(214,230,244,0.9)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.arc(x + o[0], y + o[1], 6.8, Math.PI * 1.08, Math.PI * 1.52); ctx.stroke();
-        ctx.lineCap = 'butt';
-        ctx.fillStyle = 'rgba(226,234,240,0.55)';
-        ctx.beginPath(); ctx.ellipse(x + o[0] - 2, y + o[1] - 3, 4.5, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
-      });
-    }
-    function woodpile(x, y, rot) {
-      shadow(x, y, 26, 9);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-      for (var r = 0; r < 3; r++) for (var i = 0; i < 6 - r; i++) {
-        var lx = -22 + i * 8.6 + r * 4.3, ly = 8 - r * 8;
-        ctx.fillStyle = (i + r) % 2 ? '#5c3d20' : '#4a3018';
-        ctx.beginPath(); ctx.arc(lx, ly, 4.6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#c9a876'; ctx.beginPath(); ctx.arc(lx, ly, 2.7, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(90,64,36,0.8)'; ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.arc(lx, ly, 1.4, 0, Math.PI * 2); ctx.stroke();
-        // 树皮裂纹顺原木轴向（截面外圈短弧），年轮只在截面内
-        ctx.strokeStyle = 'rgba(24,16,9,0.8)'; ctx.lineWidth = 0.9;
-        ctx.beginPath(); ctx.arc(lx, ly, 4.1, 0.5, 1.7); ctx.stroke();
-        ctx.beginPath(); ctx.arc(lx, ly, 4.1, 3.4, 4.5); ctx.stroke();
-      }
-      // 柴堆背风侧（东南）压雪，雪不盖截面年轮
-      ctx.fillStyle = 'rgba(226,236,246,0.55)';
-      ctx.beginPath(); ctx.ellipse(14, 11, 15, 4.2, 0.25, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-    function well(x, y) {
-      shadow(x, y, 17, 7);
-      ctx.fillStyle = '#5a6068'; ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#454b54';
-      for (var i = 0; i < 8; i++) {
-        var a = i / 8 * Math.PI * 2;
-        ctx.beginPath(); ctx.arc(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 4.4, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = '#16283e'; ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(150,200,240,' + (0.35 + 0.2 * Math.sin(t * 2)) + ')';
-      ctx.beginPath(); ctx.ellipse(x - 3, y - 3, 4.5, 2.2, -0.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x - 15, y + 4); ctx.lineTo(x - 15, y - 20); ctx.moveTo(x + 15, y + 4); ctx.lineTo(x + 15, y - 20); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x - 17, y - 20); ctx.lineTo(x + 17, y - 20); ctx.stroke();
-      // 辘轳绳 + 木桶
-      ctx.strokeStyle = 'rgba(40,30,20,0.9)'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(x, y - 20); ctx.lineTo(x, y - 6); ctx.stroke();
-      ctx.fillStyle = '#6b4a2f';
-      ctx.beginPath(); ctx.moveTo(x - 4.6, y - 7); ctx.lineTo(x + 4.6, y - 7); ctx.lineTo(x + 3.6, y - 1); ctx.lineTo(x - 3.6, y - 1); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = 'rgba(150,200,240,0.7)'; ctx.fillRect(x - 4.2, y - 7.4, 8.4, 1.6);
-    }
-    function cart(x, y, rot) {
-      shadow(x, y, 26, 10);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-      ctx.fillStyle = '#6b4a2f'; ctx.fillRect(-24, -13, 42, 26);
-      ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 1.4;
-      for (var i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-24, i * 8); ctx.lineTo(18, i * 8); ctx.stroke(); }
-      for (var l = 0; l < 4; l++) {
-        ctx.fillStyle = '#4a3018'; ctx.fillRect(-20 + (l % 2) * 4, -10 + l * 5.5, 34, 4.4);
-        ctx.fillStyle = '#c9a876'; ctx.beginPath(); ctx.arc(15 + (l % 2) * 4, -7.8 + l * 5.5, 2.4, 0, Math.PI * 2); ctx.fill();
-      }
-      // 车板木纹顺板长（横走）+ 皮绳捆柴（哑光+针脚，压在原木上）
-      ctx.strokeStyle = 'rgba(46,30,16,0.6)'; ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(-22, -9); ctx.quadraticCurveTo(-2, -10.4, 16, -9.2);
-      ctx.moveTo(-22, 9.4); ctx.quadraticCurveTo(-2, 8.2, 16, 9.6);
-      ctx.stroke();
-      [-13, 8].forEach(function (sx4) {
-        ctx.strokeStyle = '#5a3d28'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.moveTo(sx4, -13); ctx.lineTo(sx4, 13); ctx.stroke();
-        ctx.strokeStyle = 'rgba(232,214,178,0.8)'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 2.2]);
-        ctx.beginPath(); ctx.moveTo(sx4, -13); ctx.lineTo(sx4, 13); ctx.stroke(); ctx.setLineDash([]);
-      });
-      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 3.4;
-      [-16, 16].forEach(function (wy) {
-        ctx.beginPath(); ctx.arc(-6, wy, 8, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(-14, wy); ctx.lineTo(2, wy); ctx.moveTo(-6, wy - 8); ctx.lineTo(-6, wy + 8); ctx.stroke();
-      });
-      ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(18, -8); ctx.lineTo(36, -13); ctx.moveTo(18, 8); ctx.lineTo(36, 13); ctx.stroke();
-      ctx.restore();
-    }
-    function rack(x, y, rot) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-      ctx.strokeStyle = '#43301e'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(24, 0); ctx.stroke();
-      var cols = ['#7a4a3a', '#4a5a6e', '#9a8a72', '#5c6e4a'];
-      for (var i = 0; i < 4; i++) {
-        var sway = Math.sin(t * 2 + i * 1.4) * 2;
-        ctx.fillStyle = cols[i];
-        ctx.fillRect(-21 + i * 12, 1, 9, 13 + sway * 0.4);
-      }
-      ctx.restore();
-    }
-    function lanternPost(x, y) {
-      ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.lineTo(x, y - 16); ctx.stroke();
-      var fl = 0.85 + 0.15 * Math.sin(t * 9 + x);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      var lg = ctx.createRadialGradient(x, y - 19, 0, x, y - 19, 26);
-      lg.addColorStop(0, 'rgba(255,180,90,' + ((0.16 + nb * 0.4) * fl) + ')');
-      lg.addColorStop(1, 'rgba(255,180,90,0)');
-      ctx.fillStyle = lg; ctx.fillRect(x - 26, y - 45, 52, 52); ctx.restore();
-      ctx.fillStyle = '#ffb45e';
-      ctx.beginPath(); ctx.ellipse(x, y - 19, 4.6, 5.8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#7e2320'; ctx.fillRect(x - 4, y - 25.5, 8, 2.4);
-    }
-    function flag(x, y, ph) {
-      ctx.strokeStyle = '#33261a'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(x, y + 8); ctx.lineTo(x, y - 30); ctx.stroke();
-      var wave = Math.sin(t * 3.2 + ph) * 3;
-      ctx.fillStyle = '#7e2320';
-      ctx.beginPath();
-      ctx.moveTo(x, y - 30);
-      ctx.quadraticCurveTo(x + 13, y - 32 + wave, x + 25, y - 27 + wave);
-      ctx.quadraticCurveTo(x + 13, y - 22 + wave, x, y - 19);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ffc06a'; ctx.beginPath(); ctx.arc(x + 8, y - 24.5 + wave * 0.5, 2.6, 0, Math.PI * 2); ctx.fill();
-    }
     function deadTree(x, y, s) {
       ctx.strokeStyle = 'rgba(40,30,20,' + (0.9 - nb * 0.3) + ')';
       ctx.lineCap = 'round';
@@ -1468,108 +1356,22 @@ DL.Map = {
       for (var bi = 0; bi < 5; bi++) ctx.fillRect(-34 + bi * 14, -7 - (bi % 3) * 4, 12, 14 + (bi % 3) * 4);
       ctx.restore();
     });
-    // ---- 营地建筑群（槽位夹角环） ----
-    var R = 134;  // 内圈生活建筑（防御工事在外圈208，核心居中；地图扩大）
-    function at(deg, r) { var a = deg * Math.PI / 180; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.94]; }
-    var p;
-    p = at(-112, R); hut(p[0], p[1], 1.0, 0.35);
-    p = at(-68, R); hut(p[0], p[1], 0.92, -0.3);
-    p = at(-158, R); tent(p[0], p[1], 1.0, 0.8);
-    p = at(-22, R); tent(p[0], p[1], 0.95, -0.7);
-    p = at(158, R); hut(p[0], p[1], 0.86, 0.9);
-    p = at(22, R); woodpile(p[0], p[1], 0.4);
-    p = at(112, R - 6); cart(p[0], p[1], 2.5);
-    p = at(68, R - 4); well(p[0], p[1]);
-    p = at(-90, R + 2); rack(p[0] + 34, p[1] + 6, 0.15);
-    p = at(180, R - 18); barrels(p[0], p[1]);
-    p = at(0, R - 20); barrels(p[0], p[1] - 14);
-    // 灯笼柱：南门两侧 + 环内四点
-    lanternPost(cx - 26, cy + 138); lanternPost(cx + 26, cy + 138);
-    [[-45, 132], [45, 132], [-135, 132], [135, 132]].forEach(function (lp) {
-      var q = at(lp[0], lp[1]); lanternPost(q[0], q[1]);
-    });
-    // 旗帜：营地四角
-    [[-122, -104], [122, -104], [-122, 96], [122, 96]].forEach(function (fp, fi) {
-      flag(cx + fp[0], cy + fp[1], fi * 1.3);
-    });
-    // ---- 南门：风化门柱 + 破边拒马 + 风标（风向西北→东南，与霜脊/背风雪一致）----
-    (function southGate() {
-      var gy = cy + (C.SHIELD_RADIUS - 14) * 0.94;   // 篱笆南门缺口处
-      [-30, 30].forEach(function (gx) {
-        shadow(cx + gx, gy + 4, 10, 4);
-        // 门柱：竖木纹顺柱身 + 柱顶斜切露年轮 + 柱脚背风雪
-        ctx.fillStyle = gx < 0 ? '#5d4026' : '#54381f';
-        ctx.fillRect(cx + gx - 3.6, gy - 34, 7.2, 40);
-        ctx.strokeStyle = 'rgba(30,20,11,0.7)'; ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(cx + gx - 1.6, gy - 32); ctx.quadraticCurveTo(cx + gx - 0.8, gy - 14, cx + gx - 1.8, gy + 4);
-        ctx.moveTo(cx + gx + 1.7, gy - 32); ctx.quadraticCurveTo(cx + gx + 2.4, gy - 16, cx + gx + 1.5, gy + 4);
-        ctx.stroke();
-        ctx.fillStyle = '#c9a876';
-        ctx.beginPath(); ctx.ellipse(cx + gx, gy - 34, 3.8, 1.7, gx < 0 ? -0.16 : 0.16, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(90,64,36,0.85)'; ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.ellipse(cx + gx, gy - 34, 2.1, 0.95, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = 'rgba(226,236,246,0.75)';
-        ctx.beginPath(); ctx.ellipse(cx + gx + 6, gy + 6.5, 9.5, 3.4, 0.35, 0, Math.PI * 2); ctx.fill();
-        // 旧铁箍（冷高光）+ 皮绳（哑光针脚）各一道，材质分开
-        ctx.fillStyle = '#333943'; ctx.fillRect(cx + gx - 4, gy - 24, 8, 3);
-        ctx.fillStyle = 'rgba(214,230,244,0.9)'; ctx.fillRect(cx + gx - 4, gy - 24, 8, 0.9);
-        ctx.fillStyle = '#5a3d28'; ctx.fillRect(cx + gx - 4, gy - 10, 8, 2.6);
-        ctx.strokeStyle = 'rgba(232,214,178,0.8)'; ctx.lineWidth = 0.7; ctx.setLineDash([1.8, 1.8]);
-        ctx.beginPath(); ctx.moveTo(cx + gx - 4, gy - 8.7); ctx.lineTo(cx + gx + 4, gy - 8.7); ctx.stroke(); ctx.setLineDash([]);
-      });
-      // 横梁（木纹顺梁）+ 破边：右端朽断垂下一截毛边织物帘
-      ctx.fillStyle = '#4e3520'; ctx.fillRect(cx - 34, gy - 33, 68, 5.4);
-      ctx.strokeStyle = 'rgba(190,150,96,0.45)'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(cx - 33, gy - 30.6); ctx.quadraticCurveTo(cx, gy - 29.6, cx + 33, gy - 30.8); ctx.stroke();
-      ctx.fillStyle = 'rgba(226,236,246,0.8)'; ctx.fillRect(cx - 34, gy - 35, 68, 2.2);
-      var sway2 = Math.sin(t * 2.6) * 2.4;
-      ctx.fillStyle = '#7a5a44';
-      ctx.beginPath();
-      ctx.moveTo(cx + 19, gy - 27.6); ctx.lineTo(cx + 32, gy - 27.6);
-      ctx.lineTo(cx + 30 + sway2, gy - 13); ctx.lineTo(cx + 25 + sway2, gy - 17);
-      ctx.lineTo(cx + 21 + sway2 * 0.6, gy - 12.5);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(230,220,195,0.55)'; ctx.fillRect(cx + 23, gy - 22, 4.4, 3.6);
-      // 风标：旧铜箭头顺风指向东南、破布尾向西北抖（铜面暖反光，不同于铁的冷光）
-      var va = 0.62 + Math.sin(t * 1.9) * 0.14 + Math.sin(t * 5.3) * 0.03;
-      ctx.save(); ctx.translate(cx - 30, gy - 38); ctx.rotate(va);
-      ctx.strokeStyle = '#8a6a34'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(13, 0); ctx.stroke();
-      ctx.fillStyle = '#c9973f';
-      ctx.beginPath(); ctx.moveTo(13, -3.6); ctx.lineTo(20, 0); ctx.lineTo(13, 3.6); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,226,170,0.95)'; ctx.fillRect(12.6, -3.4, 4.6, 1.1);
-      ctx.fillStyle = '#7e3a32';
-      ctx.beginPath(); ctx.moveTo(-13, -3); ctx.lineTo(-20, -1 + Math.sin(t * 7) * 1.6); ctx.lineTo(-13, 3); ctx.closePath(); ctx.fill();
-      ctx.restore(); ctx.lineCap = 'butt';
-      // 破边拒马：削尖木桩斜指罩外、两根已断（纯防御装饰，贴篱笆、无光圈不误认采集物）
-      for (var sp5 = -3; sp5 <= 3; sp5++) {
-        if (sp5 === 0) continue;
-        var sx5 = cx + sp5 * 17, broken5 = (sp5 === -2 || sp5 === 3);
-        ctx.strokeStyle = broken5 ? '#4a3421' : '#5d4026';
-        ctx.lineWidth = 3.6; ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx5, gy + 15);
-        ctx.lineTo(sx5 + sp5 * 1.6, gy + (broken5 ? 4 : -7));
-        ctx.stroke(); ctx.lineCap = 'butt';
-        if (!broken5) {
-          ctx.fillStyle = '#c9a876';
-          ctx.beginPath();
-          ctx.moveTo(sx5 + sp5 * 1.6 - 1.9, gy - 6); ctx.lineTo(sx5 + sp5 * 1.6 + 1.9, gy - 6);
-          ctx.lineTo(sx5 + sp5 * 1.6, gy - 11.5); ctx.closePath(); ctx.fill();
-        }
+    // ---- v9 营地观感精简：只留诡火（火堆由 base.draw 绘制）与一座居民房 ----
+    // 按设定集「袖珍小屋 / 木屋」：夜里非战斗人员（流民）躲进去，屋外不再有人影。
+    var hutX = cx - 118, hutY = cy + 26;
+    hut(hutX, hutY, 1.12, 0.18);
+    if (nb > 0.30) {
+      // 窗内暖光 + 屋内人影剪影（躲避永夜）
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,186,100,' + (0.06 + nb * 0.14) + ')';
+      ctx.beginPath(); ctx.arc(hutX + 18, hutY - 3, 40, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = 'rgba(30,20,14,' + (0.30 * nb) + ')';
+      for (var hs = 0; hs < 3; hs++) {
+        ctx.beginPath(); ctx.ellipse(hutX - 12 + hs * 12, hutY - 2, 3.2, 5.4, 0, 0, Math.PI * 2); ctx.fill();
       }
-      // 门外霜脊：短弧一律西北→东南，把视线/风向引回踏石
-      ctx.strokeStyle = 'rgba(235,244,252,' + (0.4 - nb * 0.14) + ')';
-      ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (var fg5 = 0; fg5 < 7; fg5++) {
-        var fx5 = cx - 66 + fg5 * 21, fy5 = gy + 26 + (fg5 % 3) * 13;
-        ctx.moveTo(fx5, fy5);
-        ctx.quadraticCurveTo(fx5 + 8, fy5 - 3.4, fx5 + 16, fy5 + 3.2);
-      }
-      ctx.stroke(); ctx.lineCap = 'butt';
-    })();
+    }
     // ---- 流民小人：围火而坐 + 环营走动（2D 不显示名字，画面简洁；3D 才有名字牌） ----
     var robeCols = ['#c96a2b', '#4a5a6e', '#7a6a4a', '#5c4a3a', '#6e5a3a', '#4a4e3a', '#5a4a6e', '#3a4a5c'];
     function person(x, y, col, seated, faceA, variant) {
@@ -1881,6 +1683,7 @@ DL.Map = {
     // 张西号由 drawZhang 单独绘制（专属模型：灰袍/绷带/短须/长刀，养伤→跟随→守夜）
     // 流民：第1天没有，守住第一夜后逐日被火光引来
     var pop = DL.campPopulation(state.day).d2;
+    if (nb > 0.30) pop = 0;   // v9 入夜：非战斗人员躲进居民房
     var shown = 0;
     for (var si = 0; si < 4 && shown < pop; si++, shown++) {
       var sa = si / 4 * Math.PI * 2 + 0.55;
@@ -2332,6 +2135,63 @@ DL.Map = {
       ctx.fillStyle = '#101820';
       ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(cfg.icon, s.x, by);
+      ctx.restore();
+    }
+  },
+
+  // v9 其他站点 / 特殊地形：江北荒原上的传送石阵，走近点击后黑屏传送
+  drawStations: function (ctx, state) {
+    var C = DL.CONFIG, t = state.time || 0, list = C.STATIONS || [];
+    var known = state.stations || {};
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      var open = (st.tier || 1) <= Math.max(1, (state.campTier || 1) + 1);
+      var cur = state.currentStation === st.id;
+      var visited = !!known[st.id];
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.scale(1.25, 1.25);   // 荒原尺度下放大到可辨识，与 62 的点击半径匹配
+      // 落地阴影
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath(); ctx.ellipse(3, 14, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
+      // 传送石阵：三圈同心符文环
+      var glow = cur ? '255,190,110' : (open ? '110,200,255' : '130,140,150');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(' + glow + ',' + (open ? 0.14 + 0.06 * Math.sin(t * 2 + i) : 0.05) + ')';
+      ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      for (var ri = 0; ri < 3; ri++) {
+        ctx.strokeStyle = 'rgba(' + glow + ',' + (open ? 0.9 - ri * 0.16 : 0.3) + ')';
+        ctx.lineWidth = ri === 0 ? 2.6 : (ri === 1 ? 1.8 : 1.3);
+        ctx.setLineDash(ri === 1 ? [7, 7] : []);
+        ctx.lineDashOffset = -t * (ri === 1 ? 14 : 0);
+        ctx.beginPath(); ctx.ellipse(0, 0, 34 - ri * 8, (34 - ri * 8) * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      // 八枚符文石
+      for (var k = 0; k < 8; k++) {
+        var a = k / 8 * Math.PI * 2 + t * 0.06;
+        var rx = Math.cos(a) * 30, ry = Math.sin(a) * 15.6;
+        ctx.fillStyle = open ? '#8d97a4' : '#4a5058';
+        ctx.beginPath(); ctx.ellipse(rx, ry, 3.8, 2.8, a, 0, Math.PI * 2); ctx.fill();
+      }
+      // 中央石碑
+      ctx.fillStyle = open ? '#6b7582' : '#454b53';
+      ctx.beginPath();
+      ctx.moveTo(-9, 8); ctx.lineTo(-8, -18); ctx.lineTo(0, -25); ctx.lineTo(8, -18); ctx.lineTo(9, 8);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,232,244,0.28)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = open ? '#ffd58a' : '#8a9098';
+      ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(st.icon, 0, -6);
+      // 名称牌
+      ctx.fillStyle = 'rgba(6,10,16,0.9)';
+      ctx.fillRect(-46, 18, 92, 19);
+      ctx.strokeStyle = 'rgba(' + glow + ',0.9)'; ctx.lineWidth = 1.2;
+      ctx.strokeRect(-46, 18, 92, 19);
+      ctx.fillStyle = open ? '#ffe8bd' : '#8d949c';
+      ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.fillText(st.name + (cur ? ' · 所在' : (visited ? ' · 已至' : (open ? ' · 传送' : ' · 未解锁'))), 0, 27);
       ctx.restore();
     }
   },

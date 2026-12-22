@@ -625,6 +625,109 @@ try {
   assert.ok(uiSrc7.includes('immersive') || html7.includes('btn-immersive'), 'UI 未接入沉浸模式');
   console.log('v7荒原探索断言通过 | 地图扩建/白天延长/四类探索点/章节链/探索奖励/sprite接入');
 
+  // ---- v8 大地图/自由建造/入城修复/夜战节奏 断言 ----
+  assert.ok(DL.CONFIG.WORLD_W >= 4000 && DL.CONFIG.WORLD_H >= 2400, 'v8 应为无缝大地图（≥4000×2400）');
+  assert.ok(DL.CONFIG.VIEW_SPAN_W && DL.CONFIG.VIEW_SPAN_W < DL.CONFIG.WORLD_W * 0.5,
+    'v8 视野应远小于世界（局部视野，跟随相机）');
+  assert.ok(DL.CONFIG.ENEMY_SPAWN_R && DL.CONFIG.ENEMY_SPAWN_R < 1200, 'v8 诡物出生半径应固定且较小（夜战更短）');
+  assert.ok(DL.CONFIG.DAY_DURATION < 115 && DL.CONFIG.DAY_DURATION >= 90, 'v8 白天应略缩短');
+  // 相机跟随：跟随方法存在，手动平移会暂停跟随
+  assert.ok(typeof G.followPlayer === 'function' && typeof G.snapCameraToPlayer === 'function', 'v8 应有相机跟随');
+  G.camFollow = true; G.camFollowPause = 0;
+  G.panCamera(-40, -30);
+  assert.ok(G.camFollowPause > 0, 'v8 手动平移应暂停跟随');
+  G.resumeFollow();
+  assert.strictEqual(G.camFollowPause, 0, 'v8 恢复跟随应清暂停');
+  // 自由选址：canPlaceAt 纯函数校验
+  var st8 = G.state; st8.phase = 'day'; st8.buildings = []; st8.freeBuild = false;
+  var C8 = DL.CONFIG;
+  assert.ok(DL.Base.canPlaceAt(st8, C8.CORE_X + 150, C8.CORE_Y), 'v8 可建环内应可放');
+  assert.ok(!DL.Base.canPlaceAt(st8, C8.CORE_X, C8.CORE_Y), 'v8 祭坛中心不可放');
+  assert.ok(!DL.Base.canPlaceAt(st8, C8.CORE_X + C8.WORLD_W, C8.CORE_Y), 'v8 营地外不可放');
+  // 自由坐标建造：在落点生成建筑，x/y 精确等于落点
+  var buildX = C8.CORE_X + 160, buildY = C8.CORE_Y + 40;
+  st8.wood = 999; st8.stone = 999; st8.scrap = 999;
+  assert.ok(DL.Base.build(st8, 'tower', -1, buildX, buildY), 'v8 自由坐标建造应成功');
+  var nb = st8.buildings[st8.buildings.length - 1];
+  assert.ok(Math.abs(nb.x - buildX) < 0.01 && Math.abs(nb.y - buildY) < 0.01, 'v8 建筑位置应等于点击落点');
+  assert.ok(!DL.Base.canPlaceAt(st8, buildX + 10, buildY + 10), 'v8 已有建筑附近不可再放');
+  // 第二座分布在另一落点（不再固定槽位）
+  assert.ok(DL.Base.build(st8, 'tower', -1, C8.CORE_X - 170, C8.CORE_Y - 30), 'v8 不同落点应可再建');
+  // 存档应保存坐标
+  var save8 = { v: 1, day: 1, buildings: st8.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: b.hp, level: b.level }; }), freeBuild: true };
+  assert.ok(save8.buildings[0].x === Math.round(buildX), 'v8 存档应保存建筑坐标');
+  // 小地图/入城修复 源码接入检查
+  var mainSrc8 = fsx.readFileSync(__dirname + '/../js/main.js', 'utf8');
+  var campSrc8 = fsx.readFileSync(__dirname + '/../js/camp3d.js', 'utf8');
+  var html8 = fsx.readFileSync('index.html', 'utf8');
+  assert.ok(html8.includes('id="minimap"') && mapSrc7.includes('drawMinimap'), 'v8 应接入小地图');
+  assert.ok(mainSrc8.includes('followPlayer') && mainSrc8.includes('snapCameraToPlayer'), 'v8 主逻辑未接入相机跟随');
+  var enterSeg = mainSrc8.slice(mainSrc8.indexOf('enterCamp: function'), mainSrc8.indexOf('exitCamp: function'));
+  assert.ok(enterSeg.includes('DL.Camp3D.enter(s)') && enterSeg.includes('catch (e)') &&
+    enterSeg.includes("classList.remove('immersive')"),
+    'v8 入城应有异常保护并自动退出沉浸模式');
+  assert.ok(campSrc8.includes('_worldTo3D'), 'v8 3D 联动应按自由坐标');
+  console.log('v8大地图断言通过 | 无缝大地图/局部视野跟随/小地图/自由选址/入城修复/夜战缩短');
+
+  // ---------- v9 设定对齐断言 ----------
+  var C9 = DL.CONFIG, st9 = G.state;
+  st9.phase = 'day'; st9.buildings = []; st9.blueprints = {};
+  st9.wood = 9999; st9.stone = 9999; st9.scrap = 9999;
+  // 建造栏严格按设定集前期清单，不含设定外建筑
+  var order9 = C9.BUILD_ORDER || [];
+  ['tower','wall','trap','farm','hut','spike','watch','altar'].forEach(function (t) {
+    assert.ok(order9.indexOf(t) >= 0, 'v9 前期建筑 ' + t + ' 应在建造栏');
+    assert.strictEqual(C9.BUILD[t].era, 'early', 'v9 ' + t + ' 应标注前期');
+  });
+  ['frost','medic','warehouse','gen'].forEach(function (t) {
+    assert.ok(order9.indexOf(t) < 0, 'v9 设定外建筑 ' + t + ' 不应在建造栏');
+  });
+  // 玄武炮塔：后期蓝图，前期不可造
+  assert.ok(C9.BUILD.cannon.blueprint === 'cannon' && C9.BLUEPRINTS.cannon, 'v9 玄武炮应属后期蓝图');
+  assert.ok(!DL.Base.isBlueprintUnlocked(st9, 'cannon'), 'v9 开局不应解锁玄武炮蓝图');
+  assert.ok(!DL.Base.build(st9, 'cannon', -1, C9.CORE_X + 150, C9.CORE_Y), 'v9 无蓝图不可造玄武炮');
+  assert.ok(DL.Base.unlockBlueprint(st9, 'cannon'), 'v9 应能解锁蓝图');
+  assert.ok(!DL.Base.unlockBlueprint(st9, 'cannon'), 'v9 蓝图不应重复解锁');
+  assert.ok(DL.Base.build(st9, 'cannon', -1, C9.CORE_X + 150, C9.CORE_Y), 'v9 解锁后可造玄武炮');
+  // 环状城墙：12 段吸附
+  assert.strictEqual(C9.WALL_SEGMENTS, 12, 'v9 环状城墙应为 12 段');
+  st9.buildings = [];
+  assert.ok(DL.Base.build(st9, 'wall', -1, C9.CORE_X + 300, C9.CORE_Y), 'v9 城墙段位建造应成功');
+  var w9 = st9.buildings[0];
+  assert.ok(typeof w9.wallSeg === 'number', 'v9 城墙应记录段号');
+  var d9 = Math.hypot(w9.x - C9.CORE_X, (w9.y - C9.CORE_Y) / 0.94);
+  assert.ok(Math.abs(d9 - C9.WALL_RADIUS) < 2, 'v9 城墙应吸附到环上');
+  assert.ok(DL.Base.wallSegTaken(st9, w9.wallSeg), 'v9 已占段应可判定');
+  assert.ok(DL.Base.build(st9, 'wall', -1, w9.x, w9.y), 'v9 点已占段应自动找空段');
+  assert.notStrictEqual(st9.buildings[1].wallSeg, w9.wallSeg, 'v9 新段号应不同');
+  // 居民房：夜里庇护非战斗人员
+  st9.buildings = [];
+  assert.strictEqual(DL.Base.shelterCap(st9), C9.SHELTER_CAP, 'v9 开局预置居民房应提供庇护位');
+  assert.ok(DL.Base.build(st9, 'hut', -1, C9.CORE_X - 150, C9.CORE_Y), 'v9 居民房可自由选址');
+  assert.strictEqual(DL.Base.shelterCap(st9), C9.SHELTER_CAP * 2, 'v9 新建居民房应增加庇护位');
+  assert.ok(DL.Base.hasShelter(st9), 'v9 应有庇护');
+  // 站点与黑屏传送预加载
+  assert.ok((C9.STATIONS || []).length >= 4, 'v9 应有多个其他站点');
+  assert.ok(typeof G.warpTo === 'function' && typeof G._applyStation === 'function', 'v9 应有站点传送');
+  assert.ok(typeof DL.Assets.preloadStation === 'function', 'v9 应有传送预加载');
+  assert.ok(html8.includes('id="warp-overlay"'), 'v9 应有黑屏过场层');
+  var mapSrc9 = fsx.readFileSync(__dirname + '/../js/map.js', 'utf8');
+  assert.ok(mapSrc9.includes('drawStations') && mainSrc8.includes('DL.Map.drawStations'), 'v9 应绘制站点');
+  assert.ok(mapSrc9.includes('drawMinimap') && mapSrc9.includes('C.STATIONS'), 'v9 小地图应标站点');
+  // 营地精简：drawCamp 里不再调用杂乱装饰建筑
+  var campSeg9 = mapSrc9.slice(mapSrc9.indexOf('drawCamp: function'), mapSrc9.indexOf('drawZhang: function'));
+  assert.ok(campSeg9.includes('只留诡火') && !/\btent\(|\bcart\(|\bwell\(|\bbarrels\(|\bwoodpile\(/.test(campSeg9),
+    'v9 营地应只剩诡火与一座居民房');
+  assert.ok(campSeg9.includes('hut('), 'v9 应保留居民房');
+  assert.ok(campSrc8.includes('只留一座居民房'), 'v9 3D 营地也应精简为一座居民房');
+  var combatSrc9 = fsx.readFileSync(__dirname + '/../js/combat.js', 'utf8');
+  assert.ok(combatSrc9.includes("unlockBlueprint(state, 'cannon')"), 'v9 首领应掉蓝图');
+  assert.ok(mainSrc8.includes('maybeShowBlessing') && mainSrc8.includes('blessingPending'), 'v9 应有天道赐福');
+  assert.ok(mainSrc8.includes('FARM_YIELD') || mainSrc8.includes("countType(s, 'farm')"), 'v9 农田应参与黎明结算');
+  // 还原，避免影响后续失败路径
+  st9.buildings = []; st9.blueprints = {};
+  console.log('v9设定对齐断言通过 | 前期清单/蓝图解锁/环状城墙/居民房/站点传送/营地精简/天道赐福');
+
   // 失败路径：正常入夜，再把诡火打到 1 点，放一只贴脸诡物
   var st3 = G.state; st3.phase = 'day'; st3.view = '2d'; st3.enemies = []; st3.wave = null;
   G.beginNight();

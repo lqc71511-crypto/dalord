@@ -26,17 +26,38 @@ DL.Camp3D = {
     } catch (e) { return false; }
   },
 
-  // 建筑同步签名（纯函数，可单测）：类型+槽位排序拼接
+  // 建筑同步签名（纯函数，可单测）：类型+坐标（自由选址）排序拼接
   buildingSignature: function (state) {
     return state.buildings.map(function (b) {
-      return b.type + '@' + b.slot + ':' + (b.level || 1);
+      return b.type + '@' + Math.round(b.x) + '_' + Math.round(b.y) + ':' + (b.level || 1);
     }).sort().join(',');
+  },
+
+  // v8：2D 世界坐标 → 3D 营地坐标（x,z 米），随自由选址精确定位。
+  // 2D 可建环半径 ~208-268 映射到 3D 半径 ~13.8，让建筑落在篝火周围对应方位。
+  _worldTo3D: function (b) {
+    var C = DL.CONFIG;
+    var dx = b.x - C.CORE_X, dy = b.y - C.CORE_Y;
+    var d = Math.hypot(dx, dy) || 1;
+    var scale = 13.8 / (C.SLOT_RADIUS || 208);
+    var r = Math.min(20, d * scale);
+    return { x: dx / d * r, z: dy / d * r, angle: Math.atan2(dy, dx) };
   },
 
   // 进入营地（白天）：构建/同步场景，显示 3D 层
   enter: function (state) {
     if (!this.available()) return false;
-    if (!this.built) this._build();
+    if (!this.built) {
+      try { this._build(); }
+      catch (e) {
+        // v8：构建失败不留下半初始化场景，重置标志让下次可重试
+        try { if (this.renderer) this.renderer.dispose(); } catch (e2) {}
+        this.renderer = null; this.scene = null; this.camera = null;
+        this._composer = null; this.built = false; this.active = false;
+        throw e;   // 交给上层 enterCamp 统一提示
+      }
+      this.built = true;
+    }
     this.active = true;
     this.pos = { x: 4.6, z: 15.2 };   // 南门内侧偏东，避开正南槽位建筑
     this.yaw = 0.29;               // 面向篝火（祭坛在营地中央）
@@ -93,7 +114,7 @@ DL.Camp3D = {
     this.renderer.shadowMap.enabled = true;
     if (THREE.ACESFilmicToneMapping !== undefined) this.renderer.toneMappingExposure = q.exposure;
     // 辉光后处理随档位开关（极低档省电关闭）
-    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q); // 低档进3D后切回高档补建辉光（Muse v6.3修复，v7.1包未含故重打）
+    if (q.bloom && !this._composer && this.scene && this.camera) this._setupPostFX(q); // 低档进3D后切回高档补建辉光（Muse v6.3修复，外部包未含故重打）
     if (this._bloomPass) this._bloomPass.enabled = !!q.bloom;
     // 阴影贴图改尺寸后必须丢弃旧纹理，否则 three 不会重建 depth map
     if (this._moon && this._moon.shadow && this._moon.shadow.mapSize.x !== q.shadow) {
@@ -1086,25 +1107,10 @@ DL.Camp3D = {
   },
 
   _buildHuts: function () {
+    // v9 按设定集精简营地：3D 里同样只留一座居民房（袖珍小屋 / 木屋）。
+    // 入夜后非战斗人员躲进屋里；原先的 10 座木屋 + 5 顶帐篷 + 水缸全部移除，
+    // 营地观感不再杂乱，只剩诡火与一座房子。
     this.scene.add(this._hut(-8.5, -7.5, 0.7, 1));
-    this.scene.add(this._hut(8.8, -6.8, -0.75, 0.92));
-    this.scene.add(this._hut(-10.5, 3.5, 1.85, 0.85));
-    this.scene.add(this._hut(10.8, 4.2, -1.9, 0.8));
-    // 粮仓小棚 + 水缸
-    var shed = this._hut(5.5, 10.5, Math.PI + 0.4, 0.66);
-    this.scene.add(shed);
-    var vat = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.9, 10), this._mat(0x54402c));
-    vat.position.set(-4.6, 0.45, 6.8);
-    this.scene.add(vat);
-    // 更多木屋（大小朝向各异，围成营地建筑群）
-    this.scene.add(this._hut(-6.5, -11.5, 0.25, 0.78));
-    this.scene.add(this._hut(3.5, -12.5, -0.15, 0.88));
-    this.scene.add(this._hut(13.5, -2.5, -1.35, 0.72));
-    this.scene.add(this._hut(-13.8, -3.5, 1.45, 0.7));
-    this.scene.add(this._hut(-7.5, 11.8, 2.7, 0.68));
-    // 帐篷群（流民临时栖身，帆布+木杆+暖光口）
-    var tents = [[6.8, 7.8, 2.4, 1], [-5.8, 8.6, -2.2, 0.9], [11.5, 9.5, 2.9, 0.82], [-12.5, 7.5, -1.1, 0.86], [0.5, -9.8, 0.1, 0.75]];
-    for (var ti = 0; ti < tents.length; ti++) this.scene.add(this._tent(tents[ti][0], tents[ti][1], tents[ti][2], tents[ti][3]));
   },
 
   _tent: function (x, z, rotY, scale) {
@@ -1891,7 +1897,8 @@ DL.Camp3D = {
     }
     for (var i = 0; i < this._villagers.length; i++) {
       var v = this._villagers[i];
-      v.visible = day >= (v.userData.minDay || 1);
+      // v9 入夜后流民躲进居民房，屋外不再有人影
+      v.visible = day >= (v.userData.minDay || 1) && !(state && state.phase === 'night');
     }
   },
 
@@ -2913,7 +2920,7 @@ DL.Camp3D = {
     this._crystals = this._crystals.filter(function (c) { return !c.userData._dead; });
     for (var i = 0; i < state.buildings.length; i++) {
       var b = state.buildings[i];
-      var p = this._slotPos3D(b.slot);
+      var p = this._worldTo3D(b);
       var lv = b.level || 1;
       // 七类建筑各有模型（旧版炮塔/寒霜/药棚/仓库全被画成诡火灯塔）
       var model = b.type === 'tower' ? this._arrowTower(lv)

@@ -1,4 +1,4 @@
-// main.js —— 主循环 / 状态机 / 输入（点击移动/采集 + 槽位点击建造 + 游戏时钟）
+// main.js —— 主循环 / 状态机 / 输入（点击移动/采集 + 自由选址建造 + 跟随相机 + 游戏时钟）
 window.DL = window.DL || {};
 
 DL.Game = {
@@ -77,6 +77,24 @@ DL.Game = {
     if (codexClose) codexClose.addEventListener('click', function () { DL.UI.hideCodex(); });
     var btnZoom = document.getElementById('btn-zoom-reset');
     if (btnZoom) btnZoom.addEventListener('click', function () { DL.UI.unlockAudio(); self.resetCamera(); DL.Audio.click(); });
+    // v8 小地图点击跳转：把点击位置换算成世界坐标，镜头平滑移过去
+    var mmWrap = document.getElementById('minimap-wrap');
+    var mm = document.getElementById('minimap');
+    if (mmWrap && mm) mmWrap.addEventListener('click', function (ev) {
+      if (!self.state || self.state.view === '3d') return;
+      DL.UI.unlockAudio();
+      var rect = mm.getBoundingClientRect();
+      var fx = (ev.clientX - rect.left) / rect.width;
+      var fy = (ev.clientY - rect.top) / rect.height;
+      var C = DL.CONFIG;
+      var wx = fx * C.WORLD_W, wy = fy * C.WORLD_H;
+      var v = self.view, sc = v.baseCssScale * self.camZoom;
+      self.camOx = v.w / 2 - wx * sc;
+      self.camOy = v.h / 2 - wy * sc;
+      self.camFollowPause = 2.5;
+      self._clampCamera();
+      DL.Audio.click();
+    });
     this.refreshSaveUI();
     this.bindTitleMusic();
 
@@ -133,6 +151,39 @@ DL.Game = {
   // 缩放/平移后点树、点槽位坐标自动正确。
   camZoom: 1, camOx: null, camOy: null,
   CAM_MIN_ZOOM: 0.7, CAM_MAX_ZOOM: 2.6,
+  // v8 大地图：镜头跟随玩家。玩家手动平移/缩放后暂时脱离跟随，几秒后自动回跟。
+  camFollow: true, camFollowPause: 0,
+
+  // 让镜头平滑跟随玩家（每帧调用）；只在没有手动手势且未暂停时生效
+  followPlayer: function (dt) {
+    var s = this.state, v = this.view;
+    if (!s || !v || !v.baseCssScale || s.view === '3d') return;
+    if (!this.camFollow) return;
+    if (this.camFollowPause > 0) { this.camFollowPause -= dt; return; }
+    var sc = v.baseCssScale * this.camZoom;
+    var targetOx = v.w / 2 - s.player.x * sc;
+    var targetOy = v.h / 2 - s.player.y * sc;
+    var k = Math.min(1, dt * 5.5);   // 平滑系数：跟得上又不生硬
+    this.camOx += (targetOx - this.camOx) * k;
+    this.camOy += (targetOy - this.camOy) * k;
+    this._clampCamera();
+  },
+
+  // 恢复跟随玩家（双击/按钮/点击地面移动时）
+  resumeFollow: function () {
+    this.camFollow = true;
+    this.camFollowPause = 0;
+  },
+
+  // 立即把镜头对准玩家（进游戏/读档时用，避免从世界左上角开始）
+  snapCameraToPlayer: function () {
+    var s = this.state, v = this.view;
+    if (!s || !v || !v.baseCssScale) return;
+    var sc = v.baseCssScale * this.camZoom;
+    this.camOx = v.w / 2 - s.player.x * sc;
+    this.camOy = v.h / 2 - s.player.y * sc;
+    this._clampCamera();
+  },
 
   _clampCamera: function () {
     var v = this.view, C = DL.CONFIG;
@@ -160,6 +211,7 @@ DL.Game = {
     var s = v.baseCssScale * zoom;
     this.camOx = a.x - wx * s;
     this.camOy = a.y - wy * s;
+    this.camFollowPause = 3.2;   // 手动缩放后暂停跟随
     this._clampCamera();
     return this.camZoom;
   },
@@ -167,13 +219,17 @@ DL.Game = {
   panCamera: function (dx, dy) {
     if (!this.view || !this.view.baseCssScale) return;
     this.camOx += dx; this.camOy += dy;
+    this.camFollowPause = 3.2;   // 手动平移后暂停跟随 3.2 秒
     this._clampCamera();
   },
 
   resetCamera: function () {
     this.camZoom = 1;
-    if (this.view && this.view.baseCssScale) {
-      this.camOx = this.view.baseCssOx; this.camOy = this.view.baseCssOy;
+    this.resumeFollow();   // v8 回到玩家并恢复跟随
+    if (this.view && this.view.baseCssScale && this.state) {
+      var sc = this.view.baseCssScale;
+      this.camOx = this.view.w / 2 - this.state.player.x * sc;
+      this.camOy = this.view.h / 2 - this.state.player.y * sc;
       this._clampCamera();
     }
   },
@@ -194,11 +250,10 @@ DL.Game = {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     var C = DL.CONFIG;
-    // 舞台比世界更宽（横版手机）→ 按宽铺满、上下裁掉荒原边缘，营地主体不裁；
-    // 舞台更窄（竖版）→ 完整显示，避免裁掉左右槽位。
-    var scale = (w / h >= C.WORLD_W / C.WORLD_H)
-      ? w / C.WORLD_W
-      : Math.min(w / C.WORLD_W, h / C.WORLD_H);
+    // v8 真·大地图：相机不再 fit 整个世界，而是按 VIEW_SPAN_W 只显示局部视野，
+    // 一屏约 1560 世界单位宽，玩家/建筑变得清晰，镜头跟随玩家滚动探索（饥荒/星露谷式）。
+    var spanW = C.VIEW_SPAN_W || 1560;
+    var scale = w / spanW;
     var baseOx = (w - C.WORLD_W * scale) / 2;
     var baseOy = (h - C.WORLD_H * scale) / 2;
     // 尺寸变化（旋转/横屏切换）时保留缩放倍率与画面中心的世界点
@@ -386,7 +441,11 @@ DL.Game = {
       day: s.day, wood: s.wood, stone: s.stone, scrap: s.scrap,
       coreHp: Math.ceil(s.coreHp), coreMax: s.coreMax,
       shieldHp: Math.ceil(s.shieldHp || 0), shieldMax: s.shieldMax || DL.CONFIG.SHIELD_MAX_HP,
-      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near' }; }),
+      freeBuild: !!s.freeBuild,
+      buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near', wallSeg: (typeof b.wallSeg === 'number' ? b.wallSeg : null) }; }),
+      // v9 蓝图 / 站点传送进度
+      blueprints: s.blueprints || {}, stations: s.stations || {}, currentStation: s.currentStation || 's71',
+      blessingPending: !!s.blessingPending,
       worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
       weatherKind: s.weather ? s.weather.kind : 'clear',
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
@@ -453,20 +512,34 @@ DL.Game = {
     s.chapter = d.chapter || 0;
     s.explored = d.explored || 0;
     s.popBonus = d.popBonus || 0;
+    s.blueprints = d.blueprints || {};
+    s.stations = d.stations || {};
+    s.currentStation = d.currentStation || 's71';
+    s.blessingPending = !!d.blessingPending;
     if (d.playerHp) s.player.hp = Math.max(1, Math.min(s.player.maxHp, d.playerHp));
     s.buildings = [];
+    s.freeBuild = !!d.freeBuild;
     (d.buildings || []).forEach(function (b) {
       var cfg = C.BUILD[b.type];
-      if (!cfg || !cfg.hp || b.slot < 0 || b.slot >= 16) return;
+      if (!cfg || !cfg.hp || b.slot < 0 || b.slot >= 32) return;
       if (DL.Base.buildingAtSlot(s, b.slot)) return;
-      var pos = DL.Base.slotPos(b.slot, s);
+      // v8：有保存坐标就用它（自由选址），否则退回槽位坐标（旧档兼容）
+      var pos, px, py;
+      if (s.freeBuild && typeof b.x === 'number' && typeof b.y === 'number') {
+        px = b.x; py = b.y;
+        pos = { angle: Math.atan2(py - C.CORE_Y, px - C.CORE_X) };
+      } else {
+        pos = DL.Base.slotPos(b.slot, s); px = pos.x; py = pos.y;
+      }
       var lv = Math.max(1, Math.min(3, b.level || 1));
       var maxHp = DL.Base.maxHpFor(b.type, lv);
-      s.buildings.push({
-        type: b.type, slot: b.slot, x: pos.x, y: pos.y, level: lv,
+      var rb = {
+        type: b.type, slot: b.slot, x: px, y: py, level: lv,
         hp: Math.max(1, Math.min(maxHp, b.hp || maxHp)), maxHp: maxHp,
         cd: 0, flash: 0, angle: pos.angle + Math.PI, targetMode: b.targetMode || 'near'
-      });
+      };
+      if (typeof b.wallSeg === 'number') rb.wallSeg = b.wallSeg;
+      s.buildings.push(rb);
     });
     DL.Base.syncShieldMax(s, false);
     // 读档后按恢复的 day + worldSeed 重建当天资源布局。
@@ -495,6 +568,8 @@ DL.Game = {
     document.getElementById('title-screen').classList.add('hidden');
     document.getElementById('game-screen').classList.remove('hidden');
     this.resizeCanvas();
+    this.resumeFollow();
+    this.snapCameraToPlayer();   // v8 大地图：进场镜头对准玩家
     DL.UI.hideModal();
     this.exitCamp();
     DL.Audio.click();
@@ -547,6 +622,8 @@ DL.Game = {
       shieldFx: [], shieldFlash: 0, _shieldWarned: false,
       player: DL.createPlayer(),
       nodes: [], sites: [], explored: 0, chapter: 0, popBonus: 0,
+      // v9：蓝图（后期建筑解锁）、已发现站点、当前所在站点
+      blueprints: {}, stations: { s71: 1 }, currentStation: 's71',
       buildings: [], enemies: [], tracers: [], drops: [],
       zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
@@ -578,6 +655,12 @@ DL.Game = {
     if (!s || s.eventOpen || s.cinematic) return;
     if (s.phase !== 'day') { DL.Audio.deny(); DL.UI.toast(s, '夜里不能建造 · 守住这一夜，天亮再布防'); return; }
     if (s.view === '3d') { DL.Audio.deny(); DL.UI.toast(s, '先回领主视角再建造'); return; }
+    if (!DL.Base.isBlueprintUnlocked(s, type)) {
+      DL.Audio.deny();
+      var cfgB = DL.CONFIG.BUILD[type], bpB = cfgB && DL.CONFIG.BLUEPRINTS[cfgB.blueprint];
+      DL.UI.toast(s, cfgB.name + ' 是后期建筑 · 需先拿到蓝图：' + (bpB ? bpB.desc : '击杀首领或天道赐福'));
+      return;
+    }
     if (type === 'repair') { DL.Base.repairCore(s); return; }
     if (type === 'expand') { DL.Base.expandCamp(s); return; }
     if (s.buildSel === type) { this.cancelBuild(); DL.UI.toast(s, '已取消建造'); return; }
@@ -637,7 +720,11 @@ DL.Game = {
   showBuildHint: function () {
     var s = this.state;
     if (!s.buildSel) { DL.UI.buildHint(false); return; }
-    DL.UI.buildHint(true, '点亮起的槽位放「' + DL.CONFIG.BUILD[s.buildSel].name + '」 · 再点卡片或点远处取消');
+    if (s.buildSel === 'wall') {
+      DL.UI.buildHint(true, '点亮的环上任意一处立起「石砌城墙」 · 自动吸附到 12 段环状城墙的空段 · 右键/Esc 取消');
+      return;
+    }
+    DL.UI.buildHint(true, '在营地火光范围内点击放置「' + DL.CONFIG.BUILD[s.buildSel].name + '」 · 避开祭坛与已有建筑 · 右键/Esc 取消');
   },
 
   bindCanvas: function () {
@@ -702,6 +789,11 @@ DL.Game = {
         gesture.kind = 'pan';   // 拖动超过阈值：改平移，不再触发点击
       }
       if (gesture.kind === 'pan') self.panCamera(dx, dy);
+      // v8 自由建造：拖动/悬停时更新落点预览（世界坐标）
+      if (self.state && self.state.buildSel && self.state.view !== '3d') {
+        var wc = self.screenToWorld(pos.x, pos.y);
+        self.state.buildCursor = wc;
+      }
     });
     function endPointer(ev, cancelled) {
       var was = pointers[ev.pointerId];
@@ -775,17 +867,70 @@ DL.Game = {
       totalMin: this.gameMinutesForSeconds(travelSec + gatherSec)
     };
   },
+  // ---------- v9 站点传送（黑屏过场 + 预加载）----------
+  warpBusy: false,
+  warpTo: function (id) {
+    var self = this, s = this.state, C = DL.CONFIG;
+    if (this.warpBusy || !s || s.eventOpen || s.cinematic) return false;
+    var st = null;
+    for (var i = 0; i < (C.STATIONS || []).length; i++) if (C.STATIONS[i].id === id) st = C.STATIONS[i];
+    if (!st) return false;
+    if ((st.tier || 1) > Math.max(1, (s.campTier || 1) + 1)) {
+      DL.Audio.deny(); DL.UI.toast(s, st.name + ' 尚未解锁：先扩建营地、提升营地等级'); return false;
+    }
+    if (s.currentStation === id) { DL.UI.toast(s, '你已在 ' + st.name); return false; }
+    this.warpBusy = true;
+    this.cancelBuild();
+    DL.Audio.click();
+    var ov = document.getElementById('warp-overlay'), lb = document.getElementById('warp-label');
+    if (lb) lb.textContent = '正在前往 · ' + st.name;
+    if (ov) ov.classList.add('show');
+    // 先预加载该站点要用的贴图/音频，黑屏期间完成解码，出来不卡；
+    // 至少留 1 秒过场，让「传送 / 预加载」可见而不是瞬间闪一下。
+    var warpAt = Date.now();
+    DL.Assets.preloadStation(st, function () {
+      setTimeout(function () { self._applyStation(st); },
+        Math.max(0, 1000 - (Date.now() - warpAt)));
+    });
+    return true;
+  },
+  _applyStation: function (st) {
+    var s = this.state, C = DL.CONFIG;
+    s.currentStation = st.id;
+    s.stations = s.stations || {}; s.stations[st.id] = 1;
+    // 站点即荒原分区：换世界种子，重刷资源点/探索点/地貌装饰
+    s.worldSeed = ((st.x * 31 + st.y * 17 + st.id.length * 7919) >>> 0) + 1;
+    s.decor = null; s.decorSeed = 0;
+    DL.Map.spawnResources(s);
+    DL.rollWeather(s);
+    DL.Map.genDecor(s);
+    s.player.x = st.x + 46; s.player.y = st.y + 18;
+    s.moveTarget = null; s.selBuilding = null;
+    if (this.resumeFollow) this.resumeFollow();
+    if (this.snapCameraToPlayer) this.snapCameraToPlayer();
+    DL.Map.addFloat(s, st.x, st.y - 54, '抵达 ' + st.name, '#ffd58a');
+    DL.UI.toast(s, st.name + ' · ' + st.desc);
+    var ov = document.getElementById('warp-overlay');
+    if (ov) ov.classList.remove('show');
+    this.warpBusy = false;
+    this.saveGame(true);
+  },
+
   onCanvasClick: function (x, y) {
     var s = this.state, C = DL.CONFIG;
-    if (s.buildSel && s.phase === 'day') {
-      // 点槽位附近=放置；点远处=取消建造并按普通点击处理（手机没有右键/Esc）
-      var nearSlot = false;
-      for (var si = 0; si < DL.slotCount(s); si++) {
-        if (DL.Base.buildingAtSlot(s, si)) continue;
-        var sp = DL.Base.slotPos(si, s);
-        if (Math.hypot(sp.x - x, sp.y - y) < C.BUILD_CLICK_RADIUS + 26) { nearSlot = true; break; }
+    // v9 传送石阵：点站点 → 黑屏预加载后切场景（优先于建造/移动）
+    if (s.phase === 'day' && !this.warpBusy) {
+      for (var wi = 0; wi < (C.STATIONS || []).length; wi++) {
+        var stt = C.STATIONS[wi];
+        if (stt.home && s.currentStation === stt.id) continue;
+        if (Math.hypot(stt.x - x, stt.y - y) < C.STATION_CLICK_RADIUS) { this.warpTo(stt.id); return; }
       }
-      if (nearSlot) { this.onSlotClick(x, y); return; }
+    }
+    if (s.buildSel && s.phase === 'day') {
+      // v8 自由选址：点在可建环附近=放置；点到远处（营地外）=取消并当普通点击
+      var maxD = C.BUILD_MAX_D + (DL.CAMP_TIERS[Math.max(1, Math.min(5, s.campTier || 1))].shieldR || 0);
+      var dCore = Math.hypot(x - C.CORE_X, y - C.CORE_Y);
+      if (dCore <= maxD + 70) { this.onSlotClick(x, y); return; }
       this.cancelBuild();
       DL.UI.toast(s, '已取消建造');
     }
@@ -858,6 +1003,7 @@ DL.Game = {
       y: Math.max(22, Math.min(C.WORLD_H - 22, y)),
       node: null
     };
+    this.resumeFollow();   // 点击移动后镜头重新跟随玩家
     DL.Audio.click();
     this._refreshActionText();
   },
@@ -890,16 +1036,11 @@ DL.Game = {
 
   onSlotClick: function (x, y) {
     var s = this.state, C = DL.CONFIG;
-    var best = -1, bd = C.BUILD_CLICK_RADIUS;
-    for (var i = 0; i < DL.slotCount(s); i++) {
-      if (DL.Base.buildingAtSlot(s, i)) continue;
-      var p = DL.Base.slotPos(i, s);
-      var d = Math.hypot(p.x - x, p.y - y);
-      if (d < bd) { bd = d; best = i; }
-    }
-    if (best < 0) { DL.UI.toast(s, '请点击亮起的空槽位'); return; }
     var type = s.buildSel;
-    if (DL.Base.build(s, type, best)) {
+    if (!type) return;
+    // v8 自由选址：直接以点击的世界坐标落点建造（槽号参数传 -1 由 base 分配）
+    if (DL.Base.build(s, type, -1, x, y)) {
+      s.freeBuild = true;
       var c = DL.Base.cost(s, type);
       if (!DL.Base.canAfford(s, c)) this.cancelBuild();
       else this.showBuildHint();
@@ -945,20 +1086,37 @@ DL.Game = {
   enterCamp: function () {
     var s = this.state;
     if (!s || s.phase !== 'day' || s.eventOpen || s.cinematic || s.view === '3d' || this.nightTransition) return false;
+    // v8 修复"入城走走点击无反应"：沉浸/收起界面时按钮被 CSS 隐藏，先自动恢复 UI
+    if (document.body) {
+      document.body.classList.remove('immersive');
+      document.body.classList.remove('ui-collapsed');
+    }
+    var uiToggle = document.getElementById('btn-ui-toggle');
+    if (uiToggle) uiToggle.textContent = '∨';
     if (!DL.Camp3D.available()) {
-      DL.UI.toast(s, '此设备不支持 3D 入城视角，已留在领主视角');
+      DL.UI.toast(s, '此设备未开启 WebGL，无法进入 3D 入城视角（可在设置里换浏览器/开启硬件加速）');
       return false;
     }
     s.buildSel = null;
     DL.UI.buildHint(false);
-    if (!DL.Camp3D.enter(s)) {
-      DL.UI.toast(s, '3D 营地加载失败，已留在领主视角');
+    // 关键：把整个 3D 进入流程包进 try/catch，任何构建异常都给明确提示而非静默无反应
+    try {
+      if (!DL.Camp3D.enter(s)) {
+        DL.UI.toast(s, '3D 营地加载失败，已留在领主视角');
+        return false;
+      }
+    } catch (e) {
+      // 构建失败时清理可能已创建的半初始化状态，允许下次重试
+      try { DL.Camp3D.exit(); } catch (e2) {}
+      DL.Camp3D.built = false;
+      DL.UI.toast(s, '3D 营地未能启动（' + (e && e.message ? e.message : '渲染异常') + '），请把画质调到「流畅」后再试');
       return false;
     }
     s.view = '3d';
     document.body.classList.add('camp-open');
-    document.getElementById('camp3d-wrap').classList.remove('hidden');
-    DL.Camp3D.resize();
+    var wrap = document.getElementById('camp3d-wrap');
+    if (wrap) wrap.classList.remove('hidden');
+    try { DL.Camp3D.resize(); } catch (e3) {}
     DL.Audio.click();
     return true;
   },
@@ -1125,6 +1283,27 @@ DL.Game = {
     }
     var medicN = DL.Base.countType(s, 'medic');
     if (medicN) s.coreHp = Math.min(s.coreMax, s.coreHp + 6 * medicN);
+    // v9 前期建筑结算（严格按设定集）：农田收成 / 居民房庇护流民
+    var farmN = DL.Base.countType(s, 'farm');
+    if (farmN) {
+      var fy = C.FARM_YIELD * farmN;
+      s.wood += fy;
+      DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 140, '农田收成 +' + fy + ' 木', '#9fd07a');
+    }
+    var pop = DL.campPopulation(s.day - 1).d2 + (s.popBonus || 0);
+    if (pop > 0) {
+      var cap = DL.Base.shelterCap(s);
+      if (cap >= pop) {
+        s.coreHp = Math.min(s.coreMax, s.coreHp + 3);
+        DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 158, '流民躲进居民房 · 人心安稳', '#ffd58a');
+      } else if (cap > 0) {
+        DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 158, '居民房不够住 · 部分流民露宿', '#ffb09e');
+      } else {
+        var loss = Math.min(14, pop * C.SHELTER_LOSS);
+        s.coreHp = Math.max(1, s.coreHp - loss);
+        DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 158, '无居民房庇护 · 流民遭诡物所伤（诡火-' + loss + '）', '#ff9a80');
+      }
+    }
     DL.Map.spawnResources(s);
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#8fd4ff');
@@ -1133,6 +1312,7 @@ DL.Game = {
     // 第一章通关判定
     if (s.day > C.VICTORY_DAY && !s.victoryShown) {
       s.victoryShown = true;
+      s.blessingPending = true;   // v9 天道赐福：翠雨天降，下一夜黎明三选一
       DL.UI.banner('雾亮天明', '第 ' + C.VICTORY_DAY + ' 夜，守住了', 'dawn');
       this.recordBest(s.day - 1);
       this.showVictory();
@@ -1146,6 +1326,7 @@ DL.Game = {
     this.rollDawnEvent();
     this.maybeSpawnVisitor();
     this.maybeShowEvent();
+    this.maybeShowBlessing();
     this._updateChapter();   // v7 章节：survive7 等按天数推进
     this.saveGame(true);   // 天亮自动存档（含黎明事件奖励与访客）
   },
@@ -1362,10 +1543,10 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v7 荒原探索】白天延长到近两分钟，地图扩成江北荒原：点地面走动，点树 / 石头 / 物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索——能拿诡石、招募流民、触发原著剧情，这是变强的关键。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：内圈生活建筑、中圈篝火、外圈防御工事、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-4），再点祭坛周围亮起的槽位立起建筑。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；诡火灯塔为全塔供能加速。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏横滑有玄武炮塔（溅射）/寒霜塔（减速）/药棚（回罩）/仓库（增产），扩建营地从孤站升到巨城（槽位8→16、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【站点传送】江北荒原上还散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟等传送石阵，走近点它会黑屏过场并先预加载地形贴图，抵达后那片荒原的资源与探索点重新生成。镜头跟随你滚动探索，右上角小地图显示全图与所有站点（点它可跳到任意位置），点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。石砌城墙沿环自动吸附成 12 段，逐段拼成环状城墙。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。石砌城墙撑起庇护罩上限（每座+35），罩破后诡物优先啃城墙；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/城墙/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
-        { k: '建造 / 升级', v: '1-9 选卡（横滑）→ 点槽位；点建筑升级/切索敌' },
+        { k: '建造 / 升级', v: '1-9 选卡 → 点营地空地自由选址；点建筑升级/切索敌' },
         { k: '技能 / 图鉴', v: '夜里 Q 燃火斩 · 右上图鉴 · 点访客盘问真伪' },
         { k: '入城 / 入夜', v: 'V 走营地 · 空格入夜' },
         { k: '取消', v: '右键 / Esc' }
@@ -1375,6 +1556,35 @@ DL.Game = {
   },
 
   // ---------- 角色事件 ----------
+  // v9 天道赐福：设定集「翠雨天降 / 天道赐福」，守满七夜后百息内任选其一。
+  // 是后期玄武炮塔蓝图的第二条获取路径（另一条为击杀诡将·无面掉落）。
+  maybeShowBlessing: function () {
+    var s = this.state, self = this;
+    if (!s.blessingPending || s.eventOpen) return;
+    s.blessingPending = false;
+    s.eventOpen = true;
+    var linye = DL.Assets && DL.Assets.img && DL.Assets.img.linye;
+    var info = { img: linye ? linye.src : '', name: '天道赐福', role: '翠雨天降',
+      bg: '雨季终结时的天道异象，凡域镇守江北后触发。', quote: '「万物刍狗，天地同寿」' };
+    var unlocked = DL.Base.isBlueprintUnlocked(s, 'cannon');
+    DL.UI.showEvent(info, '天道赐福 · 百息内任选其一', '满级建筑可获三选一效果', [
+      { label: unlocked ? '蓝图已在手 · 改赐诡石' : '玄武炮塔蓝图',
+        sub: unlocked ? '诡石 +30' : '解锁后期建筑「玄武炮塔」的建造蓝图',
+        onClick: function () {
+          if (!unlocked) DL.Base.unlockBlueprint(s, 'cannon');
+          else { s.scrap += 30; DL.UI.toast(s, '天道赐福 · 诡石 +30'); }
+          DL.Audio.dawn(); self.closeEvent();
+        } },
+      { label: '诡石 +40 · 诡火回满', sub: '立刻补足守夜消耗，稳住下一夜', cls: 'ghost',
+        onClick: function () {
+          s.scrap += 40; s.coreHp = s.coreMax;
+          s.shieldHp = s.shieldMax || DL.CONFIG.SHIELD_MAX_HP;
+          DL.UI.toast(s, '天道赐福 · 诡石 +40，诡火与护罩回满');
+          DL.Audio.dawn(); self.closeEvent();
+        } }
+    ]);
+  },
+
   maybeShowEvent: function () {
     var s = this.state, self = this;
     var ev = DL.Heroes.eventForDay(s);
@@ -1467,15 +1677,11 @@ DL.Game = {
       if (!self.state) return;
       var s = self.state;
       if (s.eventOpen || s.cinematic) return;
-      if (k === '1') self.selectBuild('tower');
-      if (k === '2') self.selectBuild('wall');
-      if (k === '3') self.selectBuild('gen');
-      if (k === '4') self.selectBuild('repair');
-      if (k === '5') self.selectBuild('cannon');
-      if (k === '6') self.selectBuild('frost');
-      if (k === '7') self.selectBuild('medic');
-      if (k === '8') self.selectBuild('warehouse');
-      if (k === '9') self.selectBuild('expand');
+      // v9 建造快捷键跟随 BUILD_ORDER（1-9 / 0 / E）
+      var bo = DL.CONFIG.BUILD_ORDER || [], kb = ['1','2','3','4','5','6','7','8','9','0','e'];
+      for (var bi2 = 0; bi2 < bo.length && bi2 < kb.length; bi2++) {
+        if (k === kb[bi2]) { self.selectBuild(bo[bi2]); break; }
+      }
       if (k === 'q') self.castSkill();
       if (k === 'escape') {
         if (s.view === '3d') self.exitCamp();
@@ -1595,8 +1801,6 @@ DL.Game = {
           p.faceX = vx / dist; p.faceY = vy / dist;
         } else if (t.site) {
           // v7 到达探索点：消耗游戏时间 + 触发探索事件（一次性）
-          // 注意：done 只能由 _exploreSite 自己置位——这里提前置位会让它
-          // 开头的防重复领取检查直接 return，奖励/计数/章节全不触发。
           var site = t.site;
           s.moveTarget = null;
           this._exploreSite(s, site);
@@ -1669,7 +1873,10 @@ DL.Game = {
     if (s.phase === 'gameover') return;
     if (s.eventOpen || s.cinematic) return;
 
-    if (s.view !== '3d') this.updatePlayer(dt);
+    if (s.view !== '3d') {
+      this.updatePlayer(dt);
+      this.followPlayer(dt);   // v8 大地图：镜头跟随玩家滚动
+    }
     this.updateZhang(dt);
     if (s.phase === 'day' && s.view !== '3d') {
       s.dayTimer -= dt;
@@ -1716,7 +1923,11 @@ DL.Game = {
     DL.drawPlayer(ctx, s.player, s);
     DL.Map.drawFx(ctx, s);
     DL.Map.drawLighting(ctx, s);
+    DL.Map.drawStations(ctx, s);   // v9 传送石阵画在暗角层之上，荒原里才醒目
     ctx.restore();
+    // v8 小地图：降频绘制（每 6 帧一次），点击地图可跳转镜头
+    this._mmTick = (this._mmTick || 0) + 1;
+    if (this._mmTick % 6 === 0) DL.Map.drawMinimap(s);
     DL.UI.update(s);
   },
 

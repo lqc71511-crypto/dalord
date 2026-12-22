@@ -85,23 +85,20 @@ DL.Combat = {
     var st = DL.enemyStats(type, state.day);
     var x, y, pad = st.r + 6;
     var aim = this._attackAngle(state);
+    // v8 夜战节奏：出生点改为围绕核心的固定半径环（不再贴世界边缘），
+    // 大地图下敌人不会走半天才到，夜晚时长可控且明显缩短。
+    var dd = C.ENEMY_SPAWN_R || 940;
+    var da;
     if (aim !== null) {
-      // 主攻方向：最薄防御处 / 夜潮异象方位
-      var da = aim + (Math.random() - 0.5) * 1.15;
-      var dd = Math.max(C.WORLD_W, C.WORLD_H) * 0.62;
-      x = Math.max(-pad, Math.min(C.WORLD_W + pad, C.CORE_X + Math.cos(da) * dd));
-      y = Math.max(-pad, Math.min(C.WORLD_H + pad, C.CORE_Y + Math.sin(da) * dd));
-      if (x > 0 && x < C.WORLD_W && y > 0 && y < C.WORLD_H) {
-        if (Math.abs(Math.cos(da)) > Math.abs(Math.sin(da))) x = Math.cos(da) > 0 ? C.WORLD_W + pad : -pad;
-        else y = Math.sin(da) > 0 ? C.WORLD_H + pad : -pad;
-      }
+      da = aim + (Math.random() - 0.5) * 1.15;   // 主攻方向：最薄防御处 / 夜潮异象方位
     } else {
-      var edge = Math.floor(Math.random() * 4);
-      if (edge === 0) { x = Math.random() * C.WORLD_W; y = -pad; }
-      else if (edge === 1) { x = Math.random() * C.WORLD_W; y = C.WORLD_H + pad; }
-      else if (edge === 2) { x = -pad; y = Math.random() * C.WORLD_H; }
-      else { x = C.WORLD_W + pad; y = Math.random() * C.WORLD_H; }
+      da = Math.random() * Math.PI * 2;
     }
+    x = C.CORE_X + Math.cos(da) * dd;
+    y = C.CORE_Y + Math.sin(da) * dd * 0.94;
+    // 出生点兜底不越界（大地图半径远小于半宽，正常不触发）
+    x = Math.max(pad, Math.min(C.WORLD_W - pad, x));
+    y = Math.max(pad, Math.min(C.WORLD_H - pad, y));
     var mod = state.nightMod || { hpMul: 1, spdMul: 1, dropBonus: 0 };
     state.enemies.push({
       type: type, name: st.name, color: st.color,
@@ -197,8 +194,14 @@ DL.Combat = {
         if (state.corpses.length > 18) state.corpses.shift();
         // 诡石掉落：杀诡爆诡石，落地拾取（磁吸向林夜，黎明自动清扫）
         state.drops = state.drops || [];
-        state.drops.push({ x: enemy.x, y: enemy.y, amount: enemy.drop || 1, kind: 'scrap',
+        // v9 祭塔：献祭诡物尸体，每次击杀额外诡石（设定集「祭塔：献祭尸体获取资源」）
+        var altarBonus = (DL.Base && DL.Base.countType) ? DL.Base.countType(state, 'altar') * (DL.CONFIG.ALTAR_SCRAP || 1) : 0;
+        state.drops.push({ x: enemy.x, y: enemy.y, amount: (enemy.drop || 1) + altarBonus, kind: 'scrap',
           vx: (Math.random() - 0.5) * 46, vy: (Math.random() - 0.5) * 46, life: 999 });
+        // v9 后期蓝图：击杀首领「诡将·无面」掉落玄武炮塔蓝图
+        if (enemy.type === 'boss' && DL.Base && DL.Base.unlockBlueprint) {
+          if (DL.Base.unlockBlueprint(state, 'cannon')) state.shake = Math.max(state.shake, 0.32);
+        }
         if (enemy.type === 'dogking') {
           // 精英奖励：装备掉落（拾取攻击+2）+ 物资直接入账
           state.drops.push({ x: enemy.x + 16, y: enemy.y + 8, amount: 1, kind: 'equip',
