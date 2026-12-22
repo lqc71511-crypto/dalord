@@ -66,7 +66,7 @@ DL.CONFIG = {
   // 设定外的寒霜塔/药棚/仓库/诡火灯塔保留类型定义仅为兼容旧存档与 3D 模型，不出现在建造栏。
   BUILD: {
     // ---- 前期·生存基础 ----
-    tower:  { name: '箭塔', wood: 18, stone: 10, scrap: 0,  hp: 85,  range: 198, dmg: 9, cd: 0.55, era: 'early', lore: '陈凡生存期第一座防御工事，4 级升「箭堡」' },
+    tower:  { name: '箭塔', wood: 18, stone: 10, scrap: 0,  hp: 85,  range: 198, dmg: 9, cd: 0.55, era: 'early', lore: '林夜生存期第一座防御工事，4 级升「箭堡」' },
     wall:   { name: '石砌城墙',   wood: 6,  stone: 16, scrap: 0,  hp: 260, shieldBonus: 35, era: 'early', lore: '第一堵环状城墙以 200 枚诡石建成，可耗诡石修复' },
     trap:   { name: '捕兽夹', wood: 8,  stone: 4,  scrap: 0,  hp: 40,  range: 92,  dmg: 16, cd: 1.5, era: 'early', lore: '早期猎杀诡物、换取第一桶金的工具' },
     farm:   { name: '农田', wood: 12, stone: 2,  scrap: 0,  hp: 55,  era: 'early', lore: '种田（猴头菇、诡石矿脉种子），保障粮秣' },
@@ -100,14 +100,17 @@ DL.CONFIG = {
   FARM_YIELD: 9,            // 每座农田黎明产木材
   WATCH_RANGE: 0.10,        // 每座哨塔：全塔射程 +10%
   ALTAR_SCRAP: 1,           // 每座祭塔：每次击杀额外诡石
-  // 站点：江北荒原上的其他站点 / 特殊地形，走近点击后黑屏传送（先预加载再切场景）
+  // v11 站点：无传送，只能走路抵达；点燃诡火揭开该区域迷雾（文明6式）。
+  // igniteCost 诡石：初级站 3 枚，高级站递增。revealR = 点燃后揭图半径。
+  FOG: { PLAYER_R: 360, SCOUT_R: 320, HOME_R: 980 },
+  MOUNTS: { walk: { name: '步行', speedMul: 1 }, horse: { name: '驿马', speedMul: 1.6, locked: true } }, // 代步工具后期解锁（桩）
   STATIONS: [
-    { id: 's71',    name: '71 号站',     x: 2400, y: 1400, icon: '火', tier: 1, desc: '你用三枚诡石重燃诡火的废弃站点', home: true },
-    { id: 's37',    name: '37 号站点',   x: 880,  y: 760,  icon: '弃', tier: 1, desc: '江北陈家在荒原的废弃站点，陈凡被放逐之地' },
-    { id: 'market', name: '江北坊市',   x: 3920, y: 900,  icon: '市', tier: 2, desc: '低阶交易节点，青袍男人赠图由此导入坐标' },
-    { id: 'wang',   name: '丘壑王家站', x: 1180, y: 2240, icon: '王', tier: 2, desc: '王奎以 5 枚诡石「天使投资」的站长据点' },
-    { id: 'mount',  name: '无名山',     x: 3700, y: 2220, icon: '山', tier: 3, desc: '地龙迁移后开凿洞穴建立的核心基地' },
-    { id: 'cold',   name: '极寒窟',     x: 4300, y: 2500, icon: '寒', tier: 4, desc: '北上远征终点，玄武族归附之地（后期）' }
+    { id: 's71',    name: '71 号站',     x: 2400, y: 1400, icon: '火', tier: 1, igniteCost: 0, revealR: 980, desc: '你用三枚诡石重燃诡火的废弃站点', home: true },
+    { id: 's37',    name: '37 号站点',   x: 880,  y: 760,  icon: '弃', tier: 1, igniteCost: 3, revealR: 820, desc: '荒原上废弃的旧站，冷火盆尚存' },
+    { id: 'market', name: '江北坊市',   x: 3920, y: 900,  icon: '市', tier: 2, igniteCost: 6, revealR: 820, desc: '低阶交易节点，青袍男人赠图由此导入坐标' },
+    { id: 'wang',   name: '丘壑王家站', x: 1180, y: 2240, icon: '王', tier: 2, igniteCost: 6, revealR: 820, desc: '王奎以 5 枚诡石「天使投资」的站长据点' },
+    { id: 'mount',  name: '无名山',     x: 3700, y: 2220, icon: '山', tier: 3, igniteCost: 10, revealR: 900, desc: '地龙迁移后开凿洞穴建立的核心基地' },
+    { id: 'cold',   name: '极寒窟',     x: 4300, y: 2500, icon: '寒', tier: 4, igniteCost: 15, revealR: 900, desc: '北上远征终点，玄武族归附之地（后期）' }
   ],
   STATION_CLICK_RADIUS: 62,
   GEN_RATE: 0.20,            // 兼容旧「诡火灯塔」存档：全塔射速 +20%
@@ -135,7 +138,11 @@ DL.CONFIG = {
     boss:   { name: '诡将·无面', hp: 500, speed: 30, dmg: 30, r: 30, cd: 1.4, color: '#241f2e', drop: 6 },
     mist:   { name: '雾行者', hp: 46, speed: 74, dmg: 10, r: 13, cd: 1.0, color: '#5a6a7a', drop: 2 },
     splitter:{ name: '裂口诡', hp: 120, speed: 42, dmg: 14, r: 19, cd: 1.15, color: '#4a2e3a', drop: 3 },
-    bonewing:{ name: '骨翼诡', hp: 85, speed: 88, dmg: 13, r: 15, cd: 1.05, color: '#6a6250', drop: 3 }
+    bonewing:{ name: '骨翼诡', hp: 85, speed: 88, dmg: 13, r: 15, cd: 1.05, color: '#6a6250', drop: 3 },
+    // 原著签名诡物（Evan 纲领 2026-12-22）
+    monkey: { name: '猴头鬼', hp: 26, speed: 96, dmg: 6,  r: 11, cd: 0.8, color: '#3d4754', drop: 1 },
+    worm:   { name: '肉虫诡', hp: 40, speed: 48, dmg: 12, r: 13, cd: 1.2, color: '#5c3a47', drop: 2 },
+    bride:  { name: '轿子女诡', hp: 220, speed: 34, dmg: 18, r: 20, cd: 1.3, color: '#24293b', drop: 6 }
   }
 };
 
@@ -167,6 +174,10 @@ DL.waveForDay = function (day) {
   if (day >= 4) for (i = 0; i < Math.min(5, day - 3); i++) list.push('mist');
   if (day >= 5) for (i = 0; i < Math.min(4, Math.floor((day - 3) / 2)); i++) list.push('splitter');
   if (day >= 6) for (i = 0; i < Math.min(4, day - 5); i++) list.push('bonewing');
+  // 原著诡物入场：猴头鬼第2夜、肉虫诡第4夜、轿子女诡第6夜压轴
+  if (day >= 2) for (i = 0; i < Math.min(6, day); i++) list.push('monkey');
+  if (day >= 4) for (i = 0; i < Math.min(5, day - 2); i++) list.push('worm');
+  if (day === 6 || day >= 9) list.push('bride');
   if (day === 3 || day === 6 || day >= 8) list.push('dogking');
   if (day === 5 || day === 7 || day >= 9) list.push('boss');
   return list;

@@ -110,7 +110,7 @@ assert.ok(v, '应能生成访客');
 v.isImpostor = true; v.resolved = false; s3.visitor = v;
 const scrapB = s3.scrap;
 G.resolveVisitor(false);
-assert.ok(s3.scrap > scrapB && !s3.visitor, '识破伪人应奖励诡石');
+assert.ok(s3.scrap === scrapB && !s3.visitor, '原著纲领：识破伪人不掉诡石（击杀才掉）');
 v = { name: '测试', isImpostor: true, flaw: { id: 'eyes', tell: 'x', real: 'y' },
   asked: 1, resolved: false, x: DL.CONFIG.CORE_X + 80, y: DL.CONFIG.CORE_Y, seed: 1 };
 s3.visitor = v; G.resolveVisitor(true);

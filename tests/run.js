@@ -224,8 +224,8 @@ try {
     if (tp === 'scrap') assert.strictEqual(st5.scrap, before.scrap + amount, '诡石应增加');
     if (tp === 'crate') {
       assert.strictEqual(st5.wood, before.wood + 2, '物资箱应开出木材x2');
-      assert.strictEqual(st5.stone, before.stone + 1, '物资箱应开出石料');
-      assert.strictEqual(st5.scrap, before.scrap + 1, '物资箱应开出诡石');
+      assert.strictEqual(st5.stone, before.stone + 2, '物资箱应开出石料x2');
+      assert.strictEqual(st5.scrap, before.scrap, '原著纲领：物资箱不应开出诡石');
     }
     assert.ok(G.clockMinutes(st5) > clockB, tp + ' 赶路采集应消耗游戏时间');
     assert.ok(st5.player.x > 900, tp + ' 林夜应赶到物资旁 x=' + st5.player.x);
@@ -697,11 +697,11 @@ try {
   assert.ok(DL.Base.build(st9, 'hut', -1, C9.CORE_X - 150, C9.CORE_Y), 'v9 居民房可自由选址');
   assert.strictEqual(DL.Base.shelterCap(st9), C9.SHELTER_CAP * 2, 'v9 新建居民房应增加庇护位');
   assert.ok(DL.Base.hasShelter(st9), 'v9 应有庇护');
-  // 站点与黑屏传送预加载
-  assert.ok((C9.STATIONS || []).length >= 4, 'v9 应有多个其他站点');
-  assert.ok(typeof G.warpTo === 'function' && typeof G._applyStation === 'function', 'v9 应有站点传送');
-  assert.ok(typeof DL.Assets.preloadStation === 'function', 'v9 应有传送预加载');
-  assert.ok(html8.includes('id="warp-overlay"'), 'v9 应有黑屏过场层');
+  // v11 站点：无传送，走路点燃 + 迷雾
+  assert.ok((C9.STATIONS || []).length >= 4, '应有多个其他站点');
+  assert.ok(typeof G.warpTo === 'undefined', 'v11 应删除站点传送');
+  assert.ok(typeof G.igniteStation === 'function' && typeof G.dispatchScout === 'function', 'v11 应有点燃/派遣斥候');
+  assert.ok(!html8.includes('id="warp-overlay"'), 'v11 应删除黑屏传送层');
   var mapSrc9 = fsx.readFileSync(__dirname + '/../js/map.js', 'utf8');
   assert.ok(mapSrc9.includes('drawStations') && mainSrc8.includes('DL.Map.drawStations'), 'v9 应绘制站点');
   assert.ok(mapSrc9.includes('drawMinimap') && mapSrc9.includes('C.STATIONS'), 'v9 小地图应标站点');
@@ -717,7 +717,7 @@ try {
   assert.ok(mainSrc8.includes('FARM_YIELD') || mainSrc8.includes("countType(s, 'farm')"), 'v9 农田应参与黎明结算');
   // 还原，避免影响后续失败路径
   st9.buildings = []; st9.blueprints = {};
-  console.log('v9设定对齐断言通过 | 前期清单/蓝图解锁/环状城墙/居民房/站点传送/营地精简/天道赐福');
+  console.log('v9设定对齐断言通过 | 前期清单/蓝图解锁/环状城墙/居民房/站点点燃/营地精简/天道赐福');
 
   // ---- v9.1 自由放置修复：范围放宽 / 数量不再受旧槽位卡 / 传送后镜头回营地 ----
   var C91 = DL.CONFIG;
@@ -781,11 +781,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v10.9'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v11.0'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v10-9') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v11-0') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);

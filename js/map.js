@@ -96,6 +96,80 @@ DL.Map = {
     }
   },
 
+  // v11 迷雾：已点燃站点半径 + 玩家/斥候身边小半径 = 已揭图（文明6式）
+  isRevealed: function (state, x, y) {
+    var C = DL.CONFIG, list = C.STATIONS || [], lit = state.stations || {};
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      if (!lit[st.id]) continue;
+      var r = st.home ? (C.FOG ? C.FOG.HOME_R : 980) : (st.revealR || 820);
+      if (Math.hypot(x - st.x, y - st.y) <= r) return true;
+    }
+    var p = state.player;
+    if (p && Math.hypot(x - p.x, y - p.y) <= (C.FOG ? C.FOG.PLAYER_R : 360)) return true;
+    var sc = state.scout;
+    if (sc && sc.active && Math.hypot(x - sc.x, y - sc.y) <= (C.FOG ? C.FOG.SCOUT_R : 320)) return true;
+    return false;
+  },
+  // 迷雾层：低分离屏（10 世界单位/像素）+ 平滑放大，边缘天然柔和
+  drawFog: function (ctx, state) {
+    var C = DL.CONFIG;
+    if (typeof document === 'undefined' || !document.createElement) return;
+    var gw = Math.ceil(C.WORLD_W / 10), gh = Math.ceil(C.WORLD_H / 10);
+    var litKey = Object.keys(state.stations || {}).sort().join(',');
+    var px = state.player ? Math.round(state.player.x / 60) : 0;
+    var py = state.player ? Math.round(state.player.y / 60) : 0;
+    var sc = state.scout;
+    var sx = sc && sc.active ? Math.round(sc.x / 60) : -1;
+    var sy = sc && sc.active ? Math.round(sc.y / 60) : -1;
+    var key = litKey + '|' + px + ',' + py + '|' + sx + ',' + sy;
+    if (!this._fogCv) { this._fogCv = document.createElement('canvas'); this._fogCv.width = gw; this._fogCv.height = gh; this._fogKey = ''; }
+    if (this._fogKey !== key) {
+      this._fogKey = key;
+      var fctx = this._fogCv.getContext('2d');
+      if (!fctx.createImageData || !fctx.putImageData) { this._fogKey = key; return; }
+      var img = fctx.createImageData(gw, gh), d = img.data;
+      // 柔边：按到最近揭图圆的距离渐变 alpha（文明6式过渡带）
+      var centers = [];
+      var lit2 = state.stations || {};
+      for (var ci = 0; ci < (C.STATIONS || []).length; ci++) {
+        var cst = C.STATIONS[ci];
+        if (lit2[cst.id]) centers.push([cst.x, cst.y, cst.home ? C.FOG.HOME_R : (cst.revealR || 820)]);
+      }
+      if (state.player) centers.push([state.player.x, state.player.y, C.FOG.PLAYER_R]);
+      if (state.scout && state.scout.active) centers.push([state.scout.x, state.scout.y, C.FOG.SCOUT_R]);
+      for (var gy = 0; gy < gh; gy++) for (var gx = 0; gx < gw; gx++) {
+        var o = (gy * gw + gx) * 4;
+        var wx = gx * 10 + 5, wy = gy * 10 + 5, over = 1e9;
+        for (var cj = 0; cj < centers.length; cj++) {
+          var dd = Math.hypot(wx - centers[cj][0], wy - centers[cj][1]) - centers[cj][2];
+          if (dd < over) over = dd;
+        }
+        var a = over <= 0 ? 0 : Math.min(242, Math.round(over / 140 * 242));
+        d[o] = 7; d[o + 1] = 12; d[o + 2] = 17; d[o + 3] = a;
+      }
+      fctx.putImageData(img, 0, 0);
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this._fogCv, 0, 0, C.WORLD_W, C.WORLD_H);
+    ctx.restore();
+  },
+  drawScout: function (ctx, state) {
+    var sc = state.scout;
+    if (!sc || !sc.active) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(sc.x, sc.y + 8, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2c3e46'; ctx.strokeStyle = '#3ad6c3'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(sc.x, sc.y - 6, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d9f4ee'; ctx.font = 'bold 10px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('探', sc.x, sc.y - 6);
+    ctx.fillStyle = 'rgba(217,244,238,0.9)'; ctx.font = '600 10px sans-serif';
+    ctx.fillText('斥候·阿青', sc.x, sc.y + 16);
+    ctx.restore();
+  },
+
   // v8 大地图小地图：把整个世界缩略画到右上角 canvas，标注玩家/营地/资源/探索点。
   drawMinimap: function (state) {
     if (typeof document === 'undefined') return;
@@ -105,9 +179,18 @@ DL.Map = {
     if (!ctx) return;
     var C = DL.CONFIG, W = cv.width, H = cv.height;
     var sx = W / C.WORLD_W, sy = H / C.WORLD_H;
-    // 底：荒漠底色 + 网格
-    ctx.fillStyle = '#1a1a14'; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(120,100,70,0.18)'; ctx.lineWidth = 1;
+    // v11 底：未揭图全黑（青石墨色），只画已点燃站点揭开的圆域
+    ctx.fillStyle = '#070c11'; ctx.fillRect(0, 0, W, H);
+    var litMap = state.stations || {};
+    for (var li = 0; li < (C.STATIONS || []).length; li++) {
+      var lst = C.STATIONS[li];
+      if (!litMap[lst.id]) continue;
+      var lr = lst.home ? C.FOG.HOME_R : (lst.revealR || 820);
+      ctx.fillStyle = '#232d33';
+      ctx.beginPath(); ctx.ellipse(lst.x * sx, lst.y * sy, lr * sx, lr * sy, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (state.player) { ctx.fillStyle = 'rgba(58,214,195,0.10)'; ctx.beginPath(); ctx.ellipse(state.player.x * sx, state.player.y * sy, C.FOG.PLAYER_R * sx, C.FOG.PLAYER_R * sy, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(143,116,68,0.16)'; ctx.lineWidth = 1;
     for (var gx = 0; gx <= 4; gx++) { ctx.beginPath(); ctx.moveTo(gx * W / 4, 0); ctx.lineTo(gx * W / 4, H); ctx.stroke(); }
     for (var gy = 0; gy <= 3; gy++) { ctx.beginPath(); ctx.moveTo(0, gy * H / 3); ctx.lineTo(W, gy * H / 3); ctx.stroke(); }
     // 视野框（当前镜头看到的世界范围）：平滑插值，镜头跟随的微抖不传到小地图
@@ -130,22 +213,25 @@ DL.Map = {
     // 资源点
     if (state.nodes) for (var i = 0; i < state.nodes.length; i++) {
       var n = state.nodes[i];
+      if (!this.isRevealed(state, n.x, n.y)) continue;
       ctx.fillStyle = n.remain > 0 ? 'rgba(150,200,140,0.75)' : 'rgba(90,90,90,0.5)';
       ctx.fillRect(n.x * sx - 1, n.y * sy - 1, 2.2, 2.2);
     }
     // 探索点（未探索金色，已探索暗）
     if (state.sites) for (var j = 0; j < state.sites.length; j++) {
       var st = state.sites[j];
+      if (!this.isRevealed(state, st.x, st.y)) continue;
       ctx.fillStyle = st.done ? 'rgba(110,110,110,0.55)' : '#ffd058';
       ctx.beginPath(); ctx.arc(st.x * sx, st.y * sy, 2.6, 0, Math.PI * 2); ctx.fill();
     }
-    // v9 其他站点（传送石阵）
+    // v11 站点：未点燃不露（Evan 定版），只标已点燃
     var sts = C.STATIONS || [];
     for (var q = 0; q < sts.length; q++) {
       var sq = sts[q];
-      ctx.fillStyle = state.currentStation === sq.id ? '#ff8a3d' : '#7cc8ff';
+      if (!(state.stations || {})[sq.id]) continue;
+      ctx.fillStyle = '#ff8a3d';
       ctx.beginPath(); ctx.arc(sq.x * sx, sq.y * sy, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(124,200,255,0.55)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,157,59,0.55)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(sq.x * sx, sq.y * sy, 5.2, 0, Math.PI * 2); ctx.stroke();
     }
     // 营地核心（诡火橙点）
@@ -348,8 +434,9 @@ DL.Map = {
           var resField = C.NODES[n.type].res;
           var resName = C.NODES[n.type].name;
           if (resField === 'mixed') {
+            // 原著纲领：诡石只靠杀诡掉落，物资箱只出木/石
             var cycle = [['wood', '木材', '#6fbf7f'], ['wood', '木材', '#6fbf7f'],
-              ['stone', '石料', '#9fb0c6'], ['scrap', '诡石', '#ff5a4e']];
+              ['stone', '石料', '#9fb0c6'], ['stone', '石料', '#9fb0c6']];
             var got = cycle[(n.max - n.remain - 1) % 4];
             resField = got[0]; resName = got[1];
             state[resField] += 1;
@@ -788,9 +875,9 @@ DL.Map = {
     var C = DL.CONFIG, nb = state.nightBlend || 0, i, j;
     // 基底：土黄灰褐 → 墨夜蓝
     var g = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, 60, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.72);
-    g.addColorStop(0, nb > 0.5 ? '#2a2f3a' : '#57462f');
-    g.addColorStop(0.55, nb > 0.5 ? '#1a1f2b' : '#463a29');
-    g.addColorStop(1, nb > 0.5 ? '#0b1220' : '#33291c');
+    g.addColorStop(0, nb > 0.5 ? '#232a33' : '#4c4a40');
+    g.addColorStop(0.55, nb > 0.5 ? '#171e28' : '#3d3f38');
+    g.addColorStop(1, nb > 0.5 ? '#0b1220' : '#2b2e2a');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
 
@@ -813,15 +900,23 @@ DL.Map = {
         vx1 = Math.min(C.WORLD_W, vx0 + vv.w / vv.cssScale + tileW * 2);
         vy1 = Math.min(C.WORLD_H, vy0 + vv.h / vv.cssScale + tileH * 2);
       }
+      // v11 镜像平铺：奇偶 tile 翻转绘制，接缝两侧像素镜像衔接，分界线消失
       var tx = Math.floor(vx0 / tileW) * tileW, ty = Math.floor(vy0 / tileH) * tileH;
       for (var ty2 = ty; ty2 < vy1; ty2 += tileH) {
         for (var tx2 = tx; tx2 < vx1; tx2 += tileW) {
-          ctx.drawImage(_tex, tx2, ty2, tileW, tileH);
+          var flipX = Math.round(tx2 / tileW) % 2 !== 0;
+          var flipY = Math.round(ty2 / tileH) % 2 !== 0;
+          if (!flipX && !flipY) { ctx.drawImage(_tex, tx2, ty2, tileW + 1, tileH + 1); continue; }
+          ctx.save();
+          ctx.translate(tx2 + (flipX ? tileW : 0), ty2 + (flipY ? tileH : 0));
+          ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+          ctx.drawImage(_tex, 0, 0, tileW + 1, tileH + 1);
+          ctx.restore();
         }
       }
       ctx.restore();
       // 贴图偏冷，叠一层土黄调让它融入荒原基调（夜里转冷蓝）
-      ctx.fillStyle = nb > 0.5 ? 'rgba(20,30,52,0.20)' : 'rgba(74,58,36,0.22)';
+      ctx.fillStyle = nb > 0.5 ? 'rgba(20,30,52,0.20)' : 'rgba(40,52,56,0.16)'; // v11 去土黄罩，改青石冷罩
       ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
     }
 
@@ -2151,68 +2246,81 @@ DL.Map = {
     }
   },
 
-  // v9 其他站点 / 特殊地形：江北荒原上的传送石阵，走近点击后黑屏传送
+  // v11 站点：未点燃 = 冷石火盆（走近点燃揭图）；已点燃 = 诡火小罩。无传送。
   drawStations: function (ctx, state) {
     var C = DL.CONFIG, t = state.time || 0, list = C.STATIONS || [];
-    var known = state.stations || {};
+    var lit = state.stations || {};
     for (var i = 0; i < list.length; i++) {
       var st = list[i];
-      // v10.6 本站不画石碑/名称牌：诡火本体即标识，站点信息点诡火浮现
-      if (st.home) continue;
-      var open = (st.tier || 1) <= Math.max(1, (state.campTier || 1) + 1);
-      var cur = state.currentStation === st.id;
-      var visited = !!known[st.id];
+      if (!st.home && !this.isRevealed(state, st.x, st.y)) continue; // 迷雾里不露
+      if (st.home) continue; // 71号站诡火本体即标识，不画火盆/名称牌
+      var isLit = !!lit[st.id];
       ctx.save();
       ctx.translate(st.x, st.y);
-      ctx.scale(1.25, 1.25);   // 荒原尺度下放大到可辨识，与 62 的点击半径匹配
-      // 落地阴影
+      ctx.scale(1.25, 1.25);
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.beginPath(); ctx.ellipse(3, 14, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
-      // 传送石阵：三圈同心符文环
-      var glow = cur ? '255,190,110' : (open ? '110,200,255' : '130,140,150');
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(' + glow + ',' + (open ? 0.14 + 0.06 * Math.sin(t * 2 + i) : 0.05) + ')';
-      ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      for (var ri = 0; ri < 3; ri++) {
-        ctx.strokeStyle = 'rgba(' + glow + ',' + (open ? 0.9 - ri * 0.16 : 0.3) + ')';
-        ctx.lineWidth = ri === 0 ? 2.6 : (ri === 1 ? 1.8 : 1.3);
-        ctx.setLineDash(ri === 1 ? [7, 7] : []);
-        ctx.lineDashOffset = -t * (ri === 1 ? 14 : 0);
-        ctx.beginPath(); ctx.ellipse(0, 0, 34 - ri * 8, (34 - ri * 8) * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
+      if (isLit) {
+        // 已点燃：暖光 + 小护罩圈
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        var fl = 0.16 + 0.05 * Math.sin(t * 3 + i);
+        var grd = ctx.createRadialGradient(0, -6, 4, 0, -6, 58);
+        grd.addColorStop(0, 'rgba(255,157,59,' + fl + ')');
+        grd.addColorStop(1, 'rgba(255,157,59,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(0, -6, 58, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(56,232,209,0.35)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(0, 4, 44, 23, 0, 0, Math.PI * 2); ctx.stroke();
       }
-      ctx.setLineDash([]);
-      // 八枚符文石
-      for (var k = 0; k < 8; k++) {
-        var a = k / 8 * Math.PI * 2 + t * 0.06;
-        var rx = Math.cos(a) * 30, ry = Math.sin(a) * 15.6;
-        ctx.fillStyle = open ? '#8d97a4' : '#4a5058';
-        ctx.beginPath(); ctx.ellipse(rx, ry, 3.8, 2.8, a, 0, Math.PI * 2); ctx.fill();
-      }
-      // 中央石碑
-      ctx.fillStyle = open ? '#6b7582' : '#454b53';
+      // 石火盆：三足石台 + 盆口
+      ctx.fillStyle = isLit ? '#4a545e' : '#39424a';
       ctx.beginPath();
-      ctx.moveTo(-9, 8); ctx.lineTo(-8, -18); ctx.lineTo(0, -25); ctx.lineTo(8, -18); ctx.lineTo(9, 8);
+      ctx.moveTo(-20, 2); ctx.lineTo(20, 2); ctx.lineTo(13, 12); ctx.lineTo(-13, 12);
       ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(220,232,244,0.28)'; ctx.lineWidth = 1; ctx.stroke();
-      // v10.4：71号站石碑不再刻「火」字（诡火本体即标识），其他站点保留图标字
-      if (!st.home) {
-        ctx.fillStyle = open ? '#ffd58a' : '#8a9098';
-        ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(st.icon, 0, -6);
+      ctx.strokeStyle = 'rgba(194,164,114,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#232b31';
+      ctx.beginPath(); ctx.ellipse(0, 2, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(194,164,114,0.65)'; ctx.stroke();
+      for (var k = -1; k <= 1; k++) {
+        ctx.fillStyle = '#2e363d';
+        ctx.fillRect(k * 12 - 3, 12, 6, 9);
       }
-      // 名称牌
-      ctx.fillStyle = 'rgba(6,10,16,0.9)';
-      ctx.fillRect(-46, 18, 92, 19);
-      ctx.strokeStyle = 'rgba(' + glow + ',0.9)'; ctx.lineWidth = 1.2;
-      ctx.strokeRect(-46, 18, 92, 19);
-      ctx.fillStyle = open ? '#ffe8bd' : '#8d949c';
+      if (isLit) {
+        // 诡火苗（双层）
+        var sway = Math.sin(t * 5 + i * 2) * 2;
+        ctx.fillStyle = 'rgba(255,122,26,0.92)';
+        ctx.beginPath();
+        ctx.moveTo(-8, 0); ctx.quadraticCurveTo(-6 + sway, -16, sway, -26);
+        ctx.quadraticCurveTo(6 + sway, -16, 8, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,207,112,0.95)';
+        ctx.beginPath();
+        ctx.moveTo(-4, 0); ctx.quadraticCurveTo(-3 + sway, -10, sway, -17);
+        ctx.quadraticCurveTo(3 + sway, -10, 4, 0); ctx.closePath(); ctx.fill();
+      } else {
+        // 冷灰烬 + 微弱青烟
+        ctx.fillStyle = 'rgba(150,160,168,0.5)';
+        ctx.beginPath(); ctx.ellipse(0, 1, 12, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(160,180,190,0.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.quadraticCurveTo(Math.sin(t * 1.4 + i) * 5, -14, Math.sin(t * 1.4 + i + 1) * 7, -26);
+        ctx.stroke();
+      }
+      // 名称牌（青石底 + 阴刻金边）
+      var label = st.name + (isLit ? ' · 已点燃' : ' · 点燃耗' + (st.igniteCost || 3) + '诡石');
       ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
-      ctx.fillText(st.name + (cur ? ' · 所在' : (visited ? ' · 已至' : (open ? ' · 传送' : ' · 未解锁'))), 0, 27);
+      var tw = ctx.measureText ? ctx.measureText(label).width + 16 : 110;
+      ctx.fillStyle = 'rgba(17,26,31,0.92)';
+      ctx.fillRect(-tw / 2, 24, tw, 19);
+      ctx.strokeStyle = isLit ? 'rgba(214,174,92,0.85)' : 'rgba(143,116,68,0.7)'; ctx.lineWidth = 1.1;
+      ctx.strokeRect(-tw / 2, 24, tw, 19);
+      ctx.fillStyle = isLit ? '#e4d2ac' : '#a8b5b3';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 33.5);
       ctx.restore();
     }
   },
-
   drawNodes: function (ctx, state) {
     var C = DL.CONFIG;
     for (var i = 0; i < state.nodes.length; i++) {

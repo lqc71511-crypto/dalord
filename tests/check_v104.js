@@ -19,7 +19,7 @@ assert.strictEqual(DL.Quality.dpr(DL.QUALITY.smooth), 1);
 assert.ok(!DL.CONFIG.BUILD_ORDER.includes('wall'), 'BUILD_ORDER 不应含 wall');
 assert.ok(!fs.readFileSync('index.html', 'utf8').includes('data-build="wall"'));
 // 火字徽章移除（home 站点）
-assert.ok(fs.readFileSync('js/map.js', 'utf8').includes('if (!st.home)'), '71号站不应刻火字');
+assert.ok(fs.readFileSync('js/map.js', 'utf8').includes('if (st.home) continue; // 71号站诡火本体即标识'), '71号站不应刻火字/画火盆');
 
 DL.Game.init(); DL.Game.startGame(true);
 const st = DL.Game.state;

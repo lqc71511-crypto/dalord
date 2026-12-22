@@ -53,6 +53,8 @@ DL.Game = {
       }
     });
     var btnRepair = document.getElementById('btn-base-repair');
+    var btnScout = document.getElementById('btn-scout');
+    if (btnScout) btnScout.addEventListener('click', function () { DL.UI.unlockAudio(); self.dispatchScout(); });
     if (btnRepair) btnRepair.addEventListener('click', function () {
       DL.UI.unlockAudio();
       self.closePanels();
@@ -174,6 +176,7 @@ DL.Game = {
       var fy = (ev.clientY - rect.top) / rect.height;
       var C = DL.CONFIG;
       var wx = fx * C.WORLD_W, wy = fy * C.WORLD_H;
+      if (!DL.Map.isRevealed(self.state, wx, wy)) { DL.UI.toast(self.state, '那片荒原还在迷雾里 · 点燃站点或派斥候探索'); return; }
       var v = self.view, sc = v.baseCssScale * self.camZoom;
       // v10.6 平滑滑过去，不瞬移、不乱滑动；停留 6 秒再回跟随
       self._camTween = { ox: v.w / 2 - wx * sc, oy: v.h / 2 - wy * sc };
@@ -552,7 +555,7 @@ DL.Game = {
       freeBuild: !!s.freeBuild,
       buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near', wallSeg: (typeof b.wallSeg === 'number' ? b.wallSeg : null) }; }),
       // v9 蓝图 / 站点传送进度
-      blueprints: s.blueprints || {}, stations: s.stations || {}, currentStation: s.currentStation || 's71',
+      blueprints: s.blueprints || {}, stations: s.stations || {}, currentStation: s.currentStation || 's71', scout: s.scout || null, mount: s.mount || 'walk', seeds: s.seeds || {},
       blessingPending: !!s.blessingPending,
       worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
       fireLv: s.fireLv || 1, wallLv: s.wallLv || 0, wallHp: Math.ceil(s.wallHp || 0),
@@ -634,6 +637,12 @@ DL.Game = {
     s.blueprints = d.blueprints || {};
     s.stations = d.stations || {};
     s.currentStation = d.currentStation || 's71';
+    // v11 存档迁移：旧档靠传送到过的站点视为已点燃；71号站恒亮
+    s.stations.s71 = 1;
+    if (s.currentStation !== 's71') s.stations[s.currentStation] = 1;
+    s.scout = (d.scout && d.scout.active) ? d.scout : null;
+    s.mount = d.mount || 'walk';
+    s.seeds = d.seeds || {};
     s.blessingPending = !!d.blessingPending;
     if (d.playerHp) s.player.hp = Math.max(1, Math.min(s.player.maxHp, d.playerHp));
     s.buildings = [];
@@ -742,7 +751,7 @@ DL.Game = {
       player: DL.createPlayer(),
       nodes: [], sites: [], explored: 0, chapter: 0, popBonus: 0,
       // v9：蓝图（后期建筑解锁）、已发现站点、当前所在站点
-      blueprints: {}, stations: { s71: 1 }, currentStation: 's71',
+      blueprints: {}, stations: { s71: 1 }, currentStation: 's71', scout: null, mount: 'walk', seeds: {},
       buildings: [], enemies: [], tracers: [], drops: [],
       zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
@@ -798,8 +807,8 @@ DL.Game = {
     if (s.buildings.length >= DL.freeBuildCap(s)) {
       DL.Audio.deny(); DL.UI.toast(s, '营地可建空地已满 · 扩建营地可扩大范围'); return;
     }
-    // 传送到其它站点后玩家离诡火上千米，可建环根本不在视野里；选卡时把镜头带回营地
-    if (s.currentStation && s.currentStation !== 's71') {
+    // 玩家远在荒原时可建环不在视野里；选卡时把镜头带回营地
+    if (Math.hypot(s.player.x - DL.CONFIG.CORE_X, s.player.y - DL.CONFIG.CORE_Y) > 700) {
       this._focusCamp();
       DL.UI.toast(s, '镜头已回到 71 号站营地 · 在火光范围内选点放置');
     }
@@ -1005,53 +1014,67 @@ DL.Game = {
       totalMin: this.gameMinutesForSeconds(travelSec + gatherSec)
     };
   },
-  // ---------- v9 站点传送（黑屏过场 + 预加载）----------
-  warpBusy: false,
-  warpTo: function (id) {
-    var self = this, s = this.state, C = DL.CONFIG;
-    if (this.warpBusy || !s || s.eventOpen || s.cinematic) return false;
-    var st = null;
-    for (var i = 0; i < (C.STATIONS || []).length; i++) if (C.STATIONS[i].id === id) st = C.STATIONS[i];
-    if (!st) return false;
-    if ((st.tier || 1) > Math.max(1, (s.campTier || 1) + 1)) {
-      DL.Audio.deny(); DL.UI.toast(s, st.name + ' 尚未解锁：先扩建营地、提升营地等级'); return false;
+  // ---------- v11 站点：走路抵达 + 点燃诡火揭图（无传送）----------
+  stationById: function (id) {
+    var list = DL.CONFIG.STATIONS || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  },
+  igniteStation: function (st) {
+    var s = this.state;
+    if (!s || !st) return false;
+    s.stations = s.stations || {};
+    if (s.stations[st.id]) { DL.UI.toast(s, st.name + ' 诡火已燃 · 这片荒原已揭开'); return false; }
+    var cost = st.igniteCost || 3;
+    if (s.scrap < cost) {
+      DL.Audio.deny();
+      DL.UI.toast(s, '点燃 ' + st.name + ' 需 ' + cost + ' 枚诡石 · 还差 ' + (cost - s.scrap) + '（夜里杀诡掉落）');
+      return false;
     }
-    if (s.currentStation === id) { DL.UI.toast(s, '你已在 ' + st.name); return false; }
-    this.warpBusy = true;
-    this.cancelBuild();
+    s.scrap -= cost;
+    s.stations[st.id] = 1;
+    s.currentStation = st.id;
     DL.Audio.click();
-    var ov = document.getElementById('warp-overlay'), lb = document.getElementById('warp-label');
-    if (lb) lb.textContent = '正在前往 · ' + st.name;
-    if (ov) ov.classList.add('show');
-    // 先预加载该站点要用的贴图/音频，黑屏期间完成解码，出来不卡；
-    // 至少留 1 秒过场，让「传送 / 预加载」可见而不是瞬间闪一下。
-    var warpAt = Date.now();
-    DL.Assets.preloadStation(st, function () {
-      setTimeout(function () { self._applyStation(st); },
-        Math.max(0, 1000 - (Date.now() - warpAt)));
-    });
+    DL.Map.addFloat(s, st.x, st.y - 54, '诡火点燃 · ' + st.name, '#ffcf70');
+    DL.UI.banner('诡火点燃', st.name + ' 火光揭开荒原', 'good');
+    this.saveGame(true);
     return true;
   },
-  _applyStation: function (st) {
+  // 派遣斥候探索：阿青走向最近的未点燃站点，沿途揭图，到站回报后返回（点火须领主亲至）
+  dispatchScout: function () {
     var s = this.state, C = DL.CONFIG;
-    s.currentStation = st.id;
-    s.stations = s.stations || {}; s.stations[st.id] = 1;
-    // 站点即荒原分区：换世界种子，重刷资源点/探索点/地貌装饰
-    s.worldSeed = ((st.x * 31 + st.y * 17 + st.id.length * 7919) >>> 0) + 1;
-    s.decor = null; s.decorSeed = 0;
-    DL.Map.spawnResources(s);
-    DL.rollWeather(s);
-    DL.Map.genDecor(s);
-    s.player.x = st.x + 46; s.player.y = st.y + 18;
-    s.moveTarget = null; s.selBuilding = null;
-    if (this.resumeFollow) this.resumeFollow();
-    if (this.snapCameraToPlayer) this.snapCameraToPlayer();
-    DL.Map.addFloat(s, st.x, st.y - 54, '抵达 ' + st.name, '#ffd58a');
-    DL.UI.toast(s, st.name + ' · ' + st.desc);
-    var ov = document.getElementById('warp-overlay');
-    if (ov) ov.classList.remove('show');
-    this.warpBusy = false;
-    this.saveGame(true);
+    if (!s) return false;
+    if (s.phase !== 'day') { DL.Audio.deny(); DL.UI.toast(s, '夜里不能派遣斥候 · 天亮再探'); return false; }
+    if (s.scout && s.scout.active) { DL.UI.toast(s, '斥候·阿青 已在荒原上探索'); return false; }
+    var best = null, bd = 1e18;
+    for (var i = 0; i < (C.STATIONS || []).length; i++) {
+      var st = C.STATIONS[i];
+      if (st.home || (s.stations || {})[st.id]) continue;
+      var d = Math.hypot(st.x - C.CORE_X, st.y - C.CORE_Y);
+      if (d < bd) { bd = d; best = st; }
+    }
+    if (!best) { DL.UI.toast(s, '荒原站点已全部点燃 · 无需再探'); return false; }
+    s.scout = { active: true, phase: 'out', targetId: best.id, x: C.CORE_X + 40, y: C.CORE_Y + 30 };
+    DL.Audio.click();
+    DL.UI.toast(s, '斥候·阿青 出发探索 · 沿途揭图，点火还得你亲至');
+    return true;
+  },
+  updateScout: function (dt) {
+    var s = this.state, C = DL.CONFIG, sc = s.scout;
+    if (!sc || !sc.active || s.phase !== 'day') return;
+    var st = this.stationById(sc.targetId);
+    var tx = sc.phase === 'out' && st ? st.x : C.CORE_X + 40;
+    var ty = sc.phase === 'out' && st ? st.y : C.CORE_Y + 30;
+    var vx = tx - sc.x, vy = ty - sc.y, dist = Math.hypot(vx, vy);
+    var step = 215 * dt;
+    if (dist > 26) { sc.x += vx / dist * Math.min(step, dist); sc.y += vy / dist * Math.min(step, dist); return; }
+    if (sc.phase === 'out') {
+      sc.phase = 'back';
+      DL.UI.toast(s, '斥候回报：' + (st ? st.name : '荒原') + ' 冷火盆尚在 · 带 ' + (st ? (st.igniteCost || 3) : 3) + ' 枚诡石亲至点燃');
+    } else {
+      s.scout = null;
+      DL.UI.toast(s, '斥候·阿青 已回营');
+    }
   },
 
   // ---------- v10.8 PanelManager ----------
@@ -1088,12 +1111,20 @@ DL.Game = {
       if (pel) pel.classList.add('hidden');
     }
     if (DL.UI && DL.UI.hideCodex) DL.UI.hideCodex();
-    // v9 传送石阵：点站点 → 黑屏预加载后切场景（选卡建造期间不抢点击，v9.1）
-    if (s.phase === 'day' && !this.warpBusy && !s.buildSel) {
+    // v11 点站点：已在近旁 → 点燃；否则走路过去（无传送，选卡建造期间不抢点击）
+    if (s.phase === 'day' && !s.buildSel) {
       for (var wi = 0; wi < (C.STATIONS || []).length; wi++) {
         var stt = C.STATIONS[wi];
-        if (stt.home && s.currentStation === stt.id) continue;
-        if (Math.hypot(stt.x - x, stt.y - y) < C.STATION_CLICK_RADIUS) { this.warpTo(stt.id); return; }
+        if (stt.home) continue;
+        if (!DL.Map.isRevealed(s, stt.x, stt.y)) continue;
+        if (Math.hypot(stt.x - x, stt.y - y) < C.STATION_CLICK_RADIUS) {
+          if (Math.hypot(stt.x - s.player.x, stt.y - s.player.y) <= 120) { this.igniteStation(stt); return; }
+          s.moveTarget = { x: stt.x, y: stt.y, station: stt };
+          this.resumeFollow(); DL.Audio.click();
+          DL.UI.toast(s, '前往 ' + stt.name + ' · 靠走路（后期解锁代步工具）');
+          this._refreshActionText();
+          return;
+        }
       }
     }
     if (s.buildSel && s.phase === 'day') {
@@ -1103,8 +1134,8 @@ DL.Game = {
       var dCore = Math.hypot(x - C.CORE_X, y - C.CORE_Y);
       if (dCore <= maxD + 70) { this.onSlotClick(x, y); return; }
       DL.Audio.deny();
-      DL.UI.toast(s, '离诡火太远了 · 请点营地黄圈内空地放置' + (s.currentStation && s.currentStation !== 's71' ? '（镜头已回到 71 号站营地）' : '') + ' · Esc 取消');
-      if (s.currentStation && s.currentStation !== 's71') this._focusCamp();
+      DL.UI.toast(s, '离诡火太远了 · 请点营地黄圈内空地放置 · Esc 取消');
+      this._focusCamp();
       return;
     }
     // 点访客 = 盘问真伪（伪人系统）
@@ -1184,7 +1215,10 @@ DL.Game = {
     var s = this.state;
     if (!s || !s.moveTarget) { if (s) s.actionText = ''; return; }
     var t = s.moveTarget, p = s.player, C = DL.CONFIG;
-    if (t.site) {
+    if (t.station) {
+      var std = Math.hypot(t.station.x - p.x, t.station.y - p.y);
+      s.actionText = '前往' + t.station.name + ' · 还需约 ' + this._fmtCost(this.gameMinutesForSeconds(std / C.PLAYER_SPEED));
+    } else if (t.site) {
       var sd = Math.hypot(t.site.x - p.x, t.site.y - p.y);
       var scfg = C.SITES[t.site.type];
       s.actionText = sd <= 44
@@ -1607,9 +1641,9 @@ DL.Game = {
       s.wood += w; s.stone += st;
       ev = { title: '流民馈赠', text: '夜里被火光护住的旅人留下了木' + w + ' 石' + st };
     } else if (roll < 0.32) {
-      var sc = 3 + Math.floor(rng() * 4);
-      s.scrap += sc;
-      ev = { title: '拾荒发现', text: '巡逻队在残垣里挖出诡石 +' + sc };
+      var sc = 6 + Math.floor(rng() * 8);
+      s.stone += sc;
+      ev = { title: '拾荒发现', text: '巡逻队在残垣里挖出石料 +' + sc + '（诡石只靠杀诡）' };
     } else if (roll < 0.44) {
       s.dmgBonus = (s.dmgBonus || 0) + 1;
       ev = { title: '诡石矿脉', text: '营地边露出一条小矿脉，林夜武器淬火，攻击 +1' };
@@ -1701,8 +1735,7 @@ DL.Game = {
       DL.Audio.dawn();
       s.visitor = null;
     } else if (!keep && v.isImpostor) {
-      s.scrap += 5;
-      DL.UI.toast(s, '识破伪人！' + v.name + ' 现出黑雾原形逃窜，掉落诡石+5');
+      DL.UI.toast(s, '识破伪人！' + v.name + ' 现出黑雾原形逃窜（诡石须击杀才掉）');
       DL.Map.addSparks(s, v.x, v.y, '#ff7a5a', 24);
       DL.Audio.hero();
       s.visitor = null;
@@ -1726,7 +1759,7 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【站点传送】江北荒原上还散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟等传送石阵，走近点它会黑屏过场并先预加载地形贴图，抵达后那片荒原的资源与探索点重新生成。镜头跟随你滚动探索，右上角小地图显示全图与所有站点（点它可跳到任意位置），点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你传送到了其它站点，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v10.9 资源右上】旋转横屏全屏铺满无黑边；资源三件套在右上小地图下方紧凑右对齐无底板，诡火/护罩条带标签，面板打开时资源保持可见。【v10.7 入夜自动】入夜按钮已移除：18:00 夜幕自动降临，距入夜 2 小时/1 小时/30 分钟各提醒一次；面板任一时刻只开一个，点空白处收起。【v10.6 界面精简】页面只留骨架：左上时钟（图案）+天数+天气小图标，顶部图标资源条（🪵🪨+红晶诡石），右上小地图与图鉴书（教学/怪物/种子/蓝图/武器/科技）；底部建造钮打开建筑列表，右下基地图打开基地面板（进入站点/居民/添薪/存档/设置），中央诡火点开才显示站点信息。\n【v10.5 居民与光照】精进/燃命不再固定弹窗：点诡火祭坛→「居民」面板，自己选人精进或自愿燃命（二次确认）；场景光照随清晨/上午/中午/下午/黄昏/入夜平滑变化，2D 与入城 3D 同步；入城左上「返回营地」；天气点顶部阶段牌查看，图鉴在右下小钮组。\n【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【v11 迷雾与站点】江北荒原散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟，地图默认被迷雾罩住（文明6式）：只能靠走路抵达（无传送，后期解锁代步工具），亲至冷火盆耗诡石点燃（初级3枚、高级递增）才揭开该区域；基地面板可派遣斥候·阿青先行探索沿途揭图。右上角小地图只显示已揭开区域，未点燃站点不露，点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你远在荒原，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v11.0】资源置顶偏左缩小、小地图靠最右、建造钮缩小；UI 换磨砂青石+阴刻金线；地面镜像平铺无分界线；删传送纯走路，迷雾按站点点火揭图，可派斥候探索。【v10.7 入夜自动】入夜按钮已移除：18:00 夜幕自动降临，距入夜 2 小时/1 小时/30 分钟各提醒一次；面板任一时刻只开一个，点空白处收起。【v10.6 界面精简】页面只留骨架：左上时钟（图案）+天数+天气小图标，顶部图标资源条（🪵🪨+红晶诡石），右上小地图与图鉴书（教学/怪物/种子/蓝图/武器/科技）；底部建造钮打开建筑列表，右下基地图打开基地面板（进入站点/居民/添薪/存档/设置），中央诡火点开才显示站点信息。\n【v10.5 居民与光照】精进/燃命不再固定弹窗：点诡火祭坛→「居民」面板，自己选人精进或自愿燃命（二次确认）；场景光照随清晨/上午/中午/下午/黄昏/入夜平滑变化，2D 与入城 3D 同步；入城左上「返回营地」；天气点顶部阶段牌查看，图鉴在右下小钮组。\n【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
         { k: '建造 / 升级', v: '1-9 选卡 → 点营地空地自由选址；点建筑升级/切索敌' },
@@ -1749,21 +1782,21 @@ DL.Game = {
     s.eventOpen = true;
     var linye = DL.Assets && DL.Assets.img && DL.Assets.img.linye;
     var info = { img: linye ? linye.src : '', name: '天道赐福', role: '翠雨天降',
-      bg: '雨季终结时的天道异象，凡域镇守江北后触发。', quote: '「万物刍狗，天地同寿」' };
+      bg: '雨季终结时的天道异象，巨城镇守江北后触发。', quote: '「万物刍狗，天地同寿」' };
     var unlocked = DL.Base.isBlueprintUnlocked(s, 'cannon');
     DL.UI.showEvent(info, '天道赐福 · 百息内任选其一', '满级建筑可获三选一效果', [
-      { label: unlocked ? '蓝图已在手 · 改赐诡石' : '玄武炮塔蓝图',
-        sub: unlocked ? '诡石 +30' : '解锁后期建筑「玄武炮塔」的建造蓝图',
+      { label: unlocked ? '蓝图已在手 · 改赐物资' : '玄武炮塔蓝图',
+        sub: unlocked ? '木 +60 石 +45' : '解锁后期建筑「玄武炮塔」的建造蓝图',
         onClick: function () {
           if (!unlocked) DL.Base.unlockBlueprint(s, 'cannon');
-          else { s.scrap += 30; DL.UI.toast(s, '天道赐福 · 诡石 +30'); }
+          else { s.wood += 60; s.stone += 45; DL.UI.toast(s, '天道赐福 · 木+60 石+45'); }
           DL.Audio.dawn(); self.closeEvent();
         } },
-      { label: '诡石 +40 · 诡火回满', sub: '立刻补足守夜消耗，稳住下一夜', cls: 'ghost',
+      { label: '物资 + 诡火回满', sub: '立刻补足守夜消耗，稳住下一夜', cls: 'ghost',
         onClick: function () {
-          s.scrap += 40; s.coreHp = s.coreMax;
+          s.wood += 50; s.stone += 40; s.coreHp = s.coreMax;
           s.shieldHp = s.shieldMax || DL.CONFIG.SHIELD_MAX_HP;
-          DL.UI.toast(s, '天道赐福 · 诡石 +40，诡火与护罩回满');
+          DL.UI.toast(s, '天道赐福 · 木+50 石+40，诡火与护罩回满');
           DL.Audio.dawn(); self.closeEvent();
         } }
     ]);
@@ -1856,10 +1889,11 @@ DL.Game = {
     var r = DL.makeRng((s.worldSeed || 1) ^ Math.imul(s.day * 97 + Math.round(site.x), 2654435761));
     var title = '', msg = '', tone = 'good';
     if (site.type === 'ruin') {
-      var gain = 4 + Math.floor(r() * 5);
-      s.scrap += gain;
+      var gain = 10 + Math.floor(r() * 10);
+      s.stone += gain;
+      s.seeds = s.seeds || {}; s.seeds.monkeyshroom = (s.seeds.monkeyshroom || 0) + 1;
       title = '荒原遗迹';
-      msg = '倒塌的古驿站里，你从碎砖下翻出 ' + gain + ' 枚诡石。残碑上刻着：「永夜已三百载，唯火不灭。」';
+      msg = '倒塌的古驿站里，你从碎砖下翻出石料 +' + gain + '，还找到一包猴头菇种子（农田异宝）。残碑上刻着：「永夜已三百载，唯火不灭。」';
     } else if (site.type === 'refugees') {
       var wood = 12 + Math.floor(r() * 10);
       s.wood += wood;
@@ -1870,12 +1904,13 @@ DL.Game = {
         msg += ' 其中有个身手利落的，愿意听你调遣。';
       }
     } else if (site.type === 'lair') {
-      var loot = 7 + Math.floor(r() * 7);
+      var loot = 14 + Math.floor(r() * 12);
       var cost = 8 + Math.floor(r() * 6);
-      s.scrap += loot;
+      s.wood += loot;
+      s.seeds = s.seeds || {}; s.seeds.wormseed = (s.seeds.wormseed || 0) + 1;
       s.coreHp = Math.max(1, s.coreHp - cost);
       title = '诡物巢穴';
-      msg = '你烧掉了巢穴，夺回 ' + loot + ' 枚诡石，但被扑出的诡物抓伤，诡火 -' + cost + '。';
+      msg = '你烧掉了巢穴，夺回木材 +' + loot + ' 与一枚肉诡子母种，但被扑出的诡物抓伤，诡火 -' + cost + '。（诡石须击杀诡物才掉）';
       tone = 'warn';
     } else if (site.type === 'caravan') {
       var spend = Math.min(s.wood, 10);
@@ -1918,7 +1953,8 @@ DL.Game = {
   // ---------- 更新 ----------
   updatePlayer: function (dt) {
     var s = this.state, p = s.player, C = DL.CONFIG;
-    var speed = C.PLAYER_SPEED * DL.Heroes.buffs(s).moveMul * DL.weatherMods(s).move;
+    var mountMul = (C.MOUNTS && C.MOUNTS[s.mount || 'walk']) ? C.MOUNTS[s.mount || 'walk'].speedMul : 1;
+    var speed = C.PLAYER_SPEED * mountMul * DL.Heroes.buffs(s).moveMul * DL.weatherMods(s).move;
     var dx = 0, dy = 0, k = this.keys;
     if (k['a'] || k['arrowleft']) dx -= 1;
     if (k['d'] || k['arrowright']) dx += 1;
@@ -1939,16 +1975,21 @@ DL.Game = {
       } else if (t.site && t.site.done) {
         s.moveTarget = null; s.actionText = '';
       } else {
-        var tx = (t.node || t.site) ? (t.node || t.site).x : t.x;
-        var ty = (t.node || t.site) ? (t.node || t.site).y : t.y;
+        var tx = (t.node || t.site || t.station) ? (t.node || t.site || t.station).x : t.x;
+        var ty = (t.node || t.site || t.station) ? (t.node || t.site || t.station).y : t.y;
         var vx = tx - p.x, vy = ty - p.y;
         var dist = Math.hypot(vx, vy);
-        var stop = t.node ? C.GATHER_RANGE * 0.75 : (t.site ? 40 : 4);
+        var stop = t.node ? C.GATHER_RANGE * 0.75 : (t.site ? 40 : (t.station ? 70 : 4));
         if (dist > stop) {
           var step = Math.min(dist - stop, speed * dt);
           p.x += vx / dist * step;
           p.y += vy / dist * step;
           p.faceX = vx / dist; p.faceY = vy / dist;
+        } else if (t.station) {
+          // v11 走到站点：点燃诡火揭图（诡石不足则提示）
+          var stn = t.station;
+          s.moveTarget = null; s.actionText = '';
+          this.igniteStation(stn);
         } else if (t.site) {
           // v7 到达探索点：消耗游戏时间 + 触发探索事件（一次性）
           var site = t.site;
@@ -2028,6 +2069,7 @@ DL.Game = {
       this.followPlayer(dt);   // v8 大地图：镜头跟随玩家滚动
     }
     this.updateZhang(dt);
+    this.updateScout(dt);
     if (s.phase === 'day') {
       // v10.8 时间不等人：3D 站内走动时钟照走，18:00 自动入夜（转场回 2D 守城）
       s.dayTimer -= dt;
@@ -2075,7 +2117,9 @@ DL.Game = {
     DL.drawPlayer(ctx, s.player, s);
     DL.Map.drawFx(ctx, s);
     DL.Map.drawLighting(ctx, s);
-    DL.Map.drawStations(ctx, s);   // v9 传送石阵画在暗角层之上，荒原里才醒目
+    DL.Map.drawFog(ctx, s);        // v11 迷雾：未点燃区域全黑
+    DL.Map.drawStations(ctx, s);   // 站点画在迷雾之上（已揭图才露）
+    DL.Map.drawScout(ctx, s);
     ctx.restore();
     // v8 小地图：降频绘制（每 6 帧一次），点击地图可跳转镜头
     this._mmTick = (this._mmTick || 0) + 1;
