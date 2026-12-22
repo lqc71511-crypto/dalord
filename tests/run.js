@@ -198,11 +198,11 @@ try {
   st5.heroes = []; st5.buildSel = null; st5.dayTimer = DL.CONFIG.DAY_DURATION;
   // 每天刷新应包含四种物资
   DL.Map.spawnResources(st5);
-  ['tree','stone','crate'].forEach(function (tp) {
+  ['tree','stone'].forEach(function (tp) {
     assert.ok(st5.nodes.some(n => n.type === tp), '刷新应包含物资: ' + tp);
   });
   assert.ok(!st5.nodes.some(n => n.type === 'scrap'), '白天不刷诡石点（杀诡掉落）');
-  assert.strictEqual(DL.CONFIG.NODES.crate.name, '物资箱');
+  assert.strictEqual(DL.CONFIG.NODES.crate.name, '前人遗箱');
   // 逐一验证：点击 → 自动赶路 → 采集 → 资源增加 + 耗时显示
   ['tree','stone','scrap','crate'].forEach(function (tp) {
     var amount = 4;
@@ -223,8 +223,8 @@ try {
     if (tp === 'stone') assert.strictEqual(st5.stone, before.stone + amount, '石料应增加');
     if (tp === 'scrap') assert.strictEqual(st5.scrap, before.scrap + amount, '诡石应增加');
     if (tp === 'crate') {
-      assert.strictEqual(st5.wood, before.wood + 2, '物资箱应开出木材x2');
-      assert.strictEqual(st5.stone, before.stone + 2, '物资箱应开出石料x2');
+      assert.strictEqual(st5.wood, before.wood + 36, '遗箱整包开木材');
+      assert.strictEqual(st5.stone, before.stone + 28, '遗箱整包开石料');
       assert.strictEqual(st5.scrap, before.scrap, '原著纲领：物资箱不应开出诡石');
     }
     assert.ok(G.clockMinutes(st5) > clockB, tp + ' 赶路采集应消耗游戏时间');
@@ -478,7 +478,7 @@ try {
   // 缩放下点击换算：屏幕点 -> 世界点 -> 点击建筑打开面板
   var st7 = G.state; st7.phase = 'day'; st7.buildings = []; st7.wood = 300; st7.stone = 300; st7.scrap = 100;
   DL.Base.build(st7, 'tower', 0);
-  var tw7 = st7.buildings[0]; tw7.constructing = false; // v12.0 施工完成后再点选
+  var tw7 = st7.buildings[0]; tw7.constructing = false; // v13.0 施工完成后再点选
   G.resetCamera(); G.setCameraZoom(1.9, { x: 422, y: 195 });
   var scr = { x: tw7.x * G.view.cssScale + G.view.cssOx, y: tw7.y * G.view.cssScale + G.view.cssOy };
   var back = G.screenToWorld(scr.x, scr.y);
@@ -523,7 +523,7 @@ try {
     assert.ok(mapSrc.includes(k), '地面材质缺 ' + k));
   ['石基座', '茅草层叠', '屋脊瓦', '针叶笔触', '诡石矿簇', '立体木箱'].forEach(k =>
     assert.ok(mapSrc.includes(k), '营地/资源材质缺 ' + k));
-  ['多舌贝塞尔', '蓝芯', '余烬床', '石砌城墙：石砖', '诡火灯塔：石砌', '菲涅尔边缘光', '能量竖纹'].forEach(k =>
+  ['多舌贝塞尔', '蓝芯', '余烬床', '石砌城墙：石砖', '诡火灯塔：石砌', '菲涅尔边缘光', '72 段呼吸环', '12 符文'].forEach(k =>
     assert.ok(baseSrc.includes(k), '建筑/火焰/护罩材质缺 ' + k));
   // 张西号/掉落/布局/资源平衡
   assert.strictEqual(typeof DL.Map.drawZhang, 'function', '缺张西号2D模型');
@@ -782,11 +782,11 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v12.0'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v13.0'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v12-0') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v13-0') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);

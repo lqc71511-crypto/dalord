@@ -156,6 +156,7 @@ DL.UI = {
   update: function (state) {
     var e = this.els, C = DL.CONFIG;
     if (!e || !state) return;
+    this._frame = (this._frame || 0) + 1; // v13 面板节流见下方，HUD数字走_set脏写
     this._set('day', e.day, state.day);
     this._set('wood', e.wood, state.wood);
     if (e.food) this._set('food', e.food, state.food || 0);
@@ -264,9 +265,13 @@ DL.UI = {
       e.btnSkill.classList.toggle('cd', cd > 0);
       if (e.skillCd) this._set('skillCd', e.skillCd, cd > 0 ? cd + 's' : 'Q');
     }
-    this._refreshPanel(state);
-    this._refreshTeam(state);
-    this._refreshBuild(state);
+    if (this._frame % 3 === 0 || this._forceHud || this._lastSel !== state.selBuilding) { // 面板每3帧刷，选中变化立刻刷
+      this._lastSel = state.selBuilding;
+      this._forceHud = false;
+      this._refreshPanel(state);
+      this._refreshTeam(state);
+      this._refreshBuild(state);
+    }
   },
 
   _set: function (key, el, val) {
@@ -320,7 +325,7 @@ DL.UI = {
         }
       }
     }
-    var sig = name + level + rows.map(function (r) { return r.join(':'); }).join('|') + upText + upOff;
+    var sig = name + level + rows.map(function (r) { return r[0] + ':' + String(r[1]).replace(/\d+/g, function (m) { return Math.round(+m / 5) * 5; }); }).join('|') + upText + upOff; // 易变血量分桶，防每帧重建丢点击
     if (this._last.bpSig !== sig) {
       this._last.bpSig = sig;
       e.bpName.textContent = name;

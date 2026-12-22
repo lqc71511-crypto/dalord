@@ -42,7 +42,7 @@ const sw = fs.readFileSync('sw.js', 'utf8');
 assert.ok(/dalingzhu-v\d+-\d+/.test(sw), 'SW 缓存版本存在');
 assert.ok(sw.includes("cache: 'no-store'"), '代码 network-first');
 assert.ok(sw.includes("cache: 'reload'"), '预缓存绕 HTTP 缓存');
-assert.ok(sw.includes('client.navigate'), '激活强制刷新旧页面');
+assert.ok(!sw.includes('client.navigate'), 'v13激活不打断游戏');
 const html = fs.readFileSync('index.html', 'utf8');
 assert.ok(html.includes('settings-overlay') && html.includes('vol-bgm') && /\?v=\d+\.\d+/.test(html));
 console.log('✓ v5.4 设置/音量持久化/SW 更新策略断言通过');

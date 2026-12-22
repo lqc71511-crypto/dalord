@@ -5,6 +5,10 @@ DL.Combat = {
   // 入夜：按天数生成来袭名单
   startNight: function (state) {
     var list = DL.waveForDay(state.day);
+    if (state.factionAnger > 0) { // v13 攻寨报复：额外诡潮（诡石靠击杀）
+      for (var fa = 0; fa < state.factionAnger * 3; fa++) list.push(fa % 3 === 2 ? 'monkey' : 'walker');
+      state.factionAnger = 0;
+    }
     DL.rollNightMod(state);
     if (state.nightMod.id === 'quiet' && list.length > 6) {
       list = list.filter(function (t, i) { return t === 'boss' || t === 'dogking' || i % 4 !== 3; });
@@ -135,7 +139,7 @@ DL.Combat = {
     state.shieldFx.push({ angle: ang, life: 0.45, max: 0.45 });
     if (state.shieldFx.length > 24) state.shieldFx.shift();
     DL.Map.addSparks(state, hx, hy, '#bfe6ff', 5);
-    DL.Map.addFloat(state, hx, hy - 14, '护罩 -' + enemy.dmg, '#8fd4ff', 'shield');
+    DL.Map.addFloat(state, hx, hy - 14, '护罩 -' + enemy.dmg, '#ff8a7a', 'shield');
     state.shake = Math.max(state.shake, 0.12);
     DL.Audio.shieldHit();
     if (state.shieldHp <= 0) {

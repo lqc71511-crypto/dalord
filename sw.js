@@ -4,18 +4,13 @@
 // 新版：代码类（html/js/css/manifest）network-first，有网必拿最新，
 // 断网才回退缓存；图片 cache-first。安装时 cache:'reload' 绕 HTTP 缓存预缓存；
 // 激活后把已打开的旧页面导航到带版本号的 URL，强制换新版（每版只跳一次）。
-var VERSION = '12.0';
-var CACHE = 'dalingzhu-v12-0';
+var VERSION = '13.0';
+var CACHE = 'dalingzhu-v13-0';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/config.js', './js/assets.js', './js/bgm.js', './js/audio.js', './js/fuel.js', './js/upgrade.js', './js/characters.js',
-  './js/map.js', './js/build3d.js', './js/base.js', './js/combat.js', './js/ui.js',
-  './js/vendor/three.min.js',
-  './js/vendor/postfx/CopyShader.js', './js/vendor/postfx/LuminosityHighPassShader.js',
-  './js/vendor/postfx/EffectComposer.js', './js/vendor/postfx/ShaderPass.js',
-  './js/vendor/postfx/RenderPass.js', './js/vendor/postfx/MaskPass.js', './js/vendor/postfx/UnrealBloomPass.js',
-  './js/camp3d.js', './js/main.js',
-  './assets/portrait_ash.jpg', './assets/portrait_lin.jpg', './assets/portrait_mo.jpg',
+  './js/config.js', './js/assets.js', './js/audio.js', './js/fuel.js', './js/upgrade.js', './js/characters.js',
+  './js/map.js', './js/build3d.js', './js/base.js', './js/combat.js', './js/ui.js', './js/camp3d.js', './js/main.js'
+  // v13 预缓存瘦身：bgm(1.6MB)/three/postfx/头像不预缓存，首次用到时运行时缓存
 ];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
@@ -24,24 +19,13 @@ self.addEventListener('install', function (e) {
         if (res && res.ok) return c.put(u, res);
       }).catch(function () {});
     }));
-  }).then(function () { return self.skipWaiting(); }));
+  })); // v13 不 skipWaiting：游戏中不切换 SW，下次打开生效
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }).then(function () {
-    return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
-      return Promise.all(clients.map(function (client) {
-        try {
-          var url = new URL(client.url);
-          if (url.searchParams.get('v') === VERSION) return null;
-          url.searchParams.set('v', VERSION);
-          if (client.navigate) return client.navigate(url.href).catch(function () {});
-        } catch (err) {}
-        return null;
-      }));
-    });
-  }));
+  }).then(function () { return self.clients.claim(); }));
+  // v13 不强制 navigate：不打断正在进行的游戏
 });
 function isCode(url) {
   return /\.(?:html|js|css|webmanifest)$/.test(url.pathname) || /\/$/.test(url.pathname);

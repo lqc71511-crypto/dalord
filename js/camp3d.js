@@ -2527,7 +2527,7 @@ DL.Camp3D = {
         transparent: true, side: THREE.DoubleSide, depthWrite: false,
         blending: THREE.AdditiveBlending,
         uniforms: {
-          uColor: { value: new THREE.Color(0x6fc4ff) },
+          uColor: { value: new THREE.Color(0xff3b30) },
           uTime: { value: 0 }, uStrength: { value: 1 }
         },
         vertexShader: 'varying vec3 vN; varying vec3 vW; void main(){ vN=normalize(mat3(modelMatrix)*normal);' +
@@ -2556,7 +2556,7 @@ DL.Camp3D = {
     for (var ri = 0; ri < 40; ri++) {
       var ra = ri / 40 * Math.PI * 2;
       var tick = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.5, 0.28),
-        new THREE.MeshBasicMaterial({ color: 0x6fc4ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
       tick.position.set(Math.cos(ra) * 23.6, 0.28, Math.sin(ra) * 23.6);
       tick.rotation.y = -ra;
       this._runeRing.add(tick);
@@ -2575,12 +2575,12 @@ DL.Camp3D = {
       if (this._runeRing) this._runeRing.children.forEach(function (tk) { tk.material.color.setHex(0xff6a55); });
       this._domeWire.scale.setScalar(1.14);
     } else {
-      if (this._dome.material.uniforms) this._dome.material.uniforms.uColor.value.setHex(0x6fc4ff);
+      if (this._dome.material.uniforms) this._dome.material.uniforms.uColor.value.setHex(0xff3b30);
       else this._dome.material.color.setHex(0x9fd4ff);
       this._domeWire.material.color.setHex(0x3fa7ff);
       this._dome.scale.setScalar(1);
       this._domeWire.scale.setScalar(1);
-      if (this._runeRing) this._runeRing.children.forEach(function (tk) { tk.material.color.setHex(0x6fc4ff); });
+      if (this._runeRing) this._runeRing.children.forEach(function (tk) { tk.material.color.setHex(0xff3b30); });
     }
   },
 

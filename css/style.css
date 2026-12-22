@@ -326,8 +326,8 @@ img { display: block; }
 .core-bar i.mid { background: linear-gradient(90deg, #d99a3a, #e4d2ac); box-shadow: 0 0 10px rgba(255, 200, 110, 0.7); }
 .core-bar i.low { background: linear-gradient(90deg, #c0452f, #ff8a6e); box-shadow: 0 0 10px rgba(255, 120, 90, 0.8); }
 /* 庇护罩血条：青蓝结界色，低血转橙红，破罩整块红闪 */
-.shield-chip { border-color: rgba(120, 200, 255, 0.4); }
-.shield-bar i { background: linear-gradient(90deg, #2f7fd0, #9fe0ff); box-shadow: 0 0 10px rgba(120, 200, 255, 0.8); }
+.shield-chip { border-color: rgba(255, 72, 58, 0.45); }
+.shield-bar i { background: linear-gradient(90deg, #c92a2a, #ff3b30); box-shadow: 0 0 10px rgba(255, 59, 48, 0.8); } /* v13 原著红罩 */
 .shield-chip.broken { border-color: rgba(255, 90, 70, 0.85); animation: shield-broken 0.7s ease-in-out infinite alternate; }
 .shield-chip.broken .core-head b { color: #ff8a6e; }
 @keyframes shield-broken { from { background: rgba(120, 20, 12, 0.25); } to { background: rgba(180, 35, 20, 0.5); } }
@@ -1589,7 +1589,7 @@ body.css-landscape .title-best { display: none; }
 .core-fire .core-bar i { background: linear-gradient(90deg, #e07a2e, #ffc46e); box-shadow: 0 0 10px rgba(255, 170, 80, 0.7); }
 .core-fire .core-bar i.mid { background: linear-gradient(90deg, #d99a3a, #e4d2ac); }
 .core-fire .core-bar i.low { background: linear-gradient(90deg, #c0452f, #ff8a6e); }
-.shield-chip .core-head b { color: #8fd4ff; }
+.shield-chip .core-head b { color: #ff8a7a; }
 .build-card .bd { font-size: 10px; color: #8fa0b4; white-space: nowrap; letter-spacing: 0.02em; }
 .build-card .bc em.lack { font-style: normal; color: #ff8a6e; font-weight: 700; }
 .build-card.off .bd { color: #6d7c8e; }
@@ -2395,7 +2395,7 @@ body.css-landscape .btn-skill { right: 100px; bottom: 118px; }
 .core-bars { width: 148px; display: flex; flex-direction: column; gap: 3px; padding-right: 6px; }
 .core-bars .core-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.14); overflow: hidden; }
 .core-bars .fire-bar i { background: linear-gradient(90deg, #e07830, #e4d2ac); box-shadow: 0 0 8px rgba(255,170,80,0.75); }
-.core-bars .shield-bar i { background: linear-gradient(90deg, #2f7fd0, #9fe0ff); box-shadow: 0 0 8px rgba(120,200,255,0.8); }
+.core-bars .shield-bar i { background: linear-gradient(90deg, #c92a2a, #ff3b30); box-shadow: 0 0 8px rgba(255,59,48,0.8); }
 #shield-chip.broken { animation: shield-broken 0.7s ease-in-out infinite alternate; }
 
 /* 右上小地图固定位 + 图鉴书（不再随断点乱跳） */
@@ -2796,7 +2796,7 @@ body.css-landscape .hud-right { top: 76px; right: 12px; }
 .core-bars { width: 150px; gap: 3px; }
 .core-row { display: flex; align-items: center; gap: 5px; }
 .core-lab { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-shadow: 0 1px 4px #000; flex: 0 0 auto; }
-.fire-lab { color: #ffb45e; } .shield-lab { color: #8fd4ff; }
+.fire-lab { color: #ffb45e; } .shield-lab { color: #ff8a7a; }
 .core-row .core-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(0,0,0,0.45); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14); }
 .btn-zoom-reset { top: calc(134px + env(safe-area-inset-top)); }
 body.css-landscape .btn-zoom-reset { top: 134px; right: 12px; }
@@ -2889,7 +2889,7 @@ body.css-landscape .hud-right { top: 8px; left: calc(var(--isl) + 118px); right:
 .core-bars { width: 168px; gap: 3px; padding: 3px 8px; border-radius: 6px;
   background: rgba(17,26,31,0.55); border: 1px solid rgba(143,116,68,0.30); }
 .core-lab { font-size: 10px; }
-.fire-lab { color: #ff9d3b; } .shield-lab { color: #3ad6c3; }
+.fire-lab { color: #ff9d3b; } .shield-lab { color: #ff8a7a; }
 .core-row .core-bar { height: 5px; }
 /* 小地图靠最右顶，图鉴在其左 */
 #minimap-wrap { top: calc(8px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));

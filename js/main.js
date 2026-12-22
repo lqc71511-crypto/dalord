@@ -506,6 +506,10 @@ DL.Game = {
         self.setCssLandscape(false);
       }
     });
+    // v13 pagehide 自动存档：切后台/关页面不丢进度（白天才存，夜里不打断结算）
+    try { window.addEventListener('pagehide', function () {
+      if (self.state && self.state.phase === 'day') self.saveGame(true);
+    }); } catch (e) {}
     // PWA 离线缓存（仅 https / localhost；单文件版自动跳过）
     try {
       if ('serviceWorker' in nav && /^https?:$/.test(location.protocol)) {
@@ -522,14 +526,40 @@ DL.Game = {
   // 存：天数、资源、建筑、同伴、核心血量等；读档回到当天白天布防。
   SAVE_KEY: 'dl_save_v1',
 
+  SAVE_BACKUP_KEY: 'dl_save_v1_backup',
+  _sanitizeSave: function (d) { // v13 存档清洗：数值钳制，脏档不崩
+    if (!d || d.v !== 1) return null;
+    var num = function (v, lo, hi, def) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def; };
+    d.day = Math.round(num(d.day, 1, 999, 1));
+    ['wood','stone','scrap','food','treasure','kills','explored','popBonus','factionsDefeated','factionAnger'].forEach(function (k) { d[k] = Math.round(num(d[k], 0, 999999, k === 'food' ? 24 : 0)); });
+    d.coreMax = num(d.coreMax, 10, 100000, DL.CONFIG.CORE_MAX_HP);
+    d.coreHp = num(d.coreHp, 1, d.coreMax, d.coreMax);
+    d.shieldMax = num(d.shieldMax, 0, 100000, DL.CONFIG.SHIELD_MAX_HP);
+    d.shieldHp = num(d.shieldHp, 0, d.shieldMax, d.shieldMax);
+    ['buildings','heroes','lost','sites','fireDirs','blueprintsOwned'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    d.buildings = d.buildings.filter(function (b) { return b && typeof b === 'object' && b.type; });
+    d.sites = d.sites.filter(function (x) { return x && typeof x === 'object' && x.kind; });
+    d.heroes = d.heroes.filter(function (x) { return x && typeof x === 'object'; });
+        return d;
+  },
   readSave: function () {
-    try {
-      var raw = localStorage.getItem(this.SAVE_KEY);
-      if (!raw) return null;
-      var d = JSON.parse(raw);
-      if (!d || d.v !== 1 || !(d.day >= 1)) return null;
-      return d;
-    } catch (e) { return null; }
+    var keys = [this.SAVE_KEY, this.SAVE_BACKUP_KEY]; // 主档坏了回退备份槽
+    for (var i = 0; i < keys.length; i++) {
+      try {
+        var raw = localStorage.getItem(keys[i]);
+        if (!raw) continue;
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed._sum === 'number') { // 校验和不符视为坏档，回退备份
+          var expect = parsed._sum; delete parsed._sum;
+          var body = JSON.stringify(parsed), sum = 0;
+          for (var ci = 0; ci < body.length; ci++) sum = (sum * 31 + body.charCodeAt(ci)) >>> 0;
+          if (sum !== expect) continue;
+        }
+        var d = this._sanitizeSave(parsed);
+        if (d) return d;
+      } catch (e) {}
+    }
+    return null;
   },
 
   refreshSaveUI: function () {
@@ -555,7 +585,7 @@ DL.Game = {
       freeBuild: !!s.freeBuild,
       buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near', wallSeg: (typeof b.wallSeg === 'number' ? b.wallSeg : null), constructing: !!b.constructing, buildLeft: b.buildLeft || 0, buildTotal: b.buildTotal || 0 }; }),
       // v9 蓝图 / 站点传送进度
-      blueprints: s.blueprints || {}, stations: s.stations || {}, currentStation: s.currentStation || 's71', scout: s.scout || null, mount: s.mount || 'walk', seeds: s.seeds || {},
+      blueprints: s.blueprints || {}, blueprintsOwned: s.blueprintsOwned || [], factionsDefeated: s.factionsDefeated || 0, factionAnger: s.factionAnger || 0, auctionDay: s._auctionDay || 0, stations: s.stations || {}, currentStation: s.currentStation || 's71', scout: s.scout || null, mount: s.mount || 'walk', seeds: s.seeds || {},
       blessingPending: !!s.blessingPending,
       worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
       fireLv: s.fireLv || 1, wallLv: s.wallLv || 0, wallHp: Math.ceil(s.wallHp || 0),
@@ -575,12 +605,19 @@ DL.Game = {
       // v7 探索/章节进度
       chapter: s.chapter || 0, explored: s.explored || 0, popBonus: s.popBonus || 0,
       sites: (s.sites || []).map(function (site) {
-        return { type: site.type, x: Math.round(site.x), y: Math.round(site.y), done: !!site.done, pulse: site.pulse || 0 };
+        return { type: site.type, x: Math.round(site.x), y: Math.round(site.y), done: !!site.done, pulse: site.pulse || 0, wallHp: (site.wallHp != null ? Math.round(site.wallHp) : null) };
       }),
       playerHp: Math.ceil(s.player.hp),
       dayTimer: Math.max(0, s.dayTimer), playerX: Math.round(s.player.x), playerY: Math.round(s.player.y)
     };
-    try { localStorage.setItem(this.SAVE_KEY, JSON.stringify(d)); } catch (e) { return false; }
+    try { // v13 双槽+校验和：旧主档挪备份，新档带 checksum
+      var body = JSON.stringify(d), sum = 0;
+      for (var ci = 0; ci < body.length; ci++) sum = (sum * 31 + body.charCodeAt(ci)) >>> 0;
+      d._sum = sum;
+      var prev = localStorage.getItem(this.SAVE_KEY);
+      if (prev) localStorage.setItem(this.SAVE_BACKUP_KEY, prev);
+      localStorage.setItem(this.SAVE_KEY, JSON.stringify(d));
+    } catch (e) { return false; }
     this.refreshSaveUI();
     if (!silent) DL.UI.toast(s, '已存档 · 第 ' + s.day + ' 夜');
     return true;
@@ -634,7 +671,7 @@ DL.Game = {
     s.chapter = d.chapter || 0;
     s.explored = d.explored || 0;
     s.popBonus = d.popBonus || 0;
-    s.blueprints = d.blueprints || {};
+    s.blueprints = d.blueprints || {}; s.blueprintsOwned = d.blueprintsOwned || []; if (s.blueprintsOwned.indexOf('bp_tower') >= 0 && !(s.towerDmgBonus >= 0.10)) s.towerDmgBonus = (s.towerDmgBonus || 0) + 0.10; s.factionsDefeated = d.factionsDefeated || 0; s.factionAnger = d.factionAnger || 0; s._auctionDay = d.auctionDay || 0;
     s.stations = d.stations || {};
     s.currentStation = d.currentStation || 's71';
     // v11 存档迁移：旧档靠传送到过的站点视为已点燃；71号站恒亮
@@ -681,7 +718,7 @@ DL.Game = {
         for (var k = 0; k < d.sites.length; k++) {
           if (d.sites[k].type === site.type &&
               Math.abs(d.sites[k].x - site.x) < 2 && Math.abs(d.sites[k].y - site.y) < 2) {
-            site.done = !!d.sites[k].done;
+            site.done = !!d.sites[k].done; if (d.sites[k].wallHp != null) site.wallHp = d.sites[k].wallHp;
             break;
           }
         }
@@ -750,7 +787,7 @@ DL.Game = {
       shieldHp: C.SHIELD_MAX_HP, shieldMax: C.SHIELD_MAX_HP,
       shieldFx: [], shieldFlash: 0, _shieldWarned: false,
       player: DL.createPlayer(),
-      nodes: [], sites: [], explored: 0, chapter: 0, popBonus: 0,
+      nodes: [], sites: [], explored: 0, chapter: 0, popBonus: 0, blueprintsOwned: [], factionsDefeated: 0, factionAnger: 0, exploring: null,
       // v9：蓝图（后期建筑解锁）、已发现站点、当前所在站点
       blueprints: {}, stations: { s71: 1 }, currentStation: 's71', scout: null, mount: 'walk', seeds: {},
       buildings: [], enemies: [], tracers: [], drops: [],
@@ -1505,7 +1542,7 @@ DL.Game = {
     var farmN = DL.Base.countType(s, 'farm');
     if (farmN) {
       var fy = Math.round(C.FARM_YIELD * farmN * (1 + DL.Base.fireDirCount(s, 'farm') * 0.6));
-      var ff = Math.round((C.FARM_FOOD || 8) * farmN * (1 + DL.Base.fireDirCount(s, 'farm') * 0.6));
+      var ff = Math.round(((C.FARM_FOOD || 8) + ((s.blueprintsOwned || []).indexOf('bp_farm') >= 0 ? 4 : 0)) * farmN * (1 + DL.Base.fireDirCount(s, 'farm') * 0.6));
       s.wood += fy; s.food = (s.food || 0) + ff;
       DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 140, '农田收成 +' + fy + ' 木 +' + ff + ' 粮', '#9fd07a');
     }
@@ -1538,7 +1575,7 @@ DL.Game = {
     }
     DL.Map.spawnResources(s);
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
-    DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#8fd4ff');
+    DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#ff8a7a');
     DL.Audio.dawn();
 
     // 第一章通关判定
@@ -1775,7 +1812,7 @@ DL.Game = {
     DL.UI.showModal({
       kicker: '领主手册',
       title: '怎么在永夜里护住一营人',
-      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【v11 迷雾与站点】江北荒原散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟，地图默认被迷雾罩住（文明6式）：只能靠走路抵达（无传送，后期解锁代步工具），亲至冷火盆耗诡石点燃（初级3枚、高级递增）才揭开该区域；基地面板可派遣斥候·阿青先行探索沿途揭图。右上角小地图只显示已揭开区域，未点燃站点不露，点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你远在荒原，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 蓝条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v11.0】资源置顶偏左缩小、小地图靠最右、建造钮缩小；UI 换磨砂青石+阴刻金线；地面镜像平铺无分界线；删传送纯走路，迷雾按站点点火揭图，可派斥候探索。【v10.7 入夜自动】入夜按钮已移除：18:00 夜幕自动降临，距入夜 2 小时/1 小时/30 分钟各提醒一次；面板任一时刻只开一个，点空白处收起。【v10.6 界面精简】页面只留骨架：左上时钟（图案）+天数+天气小图标，顶部图标资源条（🪵🪨+红晶诡石），右上小地图与图鉴书（教学/怪物/种子/蓝图/武器/科技）；底部建造钮打开建筑列表，右下基地图打开基地面板（进入站点/居民/添薪/存档/设置），中央诡火点开才显示站点信息。\n【v10.5 居民与光照】精进/燃命不再固定弹窗：点诡火祭坛→「居民」面板，自己选人精进或自愿燃命（二次确认）；场景光照随清晨/上午/中午/下午/黄昏/入夜平滑变化，2D 与入城 3D 同步；入城左上「返回营地」；天气点顶部阶段牌查看，图鉴在右下小钮组。\n【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
+      desc: '你是林夜，22 岁。驻守67号站整整一个月，临回主城前被未婚妻王鑫与萧炎陷害：他们埋下引诡香、卷走全部诡石，诡潮破站，死伤惨重。你带着替你挡了一爪的副手张西号逃到废弃的71号站，用残存的三枚诡石重新点燃诡火。第一天，站里只有你们两个人；守住第一夜，火光才会引来流民。数百年来一到黑夜诡物便出来猎杀人类，这现象叫做永夜——火在，人在。【v9 设定对齐】营地只留诡火与一座居民房：入夜后非战斗人员会躲进屋里，没有居民房则流民会在永夜里受伤。建筑严格按《三千庇护》前期设定：捕兽夹、农田、袖珍小屋、地刺、哨塔、箭塔、城墙、祭塔；玄武炮塔属后期，需击杀诡将·无面掉蓝图或守满七夜后天道赐福才能造。【v11 迷雾与站点】江北荒原散布着 37 号站点、江北坊市、丘壑王家站、无名山、极寒窟，地图默认被迷雾罩住（文明6式）：只能靠走路抵达（无传送，后期解锁代步工具），亲至冷火盆耗诡石点燃（初级3枚、高级递增）才揭开该区域；基地面板可派遣斥候·阿青先行探索沿途揭图。右上角小地图只显示已揭开区域，未点燃站点不露，点树/石头/物资箱赶去采集，点带光环的【遗迹/流民/诡巢/商队】赶去探索。偶有 Tab 隐藏界面专心看营地。伪昼 06:00–18:00：林夜自动走过去；诡石靠夜里杀诡掉落，靠近自动拾取，黎明自动清扫。张西号第1-2天在火边养伤，第3天起白天跟随、夜里守夜。布局：诡火居中、居民房在侧、防御工事由你自由选点、资源在罩外，赶路和采集都会消耗游戏时间，18:00 自动入夜；点下方建造卡（或按 1-9 / 0 / E），再在营地火光范围内任意空地点击立起建筑（避开祭坛与已有建筑，可自由选址）。城墙不在建造栏：点诡火祭坛，在面板里用诡石打造环状城墙（原著价：10诡石/米×32米=320，升2级1600，后续每米500/1000/2000）。v9.1 起可建范围放宽到整个护罩内缘（黄色圈内任意空地），建筑数量不再受旧槽位数限制；点圈外只会提示「离诡火太远」而不会取消选卡，选卡时 Esc / 右键取消。若你远在荒原，选建造卡时镜头会自动回到 71 号站营地，方便就地布防。按 V 或「入城走走」切 3D 第一人称，在71号站里走动，点「布防」切回俯视。入夜：尸犬群从黑雾涌来（四足黑甲红眼），第3夜起精英尸犬王·獠会扑击护罩、召唤小犬，击杀掉诡石+装备。诡潮先扑击庇护罩——护罩有血量（HUD 红条），罩不破诡物进不了营，箭塔与你在罩内迎敌；罩破了它们才会拆建筑、扑篝火。白天「添薪续火」耗木/石/诡石同时回诡火并修复护罩，黎明护罩也会自动恢复一部分。环状城墙撑起护罩上限，罩破后诡物被挡在墙外啃墙（3级荆棘反甲/4级诡血纹路回血/5级禁飞）；哨塔为全塔提供射程加成，农田黎明收粮，捕兽夹与地刺贴地猎诡，祭塔献祭尸体多产诡石。点任意建筑可看攻击/射程/血量并升级（最高 Lv.3）。双指捏合缩放、拖动平移画面，右下 ∨ 可收起界面。新玩法：每天天气随机（暴雪/黑雾/劲风影响移动采集与塔），黎明随机事件，夜晚异象与主攻方向随机；建造栏按前期设定排列（箭塔/捕兽夹/农田/居民房/地刺/哨塔/祭塔/添薪续火；城墙与诡火升级在祭坛面板，只耗诡石：诡火1→2需10、5→6需500、6→7需1000+天材地宝，每次升级三选一方向），扩建营地从孤站升到巨城（可建范围扩大、罩扩大、新建筑解锁）；夜里按 Q 或燃火斩按钮放主动技能，连杀有奖励；点塔可切换索敌（最近/精英优先/残血收割）；有时访客混入营地，点他盘问看破绽（影子/眼睛/白气/话术），伪人放任入夜会搞破坏现形，真流民误逐会寒人心；右上角图鉴击杀解锁，雾行者/裂口诡/骨翼诡（飞越护罩）等新诡物逐夜登场。守满 7 夜通关第一章，之后无尽模式继续扩建。【v13.0】前人遗箱稀有化（每天至多1只远荒、70/25/5稀有度、开3次耗尽）；遗迹/废弃站点/宝箱花时间+粮食搜刮，掉宝箱物资/异宝/蓝图；可攻打丘壑王家站·外寨（城墙400+守军，不直接掉诡石，夜里诡潮报复）；可采集资源高饱和+金色脚环+工具标，装饰物压扁低透明无环；护罩原著红（白天#C92A2A夜晚#FF3B30）分层菲涅尔+72段呼吸环+12符文。【v11.0】资源置顶偏左缩小、小地图靠最右、建造钮缩小；UI 换磨砂青石+阴刻金线；地面镜像平铺无分界线；删传送纯走路，迷雾按站点点火揭图，可派斥候探索。【v10.7 入夜自动】入夜按钮已移除：18:00 夜幕自动降临，距入夜 2 小时/1 小时/30 分钟各提醒一次；面板任一时刻只开一个，点空白处收起。【v10.6 界面精简】页面只留骨架：左上时钟（图案）+天数+天气小图标，顶部图标资源条（🪵🪨+红晶诡石），右上小地图与图鉴书（教学/怪物/种子/蓝图/武器/科技）；底部建造钮打开建筑列表，右下基地图打开基地面板（进入站点/居民/添薪/存档/设置），中央诡火点开才显示站点信息。\n【v10.5 居民与光照】精进/燃命不再固定弹窗：点诡火祭坛→「居民」面板，自己选人精进或自愿燃命（二次确认）；场景光照随清晨/上午/中午/下午/黄昏/入夜平滑变化，2D 与入城 3D 同步；入城左上「返回营地」；天气点顶部阶段牌查看，图鉴在右下小钮组。\n【v10.4 诡火与城墙】画质只留高画质/流畅画质两档且真实生效；诡火可升级（安全区扩大、震慑增强、三选一方向），环状城墙移入诡火祭坛面板按原著诡石价建造升级。【v10.3 风格化等距建筑重制】13类建筑统一为暖木、冷石、黄铜与朱红的 stylized fantasy 识别语言，强化轮廓和高对比细节；箭塔改为无屋顶开放式高架平台，顶部自动床弩成为视觉焦点，四柱支撑、开放护栏、箭槽与军旗清晰可见。原有等距静态烘焙、动态床弩朝向、建筑等级与入城专属模型继续保留；存档和战斗规则不变。设置面板「3D 建筑」仍可一键切回旧版绘制。',
       stats: [
         { k: '移动 / 采集', v: '点地面移动 · 点资源采集 · 双指缩放拖动看全景' },
         { k: '建造 / 升级', v: '1-9 选卡 → 点营地空地自由选址；点建筑升级/切索敌' },
@@ -1818,9 +1855,44 @@ DL.Game = {
     ]);
   },
 
+  // v13 江北拍卖会（大事件）：点燃江北坊市后每7天大拍，诡石竞价蓝图/异宝/粮仓
+  maybeShowAuction: function () {
+    var s = this.state, self = this;
+    if (!s || s.eventOpen || s.phase !== 'day') return false;
+    if (!(s.stations || {}).market) return false;
+    if (s.day % 7 !== 0 || s._auctionDay === s.day) return false;
+    s._auctionDay = s.day; s.eventOpen = true;
+    var lots = [
+      { label: '竞拍【蓝图图卷】· 起价 25 诡石', sub: '随机未拥有蓝图（箭塔/城墙/农田/玄武炮）', cost: 25,
+        buy: function () { return self._grantDrop(s, Math.random, 1, 0); } },
+      { label: '竞拍【天材地宝·诡草】· 起价 18 诡石', sub: '诡火升7级材料', cost: 18,
+        buy: function () { s.treasure = (s.treasure || 0) + 1; return '天材地宝 +1'; } },
+      { label: '竞拍【粮仓整包】· 起价 12 诡石', sub: '粮食 +60 木 +30', cost: 12,
+        buy: function () { s.food = (s.food || 0) + 60; s.wood += 30; return '粮 +60 木 +30'; } }
+    ];
+    var opts = lots.map(function (lot) {
+      return { label: lot.label, sub: lot.sub + '（现有诡石 ' + s.scrap + '）', lack: s.scrap < lot.cost,
+        onClick: function () {
+          if (s.scrap < lot.cost) { DL.Audio.deny(); DL.UI.toast(s, '诡石不足，拍不下'); return; }
+          var got = lot.buy();
+          if (!got) { DL.UI.toast(s, '图卷已被人拍走，诡石未扣'); DL.Audio.deny(); return; }
+          s.scrap -= lot.cost;
+          DL.UI.toast(s, '落槌成交 · ' + got);
+          DL.Audio.dawn(); self.closeEvent();
+        } };
+    });
+    opts.push({ label: '只看不拍', sub: '江北主城的热闹，看看也好', cls: 'ghost',
+      onClick: function () { DL.Audio.click(); self.closeEvent(); } });
+    DL.UI.showEvent({ img: '', name: '江北拍卖会', role: '江北主城 · 坊市大拍',
+      bg: '江北主城灯火通明，各站站长云集——荒原孤站与主城繁华天壤之别。',
+      quote: '「诡石开道，价高者得。」' }, '拍卖会 · 三件拍品', '诡石竞价，落槌即得', opts);
+    return true;
+  },
+
   maybeShowEvent: function () {
     var s = this.state, self = this;
     var ev = DL.Heroes.eventForDay(s);
+    if (!ev && this.maybeShowAuction()) return; // 招募优先
     if (!ev) return;
     var info = ev.info;
     s.eventOpen = true;
@@ -1894,6 +1966,62 @@ DL.Game = {
 
   },
 
+  // v13 探索频道： tiers 时间+粮食；攻寨先打墙400+守军
+  _startExplore: function (s, site) {
+    if (site.done || (s.exploring && s.exploring.site === site)) return false;
+    var cfg = DL.CONFIG.SITES[site.type];
+    var foodCost = cfg.foodCost || 0;
+    if ((s.food || 0) < foodCost) { DL.UI.toast(s, '粮食不足 · 探索' + cfg.name + '需粮 ' + foodCost); return false; }
+    s.food -= foodCost;
+    if (site.type === 'faction' && site.wallHp == null) site.wallHp = cfg.wallHp || 400;
+    s.exploring = { site: site, t: 0, dur: cfg.channelSec || 5, foodCost: foodCost };
+    s.actionText = (site.type === 'faction' ? '攻打' : '探索中 · ') + cfg.name + '（耗粮' + foodCost + '）';
+    return true;
+  },
+  _tickExplore: function (s, dt) {
+    if (!s.exploring) return;
+    var ex = s.exploring, site = ex.site;
+    if (s.phase !== 'day') { s.food = (s.food || 0) + (ex.foodCost || 0); s.exploring = null; return; }
+    var pdx = s.player.x - site.x, pdy = s.player.y - site.y;
+    if (pdx * pdx + pdy * pdy > 90 * 90) {
+      s.food = (s.food || 0) + (ex.foodCost || 0); s.exploring = null;
+      DL.UI.toast(s, '离开现场，搜刮中断（粮食退回）'); return;
+    }
+    if (site.type === 'faction') { // 墙400：林夜+张西号合力约50dps，守军反伤诡火
+      site.wallHp -= 50 * dt;
+      ex.t = ex.dur * Math.min(1, 1 - Math.max(0, site.wallHp) / 400);
+      if (Math.random() < dt * 0.5) s.coreHp = Math.max(1, s.coreHp - 2);
+      s.actionText = '攻打丘壑王家站·外寨 · 城墙 ' + Math.max(0, Math.ceil(site.wallHp)) + '/400';
+      if (site.wallHp <= 0) { s.exploring = null; this._exploreSite(s, site); }
+      return;
+    }
+    ex.t += dt;
+    if (ex.t >= ex.dur) { s.exploring = null; this._exploreSite(s, site); }
+  },
+  // v13 掉落：蓝图/异宝（诡石不直接掉，守原著）
+  _grantDrop: function (s, r, bpChance, treasureChance) {
+    var C = DL.CONFIG, out = '';
+    if (r() < bpChance) {
+      s.blueprintsOwned = s.blueprintsOwned || [];
+      var pool = C.DROP_BLUEPRINTS.filter(function (b) { return s.blueprintsOwned.indexOf(b.id) < 0; });
+      if (pool.length) {
+        var bp = pool[Math.floor(r() * pool.length)];
+        s.blueprintsOwned.push(bp.id);
+        if (bp.id === 'bp_tower') s.towerDmgBonus = (s.towerDmgBonus || 0) + 0.10;
+        if (bp.id === 'bp_wall') { s.shieldMax = (s.shieldMax || C.SHIELD_MAX_HP) + 40; s.shieldHp = (s.shieldHp || 0) + 40; }
+        if (bp.id === 'bp_cannon') { s.blueprints = s.blueprints || {}; s.blueprints.cannon = 1; }
+        out += ' 【蓝图】' + bp.name + '（' + bp.desc + '）';
+      }
+    }
+    if (r() < treasureChance) {
+      var tr = C.DROP_TREASURES[Math.floor(r() * C.DROP_TREASURES.length)];
+      if (tr.id === 'treasure') s.treasure = (s.treasure || 0) + 1;
+      else { s.seeds = s.seeds || {}; s.seeds[tr.id] = (s.seeds[tr.id] || 0) + 1; }
+      out += ' 【异宝】' + tr.name;
+    }
+    return out;
+  },
+
   // v7 核心玩法：探索荒原点，消耗游戏时间后按类型触发奖励/剧情。
   _exploreSite: function (s, site) {
     if (site.done) return;                      // 一次性，防重复领取
@@ -1935,7 +2063,26 @@ DL.Game = {
       s.stone += stone;
       title = '荒原商队';
       msg = '行商收下 ' + spend + ' 木材，回赠你 ' + stone + ' 石料。「荒原上，能换的都不算贵。」';
+    } else if (site.type === 'abandoned') {
+      var aw = 14 + Math.floor(r() * 12), as = 12 + Math.floor(r() * 10), af = 8 + Math.floor(r() * 8);
+      s.wood += aw; s.stone += as; s.food = (s.food || 0) + af;
+      title = '废弃站点';
+      msg = '冷火盆下压着前人的补给：木 +' + aw + ' 石 +' + as + ' 粮 +' + af + '。' + this._grantDrop(s, r, 0.22, 0.35);
+    } else if (site.type === 'chest') {
+      var cw = 18 + Math.floor(r() * 14), cs = 14 + Math.floor(r() * 12), cf = 10 + Math.floor(r() * 10);
+      s.wood += cw; s.stone += cs; s.food = (s.food || 0) + cf;
+      title = '荒原宝箱';
+      msg = '铁箍宝箱撬开：木 +' + cw + ' 石 +' + cs + ' 粮 +' + cf + '。' + this._grantDrop(s, r, 0.30, 0.55);
+    } else if (site.type === 'faction') {
+      var fw = 30 + Math.floor(r() * 20), fs = 24 + Math.floor(r() * 16), ff = 26 + Math.floor(r() * 16);
+      s.wood += fw; s.stone += fs; s.food = (s.food || 0) + ff;
+      s.factionsDefeated = (s.factionsDefeated || 0) + 1;
+      s.factionAnger = (s.factionAnger || 0) + 1; // 夜里诡潮报复（不直接掉诡石）
+      title = '攻陷丘壑王家站·外寨';
+      msg = '城墙告破，粮仓易主：木 +' + fw + ' 石 +' + fs + ' 粮 +' + ff + '。' + this._grantDrop(s, r, 0.45, 0.40) + ' 王家记仇，今夜诡潮会更凶。';
+      tone = 'warn';
     }
+    if (site.type === 'ruin' || site.type === 'lair') msg += this._grantDrop(s, r, 0.15, 0.20);
     // 章节进度：探索过任意点
     s.explored = (s.explored || 0) + 1;
     DL.UI.banner(title, msg, tone);
@@ -2007,10 +2154,10 @@ DL.Game = {
           s.moveTarget = null; s.actionText = '';
           this.igniteStation(stn);
         } else if (t.site) {
-          // v7 到达探索点：消耗游戏时间 + 触发探索事件（一次性）
+          // v13 到达探索点：先花时间搜刮/攻寨（频道进度），完成才结算
           var site = t.site;
           s.moveTarget = null;
-          this._exploreSite(s, site);
+          this._startExplore(s, site);
         } else if (!t.node) {
           s.moveTarget = null; s.actionText = '';
         } else {
@@ -2081,7 +2228,7 @@ DL.Game = {
     if (s.eventOpen || s.cinematic) return;
 
     if (s.view !== '3d') {
-      this.updatePlayer(dt);
+      this.updatePlayer(dt); this._tickExplore(s, dt);
       this.followPlayer(dt);   // v8 大地图：镜头跟随玩家滚动
     }
     this.updateZhang(dt);

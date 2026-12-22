@@ -323,7 +323,7 @@ DL.Base = {
     DL.Audio.shieldRepair();
     DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 46, '+' + cfg.heal + ' 诡火', '#ffb45e');
     DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 64,
-      (wasBroken ? '护罩重撑 +' : '护罩 +') + cfg.shieldHeal, '#8fd4ff');
+      (wasBroken ? '护罩重撑 +' : '护罩 +') + cfg.shieldHeal, '#ff8a7a');
     DL.UI.toast(state, '添薪完成，诡火 +' + cfg.heal + ' · 护罩 +' + cfg.shieldHeal);
     return true;
   },
@@ -371,6 +371,7 @@ DL.Base = {
     }
     if (this.wallLv(state) > 0) bonus += DL.WALL_RING.SHIELD_BONUS[this.wallLv(state)];
     bonus += this.fireDirCount(state, 'shield') * 60;
+    if ((state.blueprintsOwned || []).indexOf('bp_wall') >= 0) bonus += 40; // v13 蓝图·荆棘桩
     var oldMax = state.shieldMax || DL.CONFIG.SHIELD_MAX_HP;
     var newMax = DL.CONFIG.SHIELD_MAX_HP + bonus;
     state.shieldMax = newMax;
@@ -745,187 +746,109 @@ DL.Base = {
   },
 
   // 庇护罩光圈：光圈边缘即生死线。罩外夜色更深，罩缘符文流转、受击涟漪
+  // v13 护罩重绘（Gemini规格）：分层菲涅尔椭圆 + 72段呼吸环 + 12符文环绕 + 受击涟漪外推
+  // 原著红罩：白天 #C92A2A，夜晚 #FF3B30；不再有蓝白罩/同心回波/竖纹等不伦不类元素
   drawShield: function (ctx, state) {
     var C = DL.CONFIG, t = state.time, nb = state.nightBlend || 0;
     this.drawRingWall(ctx, state);
-    var tier = this.shieldTier(state);
     var R = this.shieldRadius(state);
-    var rgb = tier === 2 ? '255,72,58' : '120,200,255';
+    // 白天深红 -> 夜晚亮红，按 nightBlend 插值
+    var cr = Math.round(201 + (255 - 201) * nb), cg = Math.round(42 + (59 - 42) * nb), cb = Math.round(42 + (48 - 42) * nb);
+    var rgb = cr + ',' + cg + ',' + cb;
     var shieldMax = state.shieldMax || C.SHIELD_MAX_HP;
     var hpRatio = Math.max(0, Math.min(1, (state.shieldHp || 0) / shieldMax));
     var broken = hpRatio <= 0;
-    // 血量越低罩越暗、闪烁越不稳；受击瞬间整罩一闪
     var flicker = hpRatio < 0.3 && !broken ? (0.55 + 0.45 * Math.abs(Math.sin(t * 13))) : 1;
     var pulse = (0.85 + 0.15 * Math.sin(t * 2.2)) * (0.35 + 0.65 * hpRatio) * flicker
       + (state.shieldFlash > 0 ? state.shieldFlash * 1.6 : 0);
-    // 罩外压暗（夜里诡物在圈外先露眼睛）
-    if (nb > 0.03) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, C.WORLD_W, C.WORLD_H);
+    if (nb > 0.03) { // 罩外压暗
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, C.WORLD_W, C.WORLD_H);
       ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2, true);
-      ctx.fillStyle = 'rgba(2,4,12,' + (nb * 0.34) + ')';
-      ctx.fill();
-      ctx.restore();
+      ctx.fillStyle = 'rgba(2,4,12,' + (nb * 0.34) + ')'; ctx.fill(); ctx.restore();
     }
-    // 罩内微光
-    var g = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, R * 0.2, C.CORE_X, C.CORE_Y, R);
-    g.addColorStop(0, 'rgba(' + rgb + ',0)');
-    g.addColorStop(0.82, 'rgba(' + rgb + ',' + ((0.03 + nb * 0.05) * pulse) + ')');
-    g.addColorStop(1, 'rgba(' + rgb + ',' + ((0.10 + nb * 0.16) * pulse) + ')');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // 罩缘光圈
-    ctx.strokeStyle = 'rgba(' + rgb + ',' + ((0.35 + nb * 0.45) * pulse) + ')';
-    ctx.lineWidth = tier === 2 ? 3 : 2.2;
-    ctx.beginPath();
-    ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    // 罩缘流光（一段亮弧绕罩流动）
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.55 + nb * 0.35) + ')';
-    ctx.lineWidth = 4; ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, t * 0.55, t * 0.55 + 0.85);
-    ctx.stroke();
-    // 第二道反向流光 + 外圈辉光晕
-    ctx.strokeStyle = 'rgba(255,255,255,' + (0.28 + nb * 0.3) + ')';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(C.CORE_X, C.CORE_Y, R + 3, (R + 3) * 0.94, 0, -t * 0.38 + 2.4, -t * 0.38 + 3.0);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.10 + nb * 0.14) * pulse + ')';
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-    // 菲涅尔边缘光：罩缘最亮、向内衰减 + 月光侧高光弧 + 能量竖纹
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    var fg2 = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, R * 0.62, C.CORE_X, C.CORE_Y, R);
-    fg2.addColorStop(0, 'rgba(' + rgb + ',0)');
-    fg2.addColorStop(0.86, 'rgba(' + rgb + ',' + (0.05 + nb * 0.07) * pulse + ')');
-    fg2.addColorStop(0.985, 'rgba(' + rgb + ',' + (0.22 + nb * 0.30) * pulse + ')');
-    fg2.addColorStop(1, 'rgba(255,255,255,' + (0.10 + nb * 0.16) * pulse + ')');
-    ctx.fillStyle = fg2;
-    ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.fill();
-    // 同心回波环（两道，呼吸扩散）
-    for (var er = 0; er < 2; er++) {
-      var ep2 = (t * 0.16 + er * 0.5) % 1;
-      ctx.strokeStyle = 'rgba(' + rgb + ',' + ((1 - ep2) * (0.10 + nb * 0.14) * pulse) + ')';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(C.CORE_X, C.CORE_Y, R * (0.55 + ep2 * 0.45), R * 0.94 * (0.55 + ep2 * 0.45), 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    // 能量竖纹：沿罩缘的短弧段错相流动
-    ctx.lineCap = 'round';
-    for (var es = 0; es < 14; es++) {
-      var ea = es / 14 * Math.PI * 2 + t * 0.22;
-      ctx.strokeStyle = 'rgba(255,255,255,' + ((0.10 + nb * 0.20) * pulse) + ')';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(C.CORE_X, C.CORE_Y, R - 7, (R - 7) * 0.94, 0, ea, ea + 0.16);
-      ctx.stroke();
-    }
-    // 左上月光高光弧
-    ctx.strokeStyle = 'rgba(235,246,255,' + ((0.30 + nb * 0.42) * pulse) + ')';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, Math.PI * 1.08, Math.PI * 1.52);
-    ctx.stroke();
-    ctx.restore(); ctx.lineCap = 'butt';
-    // 罩脚接地光晕（罩与地面接触处一圈亮边）
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(' + rgb + ',' + ((0.12 + nb * 0.20) * pulse) + ')';
-    ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R + 2, (R + 2) * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-
-    // 流转符文刻度（罩破后只剩残缺刻度）
-    ctx.strokeStyle = 'rgba(' + rgb + ',' + ((0.5 + nb * 0.4) * (broken ? 0.25 : 1)) + ')';
-    ctx.lineWidth = 2;
-    var n = tier === 2 ? 36 : 24, i, a;
-    for (i = 0; i < n; i++) {
-      if (broken && i % 3 !== 0) continue;
-      a = i / n * Math.PI * 2 + t * 0.12;
-      ctx.beginPath();
-      ctx.moveTo(C.CORE_X + Math.cos(a) * (R - 5), C.CORE_Y + Math.sin(a) * (R - 5) * 0.94);
-      ctx.lineTo(C.CORE_X + Math.cos(a) * (R + 4), C.CORE_Y + Math.sin(a) * (R + 4) * 0.94);
-      ctx.stroke();
-    }
-    // 裂纹：血量 <70% 开始出现，越低越多越长（确定性角度，不闪烁）
-    if (!broken && hpRatio < 0.7) {
-      var crackN = hpRatio < 0.25 ? 14 : (hpRatio < 0.45 ? 9 : 5);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(230,245,255,' + (0.35 + (0.7 - hpRatio) * 0.8) + ')';
-      ctx.lineWidth = 1.4;
-      for (i = 0; i < crackN; i++) {
-        a = i * 2.39996 + 0.7;                       // 黄金角散布
-        var len = 14 + ((i * 37) % 22) + (0.7 - hpRatio) * 36;
-        var x0 = C.CORE_X + Math.cos(a) * R, y0 = C.CORE_Y + Math.sin(a) * R * 0.94;
-        var x1 = C.CORE_X + Math.cos(a + 0.05) * (R - len), y1 = C.CORE_Y + Math.sin(a + 0.05) * (R - len) * 0.94;
-        var x2 = C.CORE_X + Math.cos(a - 0.04) * (R - len * 0.55), y2 = C.CORE_Y + Math.sin(a - 0.04) * (R - len * 0.55) * 0.94;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0); ctx.lineTo(x2, y2); ctx.lineTo(x1, y1);
-        ctx.moveTo(x2, y2);
-        ctx.lineTo(C.CORE_X + Math.cos(a + 0.16) * (R - len * 0.8), C.CORE_Y + Math.sin(a + 0.16) * (R - len * 0.8) * 0.94);
-        ctx.stroke();
+    if (!broken) {
+      // 分层菲涅尔边缘光：4 层椭圆由内向外渐亮，边缘最亮（光圈边缘即生死线）
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var layers = [[0.72, 0.012], [0.86, 0.03], [0.95, 0.065], [1.0, 0.12]];
+      for (var li = 0; li < layers.length; li++) {
+        var lr = R * layers[li][0];
+        var lg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, lr * 0.55, C.CORE_X, C.CORE_Y, lr);
+        lg.addColorStop(0, 'rgba(' + rgb + ',0)');
+        lg.addColorStop(1, 'rgba(' + rgb + ',' + (layers[li][1] * (0.6 + nb) * pulse) + ')');
+        ctx.fillStyle = lg; ctx.beginPath();
+        ctx.ellipse(C.CORE_X, C.CORE_Y, lr, lr * 0.94, 0, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.restore();
-    }
-    // 撞罩涟漪：撞击点扩散的亮弧
-    if (state.shieldFx && state.shieldFx.length) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      // 72 段呼吸环：每段亮度随相位呼吸，受击点附近段被涟漪外推
       ctx.lineCap = 'round';
-      for (i = 0; i < state.shieldFx.length; i++) {
-        var fx = state.shieldFx[i];
-        var p = 1 - Math.max(0, fx.life) / fx.max;
-        ctx.strokeStyle = 'rgba(190,230,255,' + ((1 - p) * 0.85) + ')';
-        ctx.lineWidth = 3.5 * (1 - p) + 1;
-        var spread = 0.12 + p * 0.55;
-        ctx.beginPath();
-        ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, fx.angle - spread, fx.angle + spread);
-        ctx.stroke();
-        var hx = C.CORE_X + Math.cos(fx.angle) * R, hy = C.CORE_Y + Math.sin(fx.angle) * R * 0.94;
-        ctx.fillStyle = 'rgba(255,240,200,' + ((1 - p) * 0.9) + ')';
-        ctx.beginPath(); ctx.arc(hx, hy, 4 + p * 10, 0, Math.PI * 2); ctx.fill();
+      for (var si = 0; si < 72; si++) {
+        var a0 = si / 72 * Math.PI * 2, a1 = (si + 0.72) / 72 * Math.PI * 2;
+        var breath = 0.55 + 0.45 * Math.sin(t * 2.4 - si * 0.42);
+        var push = 0;
+        if (state.shieldFx) for (var fi = 0; fi < state.shieldFx.length; fi++) {
+          var fx = state.shieldFx[fi], pp = 1 - Math.max(0, fx.life) / fx.max;
+          var da = Math.atan2(Math.sin(a0 - fx.angle), Math.cos(a0 - fx.angle));
+          push += Math.max(0, 1 - Math.abs(da) / (0.25 + pp * 0.7)) * (1 - pp) * 14; // 涟漪外推
+        }
+        ctx.strokeStyle = 'rgba(' + rgb + ',' + ((0.55 + nb * 0.45) * breath * pulse) + ')';
+        ctx.lineWidth = 4.2; ctx.shadowColor = 'rgba(255,59,48,0.9)'; ctx.shadowBlur = 9;
+        ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R + push, (R + push) * 0.94, 0, a0, a1); ctx.stroke();
       }
-      ctx.restore();
-      ctx.lineCap = 'butt';
+      ctx.shadowBlur = 0;
+      // 12 符文环绕：菱形刻符沿罩缘缓慢公转
+      for (var ri = 0; ri < 12; ri++) {
+        var ra = ri / 12 * Math.PI * 2 + t * 0.10;
+        var rx = C.CORE_X + Math.cos(ra) * R, ry = C.CORE_Y + Math.sin(ra) * R * 0.94;
+        var rs = 7.2 + Math.sin(t * 3 + ri * 1.7) * 0.9;
+        ctx.save(); ctx.translate(rx, ry); ctx.rotate(ra + Math.PI / 2);
+        ctx.strokeStyle = 'rgba(255,190,150,' + ((0.55 + nb * 0.4) * pulse) + ')'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(0, -rs); ctx.lineTo(rs * 0.62, 0); ctx.lineTo(0, rs); ctx.lineTo(-rs * 0.62, 0); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,220,190,' + (0.8 * pulse) + ')';
+        ctx.beginPath(); ctx.arc(0, 0, 1.3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      // 受击涟漪：撞击点扩散弧 + 亮核
+      if (state.shieldFx) for (var fj = 0; fj < state.shieldFx.length; fj++) {
+        var fx2 = state.shieldFx[fj], p2 = 1 - Math.max(0, fx2.life) / fx2.max;
+        ctx.strokeStyle = 'rgba(255,205,180,' + ((1 - p2) * 0.9) + ')';
+        ctx.lineWidth = 3.5 * (1 - p2) + 1;
+        var spread = 0.12 + p2 * 0.55, rr2 = R + p2 * 16;
+        ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, rr2, rr2 * 0.94, 0, fx2.angle - spread, fx2.angle + spread); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,240,210,' + ((1 - p2) * 0.9) + ')';
+        ctx.beginPath(); ctx.arc(C.CORE_X + Math.cos(fx2.angle) * R, C.CORE_Y + Math.sin(fx2.angle) * R * 0.94, 4 + p2 * 10, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore(); ctx.lineCap = 'butt';
+      // 裂纹（血量<70%）
+      if (hpRatio < 0.7) {
+        var crackN = hpRatio < 0.25 ? 14 : (hpRatio < 0.45 ? 9 : 5);
+        ctx.save(); ctx.strokeStyle = 'rgba(255,225,210,' + (0.35 + (0.7 - hpRatio) * 0.8) + ')'; ctx.lineWidth = 1.4;
+        for (var ci = 0; ci < crackN; ci++) {
+          var ca = ci * 2.39996 + 0.7, len = 14 + ((ci * 37) % 22) + (0.7 - hpRatio) * 36;
+          ctx.beginPath();
+          ctx.moveTo(C.CORE_X + Math.cos(ca) * R, C.CORE_Y + Math.sin(ca) * R * 0.94);
+          ctx.lineTo(C.CORE_X + Math.cos(ca - 0.04) * (R - len * 0.55), C.CORE_Y + Math.sin(ca - 0.04) * (R - len * 0.55) * 0.94);
+          ctx.lineTo(C.CORE_X + Math.cos(ca + 0.05) * (R - len), C.CORE_Y + Math.sin(ca + 0.05) * (R - len) * 0.94);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
-    // 罩顶血量标签（夜里/掉血时显示，与 HUD 数字一致）
-    if (nb > 0.05 || hpRatio < 1) {
-      var label = broken ? '庇护罩 已破' :
-        '庇护罩 ' + Math.ceil(state.shieldHp) + '/' + shieldMax;
-      ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
-      ctx.textAlign = 'center';
-      var ly = C.CORE_Y - R * 0.94 - 10;
-      ctx.fillStyle = 'rgba(0,0,0,0.72)';
-      ctx.fillText(label, C.CORE_X + 1, ly + 1);
-      ctx.fillStyle = broken ? '#ff9a80' : (hpRatio < 0.3 ? '#ffb09e' : '#bfe6ff');
+    { // 护罩标签常显带底板
+      var label = broken ? '庇护罩 已破' : '庇护罩 ' + Math.ceil(state.shieldHp) + '/' + shieldMax;
+      ctx.font = '700 13px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
+      var lw = ctx.measureText ? ctx.measureText(label).width + 18 : 110;
+      ctx.fillStyle = 'rgba(17,26,31,0.88)'; ctx.fillRect(C.CORE_X - lw / 2, C.CORE_Y - R * 0.94 - 24, lw, 20);
+      ctx.strokeStyle = 'rgba(255,72,58,0.8)'; ctx.lineWidth = 1.2; ctx.strokeRect(C.CORE_X - lw / 2, C.CORE_Y - R * 0.94 - 24, lw, 20);
+      var ly = C.CORE_Y - R * 0.94 - 10; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillText(label, C.CORE_X + 1, ly + 1);
+      ctx.fillStyle = broken ? '#ff9a80' : (hpRatio < 0.3 ? '#ffb09e' : '#ffd9c9');
       ctx.fillText(label, C.CORE_X, ly);
     }
-    // 罩破：残片弧段 + 警示字
     if (broken && nb > 0.05) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(' + rgb + ',0.28)';
-      ctx.lineWidth = 2.4;
-      ctx.setLineDash([26, 34]);
-      ctx.lineDashOffset = t * 18;
-      ctx.beginPath();
-      ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+      ctx.save(); ctx.strokeStyle = 'rgba(' + rgb + ',0.28)'; ctx.lineWidth = 2.4;
+      ctx.setLineDash([26, 34]); ctx.lineDashOffset = t * 18;
+      ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.restore();
     }
   },
-
 
   // v10.4 环状城墙绘制：以诡火为圆心的整环（12 段垛口），等级越高墙越厚越高
   drawRingWall: function (ctx, state) {
@@ -1353,7 +1276,7 @@ DL.Base = {
         ctx.moveTo(b.x, b.y - 33 + bob); ctx.lineTo(b.x + 5.5, b.y - 24 + bob);
         ctx.lineTo(b.x, b.y - 15 + bob); ctx.lineTo(b.x - 5.5, b.y - 24 + bob);
         ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#8fd4ff';
+        ctx.fillStyle = '#ff8a7a';
         ctx.beginPath(); ctx.arc(b.x, b.y - 24 + bob, 2.6, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(168,220,255,' + (0.5 + nb * 0.4) + ')'; ctx.lineWidth = 1.6;
         ctx.beginPath();

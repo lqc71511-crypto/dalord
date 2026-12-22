@@ -12,13 +12,14 @@ DL.Map = {
     // 种子随机：同种子+天数 → 同布局（可复现）；构成/富集点每日变化
     var rng = DL.makeRng(state.worldSeed ^ Math.imul(state.day || 1, 2654435761));
     // v8 大地图：资源点数量随地图面积增加（原 10 → 22），散布荒原各处
+    // v13 物资箱珍贵化：不再满大街，每天至多 1 只前人遗箱且只刷远荒
     var defs = ['tree','tree','tree','tree','tree','tree','stone','stone','stone','stone','stone',
-                'crate','crate','crate','crate','tree','tree','stone','crate','tree','stone','crate'];
+                'tree','tree','stone','tree','stone','tree','stone'];
     var extra = rng();
-    if (extra < 0.3) defs.push('crate');
-    else if (extra < 0.55) defs.push('tree');
-    else if (extra < 0.75) defs.push('stone');
-    if ((state.campTier || 1) >= 3) defs.push(rng() < 0.5 ? 'tree' : 'crate'); // 村落起多一处资源
+    if (extra < 0.4) defs.push('crate');
+    else if (extra < 0.7) defs.push('tree');
+    else defs.push('stone');
+    if ((state.campTier || 1) >= 3) defs.push(rng() < 0.5 ? 'tree' : 'stone');
     if ((state.campTier || 1) >= 5) defs.push('stone');
 
     // 罩外下界随营地等级同步：护罩长大了资源必须跟着往外让，
@@ -34,7 +35,8 @@ DL.Map = {
       var type = defs[i], x = 0, y = 0, ok = false;
       for (var t = 0; t < 80 && !ok; t++) {
         var a = rng() * Math.PI * 2;
-        var d = minD + rng() * (maxD - minD);
+        var dLo = type === 'crate' ? Math.max(minD, 1050) : minD;
+        var d = dLo + rng() * Math.max(60, maxD - dLo);
         x = C.CORE_X + Math.cos(a) * d;
         y = C.CORE_Y + Math.sin(a) * d * 0.72;
         if (x < 52 || x > C.WORLD_W - 52 || y < 52 || y > C.WORLD_H - 52) continue;
@@ -57,8 +59,13 @@ DL.Map = {
       var amount = Math.max(3, Math.round(
         C.NODES[type].amount * dayDecay * farBonus * (rich ? 1.75 : (0.85 + rng() * 0.4))
       ));
+      var rarity = null;
+      if (type === 'crate') { // DeepSeek稀有度 70/25/5，开3次耗尽
+        var rr = rng(); rarity = rr < 0.70 ? 'common' : (rr < 0.95 ? 'rare' : 'epic');
+        amount = 3;
+      }
       state.nodes.push({
-        type: type, x: x, y: y, rich: rich,
+        type: type, x: x, y: y, rich: rich, rarity: rarity,
         remain: amount, max: amount, cd: 0, pulse: 0
       });
     }
@@ -74,7 +81,8 @@ DL.Map = {
     var shieldR = DL.Base.shieldRadius(state);
     var minD = shieldR + 150;
     var maxD = C.SITE_MAX_D || 2180;   // v8 大地图：探索点散布到荒原深处
-    var kinds = ['ruin', 'refugees', 'lair', 'caravan'];
+    var kinds = ['ruin', 'abandoned', 'refugees', 'chest', 'lair', 'caravan', 'faction'];
+    var off = (state.day || 1) % kinds.length; kinds = kinds.slice(off).concat(kinds.slice(0, off));
     var count = (C.SITE_COUNT || 4) + (state.campTier >= 3 ? 1 : 0) + (state.campTier >= 5 ? 1 : 0);
     state.sites = [];
     for (var i = 0; i < count; i++) {
@@ -208,7 +216,7 @@ DL.Map = {
     }
     // 庇护罩范围
     var shieldR = DL.Base.shieldRadius(state);
-    ctx.strokeStyle = 'rgba(120,190,255,0.55)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,72,58,0.75)'; // v13 原著红罩 ctx.lineWidth = 1;
     ctx.beginPath(); ctx.ellipse(C.CORE_X * sx, C.CORE_Y * sy, shieldR * sx, shieldR * sy, 0, 0, Math.PI * 2); ctx.stroke();
     // 资源点
     if (state.nodes) for (var i = 0; i < state.nodes.length; i++) {
@@ -271,7 +279,8 @@ DL.Map = {
     var nb = state.nightBlend || 0;
     for (var i = 0; i < state.decor.length; i++) {
       var d = state.decor[i];
-      ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.s, d.s);
+      ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.s, d.s * 0.82); // 装饰压扁贴地
+      ctx.globalAlpha = 0.58; // 装饰低透明无环，与可采集分开
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.ellipse(3, 7, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
       if (d.kind === 'deadtree') {
@@ -287,7 +296,7 @@ DL.Map = {
         ctx.moveTo(-13, -27); ctx.lineTo(-20, -30);
         ctx.moveTo(11, -33); ctx.lineTo(19, -34);
         ctx.stroke(); ctx.lineCap = 'butt';
-        ctx.fillStyle = 'rgba(226,234,240,' + (0.55 - nb * 0.2) + ')';
+        ctx.fillStyle = 'rgba(226,234,240,' + (0.22 - nb * 0.2) + ')';
         ctx.beginPath(); ctx.ellipse(-2, 7, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
       } else if (d.kind === 'rock') {
         var rg = ctx.createLinearGradient(-18, -16, 18, 10);
@@ -428,20 +437,21 @@ DL.Map = {
         n.pulse = 0.3;
         anyGather = true;
         if (n.cd <= 0) {
-          n.cd = (C.NODES[n.type].tick || C.GATHER_TICK) / buffs.gatherMul / DL.weatherMods(state).gather / (1 + DL.Base.countType(state, 'warehouse') * 0.08);
+          n.cd = ((n.type === 'crate' ? 1.15 : C.NODES[n.type].tick) || C.GATHER_TICK) / buffs.gatherMul / DL.weatherMods(state).gather / (1 + DL.Base.countType(state, 'warehouse') * 0.08);
           n.remain -= 1;
           // 入账：物资箱轮流开出木材/石料/诡石，其余按配置 res 字段
           var resField = C.NODES[n.type].res;
           var resName = C.NODES[n.type].name;
           if (resField === 'mixed') {
-            // 原著纲领：诡石只靠杀诡掉落，物资箱只出木/石
-            var cycle = [['wood', '木材', '#6fbf7f'], ['wood', '木材', '#6fbf7f'],
-              ['stone', '石料', '#9fb0c6'], ['stone', '石料', '#9fb0c6']];
-            var got = cycle[(n.max - n.remain - 1) % 4];
-            resField = got[0]; resName = got[1];
-            state[resField] += 1;
-            this.addFloat(state, n.x, n.y - 24, '+1 ' + resName, got[2], 'res-' + resField);
-            DL.UI.flashResource(state, resField === 'wood' ? 'tree' : resField);
+            // v13 遗箱按稀有度整包开（70/25/5），共3开耗尽；诡石仍只靠杀诡
+            var bundle = n.rarity === 'epic' ? { wood: 26, stone: 22, food: 18 }
+              : n.rarity === 'rare' ? { wood: 16, stone: 13, food: 10 } : { wood: 9, stone: 7, food: 5 };
+            state.wood += bundle.wood; state.stone += bundle.stone; state.food = (state.food || 0) + bundle.food;
+            var rname = n.rarity === 'epic' ? '史诗遗箱' : n.rarity === 'rare' ? '稀有遗箱' : '前人遗箱';
+            this.addFloat(state, n.x, n.y - 30, rname + ' 木+' + bundle.wood + ' 石+' + bundle.stone + ' 粮+' + bundle.food, '#ffd058', 'res-wood');
+            if (n.rarity === 'epic' && n.remain <= 0) { state.treasure = (state.treasure || 0) + 1;
+              this.addFloat(state, n.x, n.y - 48, '异宝·天材地宝 +1', '#ff8a7a', 'res-scrap'); }
+            DL.UI.flashResource(state, 'tree');
           } else {
             state[resField] += 1;
             this.addFloat(state, n.x, n.y - 24, '+1 ' + resName, C.NODES[n.type].color, 'res-' + resField);
@@ -2209,44 +2219,98 @@ DL.Map = {
 
   // 资源点绘制：世界物件 + 采集进度环
   // v7 绘制荒原探索点：AI 补给营地 sprite + 类型图标 + 未探索脉冲光环
+  // v13 探索点各画各的：遗迹残柱/废站冷盆/宝箱铁箍/外寨黑旗/流民帐/诡巢/商队车，不再共用补给营地贴图
   drawSites: function (ctx, state) {
     if (!state.sites) return;
     var C = DL.CONFIG, t = state.time || 0;
-    var depot = (DL.Assets && DL.Assets.img && DL.Assets.img.sp_depot);
     for (var i = 0; i < state.sites.length; i++) {
-      var s = state.sites[i];
-      if (s.done) continue;                       // 已探索的不画（或画灰，这里直接隐去）
-      var cfg = C.SITES[s.type];
-      ctx.save();
-      // 脉冲光环（引导玩家注意，冷色系）
-      var pulse = 0.55 + 0.45 * Math.sin(t * 2 + s.pulse);
-      ctx.strokeStyle = cfg.color;
-      ctx.globalAlpha = 0.18 + pulse * 0.30;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 30 + pulse * 8, 14 + pulse * 4, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 22, 10, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 1;
-      // 补给营地 sprite 作底
-      if (depot && depot.naturalWidth > 0 && ctx.drawImage) {
-        ctx.drawImage(depot, s.x - 34, s.y - 52, 68, 62);
-      } else {
-        ctx.fillStyle = 'rgba(40,48,60,0.9)';
-        ctx.beginPath(); ctx.ellipse(s.x, s.y, 26, 16, 0, 0, Math.PI * 2); ctx.fill();
+      var s = state.sites[i], cfg = C.SITES[s.type];
+      ctx.save(); ctx.translate(s.x, s.y); ctx.scale(1.35, 1.35); // 探索点放大
+      if (s.done) ctx.globalAlpha = 0.38; // 已探索留灰迹，不凭空消失
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath(); ctx.ellipse(2, 12, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+      if (!s.done) { // 脚下光环（探索点专属，装饰物没有）
+        var pulse = 0.55 + 0.45 * Math.sin(t * 2 + s.pulse);
+        ctx.strokeStyle = cfg.color; ctx.globalAlpha = 0.20 + pulse * 0.28; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, 10, 34 + pulse * 6, 13 + pulse * 3, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
       }
-      // 类型图标徽章（悬浮在营地上方）
-      var by = s.y - 58 - Math.sin(t * 2.4 + s.pulse) * 3;
-      ctx.fillStyle = cfg.color;
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath(); ctx.arc(s.x, by, 12, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#101820';
-      ctx.font = 'bold 13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(cfg.icon, s.x, by);
+      if (s.type === 'ruin') { // 残柱+断梁+碎砖
+        ctx.fillStyle = '#6a6258'; ctx.fillRect(-24, -34, 9, 44); ctx.fillRect(14, -24, 9, 34);
+        ctx.fillStyle = '#7d7466'; ctx.fillRect(-27, -39, 15, 6); ctx.fillRect(11, -29, 15, 6);
+        ctx.save(); ctx.translate(-2, -30); ctx.rotate(0.5); ctx.fillRect(-16, -3, 32, 6); ctx.restore();
+        ctx.fillStyle = '#575046';
+        [[-16,8],[2,10],[18,7],[-4,4]].forEach(function(b){ctx.fillRect(b[0],b[1],9,5);});
+      } else if (s.type === 'abandoned') { // 残墙+冷火盆+破旗
+        ctx.fillStyle = '#5d5648'; ctx.fillRect(-30, -18, 34, 26); ctx.fillRect(10, -10, 20, 18);
+        ctx.strokeStyle = 'rgba(20,16,12,0.7)'; ctx.lineWidth = 1;
+        for (var rb=0;rb<3;rb++){ctx.beginPath();ctx.moveTo(-30,-10+rb*8);ctx.lineTo(4,-10+rb*8);ctx.stroke();}
+        ctx.fillStyle = '#39424a'; ctx.beginPath(); ctx.ellipse(16, 2, 11, 4.5, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(150,160,168,0.6)'; ctx.beginPath(); ctx.ellipse(16, 1, 7, 2.6, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#3a2e22'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(-22, 8); ctx.lineTo(-22, -38); ctx.stroke();
+        ctx.fillStyle = 'rgba(122,40,34,0.85)';
+        ctx.beginPath(); ctx.moveTo(-22,-38); ctx.lineTo(-6,-33); ctx.lineTo(-22,-27); ctx.closePath(); ctx.fill();
+      } else if (s.type === 'chest') { // 铁箍宝箱+金光
+        ctx.save(); ctx.globalCompositeOperation='lighter';
+        var cg=ctx.createRadialGradient(0,-6,0,0,-6,40);
+        cg.addColorStop(0,'rgba(255,208,88,0.35)'); cg.addColorStop(1,'rgba(255,208,88,0)');
+        ctx.fillStyle=cg; ctx.fillRect(-40,-46,80,80); ctx.restore();
+        ctx.fillStyle = '#5a3d22'; ctx.fillRect(-18, -12, 36, 22);
+        ctx.fillStyle = '#6e4c2a'; ctx.beginPath(); ctx.ellipse(0, -12, 18, 8, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#333943'; ctx.fillRect(-13,-19,4,29); ctx.fillRect(9,-19,4,29); ctx.fillRect(-18,-13,36,3.4);
+        ctx.fillStyle = '#e8b45a'; ctx.fillRect(-3.4,-14,6.8,9);
+        ctx.fillStyle = '#7a5a20'; ctx.beginPath(); ctx.arc(0,-9.5,1.8,0,Math.PI*2); ctx.fill();
+      } else if (s.type === 'faction') { // 外寨：木栅+黑旗+哨塔，墙血条
+        ctx.fillStyle = '#4a3826';
+        for (var fp=-4;fp<=4;fp++){ ctx.beginPath(); ctx.moveTo(fp*7-3,10); ctx.lineTo(fp*7,-16-Math.abs(fp)); ctx.lineTo(fp*7+3,10); ctx.closePath(); ctx.fill(); }
+        ctx.fillStyle = '#5d4630'; ctx.fillRect(-30,-4,60,5);
+        ctx.strokeStyle = '#2e2118'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0,8); ctx.lineTo(0,-46); ctx.stroke();
+        ctx.fillStyle = '#1c1f26';
+        ctx.beginPath(); ctx.moveTo(0,-46); ctx.lineTo(24,-40+Math.sin(t*4)*2); ctx.lineTo(0,-33); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e85a4e'; ctx.font='bold 11px serif'; ctx.textAlign='center'; ctx.fillText('王',10,-37);
+        if (!s.done && s.wallHp != null) {
+          ctx.fillStyle='rgba(0,0,0,0.65)'; ctx.fillRect(-26,-58,52,6);
+          ctx.fillStyle='#e85a4e'; ctx.fillRect(-25,-57,50*Math.max(0,s.wallHp/400),4);
+        }
+      } else if (s.type === 'refugees') {
+        ctx.fillStyle = '#7a6a4e'; ctx.beginPath(); ctx.moveTo(-24,10); ctx.lineTo(0,-22); ctx.lineTo(24,10); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#5d5040'; ctx.beginPath(); ctx.moveTo(-7,10); ctx.lineTo(0,-8); ctx.lineTo(7,10); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,157,59,0.9)'; ctx.beginPath(); ctx.arc(18,4,3.4,0,Math.PI*2); ctx.fill();
+      } else if (s.type === 'lair') {
+        ctx.fillStyle = '#2c222e'; ctx.beginPath(); ctx.ellipse(0,2,26,15,0,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#17121c'; ctx.beginPath(); ctx.ellipse(0,0,14,8.5,0,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,60,50,0.9)';
+        ctx.beginPath(); ctx.arc(-4,-2,1.8,0,Math.PI*2); ctx.arc(4,-2,1.8,0,Math.PI*2); ctx.fill();
+        ctx.strokeStyle='rgba(90,60,90,0.8)'; ctx.lineWidth=2;
+        for(var tn=0;tn<5;tn++){ctx.beginPath();ctx.moveTo(-20+tn*10,10);ctx.quadraticCurveTo(-16+tn*10,-4,-12+tn*10,-12);ctx.stroke();}
+      } else { // caravan 木车+货包
+        ctx.fillStyle = '#6b4a2f'; ctx.fillRect(-22,-10,42,16);
+        ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.ellipse(-6,-14,13,8,0,Math.PI,0); ctx.fill();
+        ctx.fillStyle = '#a89468'; ctx.beginPath(); ctx.ellipse(11,-13,8,6,0.3,0,Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#3d2c1a'; ctx.lineWidth=2.6;
+        [-14,12].forEach(function(wx){ctx.beginPath();ctx.arc(wx,9,6.5,0,Math.PI*2);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(wx-6,9);ctx.lineTo(wx+6,9);ctx.moveTo(wx,3);ctx.lineTo(wx,15);ctx.stroke();});
+      }
+      // 探索进度条（搜刮/攻寨进行中）
+      if (state.exploring && state.exploring.site === s) {
+        var pr = Math.min(1, state.exploring.t / state.exploring.dur);
+        ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(-26,-66,52,7);
+        ctx.fillStyle=cfg.color; ctx.fillRect(-25,-65,50*pr,5);
+      }
+      // 名称牌
+      ctx.globalAlpha = s.done ? 0.55 : 1;
+      var label = cfg.name + (s.done ? ' · 已探索' : '');
+      ctx.font = '700 12px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      var tw = ctx.measureText ? ctx.measureText(label).width + 16 : 90;
+      ctx.fillStyle = 'rgba(17,26,31,0.92)'; ctx.fillRect(-tw/2, 18, tw, 18);
+      ctx.strokeStyle = cfg.color; ctx.lineWidth = 1; ctx.strokeRect(-tw/2, 18, tw, 18);
+      ctx.fillStyle = '#e7eef2'; ctx.fillText(label, 0, 27);
       ctx.restore();
     }
   },
 
-  // v11 站点：未点燃 = 冷石火盆（走近点燃揭图）；已点燃 = 诡火小罩。无传送。
   drawStations: function (ctx, state) {
     var C = DL.CONFIG, t = state.time || 0, list = C.STATIONS || [];
     var lit = state.stations || {};
@@ -2332,7 +2396,7 @@ DL.Map = {
 
       if (n.type === 'tree') {
         // 雪松：粗树干树皮纹+根 + 三层针叶簇（笔触）+ 积雪
-        ctx.fillStyle = 'rgba(210,220,230,0.35)';
+        ctx.fillStyle = 'rgba(210,220,230,0.16)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 9, 17, 5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#3b2c1e';
         ctx.beginPath();
@@ -2534,25 +2598,32 @@ DL.Map = {
         ctx.restore();
       }
 
-      // 采集进度环（剩余量）
+      // v13 脚环椭圆（贴地，不再套头大圆圈）：金色=可采集，弧长=剩余量
       var ratio = n.remain / n.max;
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(n.x, n.y, 21, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(n.x, n.y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); ctx.stroke();
+      ctx.strokeStyle = 'rgba(232,195,116,0.45)'; ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 22, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffd058'; ctx.lineWidth = 4.2; ctx.shadowColor = 'rgba(255,208,88,0.85)'; ctx.shadowBlur = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 22, 7.5, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio); ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.shadowBlur = 0;
+      // 工具标：玩家靠近时头顶浮斧/镐/箱标，明确可交互
+      var nearP = state.player && Math.hypot(state.player.x - n.x, state.player.y - n.y) < 190;
+      if (n.remain > 0) { // 资源图标常显
+        var tool = n.type === 'tree' ? '🪓' : (n.type === 'stone' ? '⛏' : '🔑');
+        ctx.font = '16px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(tool, n.x + 20, n.y - 26 + Math.sin((state.time||0) * 3 + n.x) * 2.5);
+      }
       // 玩家采集时的高亮脉冲
       if (n.pulse > 0) {
         ctx.strokeStyle = 'rgba(255,220,150,' + (n.pulse * 1.8) + ')';
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(n.x, n.y, 25 + (0.3 - n.pulse) * 20, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 26 + (0.3 - n.pulse) * 20, 9 + (0.3 - n.pulse) * 7, 0, 0, Math.PI * 2); ctx.stroke();
       }
 
-      // 物资名称 + 剩余量标签（点之前就知道采什么、还剩多少）
+      if (!nearP && !n.rich && n.type !== 'crate') continue; // 远处不挂标签，画面干净
+      // 物资名称 + 剩余量标签
       ctx.font = '600 10px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
-      var label = (n.rich ? '富集·' : '') + C.NODES[n.type].name + ' ×' + n.remain;
+      var label = n.type === 'crate' ? ((n.rarity === 'epic' ? '史诗·' : n.rarity === 'rare' ? '稀有·' : '') + '前人遗箱 · 剩' + n.remain + '开') : ((n.rich ? '富集·' : '') + C.NODES[n.type].name + ' ×' + n.remain);
       var tw = ctx.measureText ? ctx.measureText(label).width : 44;
       ctx.fillStyle = 'rgba(5,8,14,0.62)';
       ctx.beginPath();

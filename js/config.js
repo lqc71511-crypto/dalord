@@ -36,18 +36,34 @@ DL.CONFIG = {
     tree:  { name: '木材',   amount: 13, color: '#6fbf7f', res: 'wood', tick: 0.20 },
     stone: { name: '石料',   amount: 14, color: '#9fb0c6', res: 'stone', tick: 0.24 },
     scrap: { name: '诡石',   amount: 10, color: '#ff5a4e', res: 'scrap', tick: 0.2 }, // 白天不再刷诡石点：杀诡掉落拾取
-    crate: { name: '物资箱', amount: 11, color: '#e8b45a', res: 'mixed', tick: 0.22 }
+    crate: { name: '前人遗箱', amount: 30, color: '#e8b45a', res: 'mixed', tick: 0.30 } // v13 稀有：每天至多1只、只在远荒，量大才珍贵
   },
 
   // v7 荒原探索点：白天走去探索，触发事件拿资源/招募/剧情，是核心玩法钩子。
   // 每天黎明随资源点一起刷新，分布在罩外远处；走近点击即花费游戏时间探索。
   SITES: {
-    ruin:   { name: '荒原遗迹', icon: '遗', color: '#b9a6e8', costMin: 45, desc: '倒塌的古驿站，也许还留着前人的东西。' },
-    refugees:{ name: '流民营地', icon: '民', color: '#8fd6a8', costMin: 40, desc: '火光引来的流民，或许能说服他们加入。' },
-    lair:   { name: '诡物巢穴', icon: '巢', color: '#e87a7a', costMin: 55, desc: '黑雾汇聚之地，清剿可得大量诡石，但有风险。' },
-    caravan:{ name: '荒原商队', icon: '商', color: '#e8c07a', costMin: 35, desc: '往来的行商，能换到稀缺物资。' }
+    ruin:   { name: '荒原遗迹', icon: '遗', color: '#b9a6e8', costMin: 45, channelSec: 5, foodCost: 2, desc: '倒塌的古驿站，也许还留着前人的东西。' },
+    refugees:{ name: '流民营地', icon: '民', color: '#8fd6a8', costMin: 40, channelSec: 4, foodCost: 0, desc: '火光引来的流民，或许能说服他们加入。' },
+    lair:   { name: '诡物巢穴', icon: '巢', color: '#e87a7a', costMin: 55, channelSec: 6, foodCost: 3, desc: '黑雾汇聚之地，清剿可得大量诡石，但有风险。' },
+    caravan:{ name: '荒原商队', icon: '商', color: '#e8c07a', costMin: 35, channelSec: 4, foodCost: 1, desc: '往来的行商，能换到稀缺物资。' },
+    // v13 探索扩容：遗迹/废弃站点花时间搜刮，宝箱/异宝/蓝图掉落；势力可攻打
+    abandoned:{ name: '废弃站点', icon: '站', color: '#c2a472', costMin: 60, channelSec: 6, foodCost: 3, desc: '冷火盆与残墙，前人撤走时没带走的东西还在。' },
+    chest:  { name: '荒原宝箱', icon: '宝', color: '#ffd058', costMin: 40, channelSec: 5, foodCost: 2, desc: '半埋在冻土里的铁箍宝箱，锁已锈死，撬开要花时间。' },
+    faction:{ name: '丘壑王家站·外寨', icon: '寨', color: '#e85a4e', costMin: 70, channelSec: 8, desc: '王家外寨城墙400、守军驻守。攻下粮仓与图卷归你，不直接掉诡石，夜里会有诡潮报复。', wallHp: 400, foodCost: 6 }
   },
-  SITE_COUNT: 4,             // 每天刷新的探索点数量（随营地等级+1）
+  // v13 掉落池：蓝图（永久增益/解锁）与异宝（种子/天材地宝），诡石仍只从击杀来
+  DROP_BLUEPRINTS: [
+    { id: 'bp_tower', name: '箭塔蓝图·连发机括', desc: '全箭塔伤害 +10%' },
+    { id: 'bp_wall', name: '城墙蓝图·荆棘桩', desc: '庇护罩上限 +40' },
+    { id: 'bp_farm', name: '农田蓝图·引水渠', desc: '农田黎明产粮 +4/座' },
+    { id: 'bp_cannon', name: '玄武炮塔蓝图', desc: '解锁后期建筑「玄武炮塔」' }
+  ],
+  DROP_TREASURES: [
+    { id: 'monkeyshroom', name: '猴头菇种子', desc: '农田异宝' },
+    { id: 'wormseed', name: '肉诡子母种', desc: '农田异宝' },
+    { id: 'treasure', name: '天材地宝·诡草', desc: '诡火升7级材料' }
+  ],
+  SITE_COUNT: 5,             // 每天刷新的探索点数量（随营地等级+1）
 
   // v7 章节任务链：跟着原著《我在永夜打造庇护所》一步步推进，给玩家明确目标。
   // 每完成一步推进下一步，形成"探索→建设→守夜"的核心循环驱动。
