@@ -585,7 +585,7 @@ DL.Game = {
       freeBuild: !!s.freeBuild,
       buildings: s.buildings.map(function (b) { return { type: b.type, slot: b.slot, x: Math.round(b.x), y: Math.round(b.y), hp: Math.ceil(b.hp), level: b.level || 1, targetMode: b.targetMode || 'near', wallSeg: (typeof b.wallSeg === 'number' ? b.wallSeg : null), constructing: !!b.constructing, buildLeft: b.buildLeft || 0, buildTotal: b.buildTotal || 0 }; }),
       // v9 蓝图 / 站点传送进度
-      blueprints: s.blueprints || {}, blueprintsOwned: s.blueprintsOwned || [], factionsDefeated: s.factionsDefeated || 0, factionAnger: s.factionAnger || 0, auctionDay: s._auctionDay || 0, stations: s.stations || {}, currentStation: s.currentStation || 's71', scout: s.scout || null, mount: s.mount || 'walk', seeds: s.seeds || {},
+      blueprints: s.blueprints || {}, blueprintsOwned: s.blueprintsOwned || [], factionsDefeated: s.factionsDefeated || 0, factionAnger: s.factionAnger || 0, auctionDay: s._auctionDay || 0, auctionUnlocked: !!s.auctionUnlocked, stations: s.stations || {}, currentStation: s.currentStation || 's71', scout: s.scout || null, mount: s.mount || 'walk', seeds: s.seeds || {},
       blessingPending: !!s.blessingPending,
       worldSeed: s.worldSeed, campTier: s.campTier || 1, codex: s.codex || {},
       fireLv: s.fireLv || 1, wallLv: s.wallLv || 0, wallHp: Math.ceil(s.wallHp || 0),
@@ -671,7 +671,7 @@ DL.Game = {
     s.chapter = d.chapter || 0;
     s.explored = d.explored || 0;
     s.popBonus = d.popBonus || 0;
-    s.blueprints = d.blueprints || {}; s.blueprintsOwned = d.blueprintsOwned || []; if (s.blueprintsOwned.indexOf('bp_tower') >= 0 && !(s.towerDmgBonus >= 0.10)) s.towerDmgBonus = (s.towerDmgBonus || 0) + 0.10; s.factionsDefeated = d.factionsDefeated || 0; s.factionAnger = d.factionAnger || 0; s._auctionDay = d.auctionDay || 0;
+    s.blueprints = d.blueprints || {}; s.blueprintsOwned = d.blueprintsOwned || []; if (s.blueprintsOwned.indexOf('bp_tower') >= 0 && !(s.towerDmgBonus >= 0.10)) s.towerDmgBonus = (s.towerDmgBonus || 0) + 0.10; s.factionsDefeated = d.factionsDefeated || 0; s.factionAnger = d.factionAnger || 0; s._auctionDay = d.auctionDay || 0; s.auctionUnlocked = !!d.auctionUnlocked || !!(s.stations||{}).market;
     s.stations = d.stations || {};
     s.currentStation = d.currentStation || 's71';
     // v11 存档迁移：旧档靠传送到过的站点视为已点燃；71号站恒亮
@@ -1071,6 +1071,7 @@ DL.Game = {
     }
     s.scrap -= cost;
     s.stations[st.id] = 1;
+    if (st.id === 'market' && !s.auctionUnlocked) { s.auctionUnlocked = true; DL.UI.toast(s, '剧情解锁 · 江北主城拍卖会（每7天大拍，自愿参加）'); }
     s.currentStation = st.id;
     DL.Audio.click();
     DL.Map.addFloat(s, st.x, st.y - 54, '诡火点燃 · ' + st.name, '#ffcf70');
@@ -1859,7 +1860,7 @@ DL.Game = {
   maybeShowAuction: function () {
     var s = this.state, self = this;
     if (!s || s.eventOpen || s.phase !== 'day') return false;
-    if (!(s.stations || {}).market) return false;
+    if (!(s.stations || {}).market || !s.auctionUnlocked) return false; // 剧情解锁：点燃江北坊市后开启
     if (s.day % 7 !== 0 || s._auctionDay === s.day) return false;
     s._auctionDay = s.day; s.eventOpen = true;
     var lots = [
@@ -1883,8 +1884,16 @@ DL.Game = {
     });
     opts.push({ label: '只看不拍', sub: '江北主城的热闹，看看也好', cls: 'ghost',
       onClick: function () { DL.Audio.click(); self.closeEvent(); } });
-    DL.UI.showEvent({ img: '', name: '江北拍卖会', role: '江北主城 · 坊市大拍',
-      bg: '江北主城灯火通明，各站站长云集——荒原孤站与主城繁华天壤之别。',
+    var leak = '';
+    if (Math.random() < 0.3) { // NPC 偶尔漏口风：宝物位置/小道消息
+      var tips = ['邻座散人领主压低声音：「荒原深处有前人遗箱，史诗箱底藏异宝。」',
+        '坊市伙计漏口风：「废弃站点搜刮前带够粮，图卷就压在冷火盆下。」',
+        '王家管事冷笑：「外寨粮仓堆满了——就看谁敢来取。」',
+        '老站长提醒：「拍卖图卷别上头，诡火升级才是命根子。」'];
+      leak = tips[Math.floor(Math.random() * tips.length)];
+    }
+    DL.UI.showEvent({ img: '', name: '江北拍卖会', role: '江北主城 · 坊市大拍（自愿参加）',
+      bg: '江北主城灯火通明，各站站长云集——荒原孤站与主城繁华天壤之别。' + (leak ? ' ' + leak : ''),
       quote: '「诡石开道，价高者得。」' }, '拍卖会 · 三件拍品', '诡石竞价，落槌即得', opts);
     return true;
   },
