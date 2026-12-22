@@ -1138,7 +1138,7 @@ DL.Game = {
       // 构建失败时清理可能已创建的半初始化状态，允许下次重试
       try { DL.Camp3D.exit(); } catch (e2) {}
       DL.Camp3D.built = false;
-      DL.UI.toast(s, '3D 营地未能启动（' + (e && e.message ? e.message : '渲染异常') + '），请把画质调到「流畅」后再试');
+      DL.UI.toast(s, '3D 营地未能启动（' + (e && e.message ? e.message : '渲染异常') + '），再点一次「入城走走」重试');
       return false;
     }
     s.view = '3d';

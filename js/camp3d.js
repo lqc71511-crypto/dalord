@@ -20,9 +20,15 @@ DL.Camp3D = {
   // 是否可用（Three.js 加载成功且 WebGL 可用）
   available: function () {
     if (typeof THREE === 'undefined') return false;
+    if (this._availCache !== undefined) return this._availCache;
     try {
       var c = document.createElement('canvas');
-      return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+      var gl = window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl'));
+      this._availCache = !!gl;
+      // 探测用的上下文必须释放：iOS WebGL 上下文数量有限，每次入城漏一个
+      // 会把真正的渲染器挤到建不出来（且切画质无效）。
+      if (gl) { var ext = gl.getExtension && gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
+      return this._availCache;
     } catch (e) { return false; }
   },
 
@@ -62,10 +68,16 @@ DL.Camp3D = {
     this.pos = { x: 4.6, z: 15.2 };   // 南门内侧偏东，避开正南槽位建筑
     this.yaw = 0.29;               // 面向篝火（祭坛在营地中央）
     this.pitch = -0.04;
-    this.syncBuildings(state);
-    this._syncDome(state);
-    this._syncPopulation(state);
-    this.resize();
+    try {
+      this.syncBuildings(state);
+      this._syncDome(state);
+      this._syncPopulation(state);
+      this.resize();
+    } catch (e) {
+      // 同步阶段失败也不能锁死：清签名+标志，下次点击从头重试
+      this.active = false; this._sig = '';
+      throw e;
+    }
     return true;
   },
 
@@ -379,6 +391,7 @@ DL.Camp3D = {
   },
   // 从色图亮度用 Sobel 差分生成切线空间法线贴图（终极画质：真实法线 > 弱 bump）
   _normalFromCanvas: function (src, strength) {
+    if (!src || !src.getContext || !src.width) return null;
     var w = src.width, h = src.height;
     var sctx = src.getContext('2d');
     var data;
@@ -412,7 +425,12 @@ DL.Camp3D = {
   },
   _normalTex: function (kind) {
     if (this._normalCache[kind]) return this._normalCache[kind];
-    var nt = this._normalFromCanvas(this._texCache[kind] ? this._procTex(kind) : null, 2.0);
+    // v10.3.1 修入城打不开：_procTex 返回 CanvasTexture，_normalFromCanvas 要的是
+    // canvas 本体（texture.image）；此前传错类型必抛 TypeError，_texMat 全灭、
+    // 3D 场景构建第一步就失败，切画质也救不回来（与画质无关）。
+    var tex = this._procTex(kind);
+    var src = tex && tex.image && tex.image.getContext ? tex.image : null;
+    var nt = src ? this._normalFromCanvas(src, 2.0) : null;
     if (!nt) nt = new THREE.Texture(); // 降级：空法线图
     this._normalCache[kind] = nt;
     return nt;
@@ -479,11 +497,11 @@ DL.Camp3D = {
     }
     // 物理正确光照：光强按距离平方衰减，火光更真实
     if ('physicallyCorrectLights' in this.renderer) this.renderer.physicallyCorrectLights = false; // 关闭以保留原美术光强，靠补光增强
-    this._setupPostFX(q);   // 终极画质：UnrealBloom 辉光后处理（失败自动降级到直出）
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1220);          // 墨夜蓝
     this.scene.fog = new THREE.FogExp2(0x141c2a, 0.016);
     this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 300);
+    this._setupPostFX(q);   // 辉光后处理必须在 scene/camera 建好后（此前顺序反了，RenderPass 拿到 undefined）
 
     // 灯光：冷月光 + 篝火暖光（唯一暖光源）
     this.scene.add(new THREE.HemisphereLight(0x8fa8c8, 0x2a2118, 0.85)); // 天光蓝/地光褐
@@ -2909,7 +2927,7 @@ DL.Camp3D = {
     this._slotTotal = DL.slotCount(state);
     var sig = this.buildingSignature(state);
     if (sig === this._sig) { this._syncDome(state); return; }
-    this._sig = sig;
+    // 签名在重建成功后才写入：中途抛错时下次重试会真正重建，不会被误判已同步
     // 重建前释放旧模型几何并剔除其旋转晶核引用（旧版只摘除不释放，
     // _crystals 无限增长且几何泄漏）；缓存材质/贴图保留复用
     while (this._buildGroup.children.length) {
@@ -2951,6 +2969,7 @@ DL.Camp3D = {
       if (b.type === 'gen') this._buildGroup.add(this._fireVein(p.x, p.z));
     }
     this._subdivide(this._buildGroup);   // 终极画质：新建建筑同样细分
+    this._sig = sig;
     this._syncDome(state);
   },
 

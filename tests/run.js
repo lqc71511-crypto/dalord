@@ -786,7 +786,7 @@ try {
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');
-  assert.ok(swSrc10.includes('dalingzhu-v10-3') && swSrc10.includes("'./js/build3d.js'"),
+  assert.ok(swSrc10.includes('dalingzhu-v10-3-1') && swSrc10.includes("'./js/build3d.js'"),
     'v10 SW 应换新缓存并预缓存新模块');
   ['_trapModel','_farmModel','_hutModel','_spikeModel','_watchModel','_altarModel'].forEach(function (fn) {
     assert.ok(campSrc10.includes(fn + ': function'), 'v10 入城 3D 应补齐 ' + fn);
