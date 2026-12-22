@@ -2874,7 +2874,7 @@ DL.Map = {
       ctx.lineCap = 'butt'; ctx.shadowBlur = 0;
       var nearP = state.player && Math.hypot(state.player.x - n.x, state.player.y - n.y) < 190;
       // 采集反馈：无悬浮工具图标，人物挥臂在 characters.js；此处只留砍中碎屑
-      var gatheringThis = state.gathering && state.moveTarget && state.moveTarget.node === n && n.remain > 0;
+      var gatheringThis = state.gatherNode === n && n.remain > 0 && state.player && state.player.state === 'gather'; // node.chop门控：无悬浮斧
       if (gatheringThis && Math.sin((state.time || 0) * 9) > 0.82) {
         ctx.fillStyle = n.type === 'stone' ? 'rgba(190,200,212,0.9)' : 'rgba(150,110,64,0.95)';
         for (var chip = 0; chip < 7; chip++) {

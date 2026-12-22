@@ -794,7 +794,7 @@ DL.Game = {
       coreHp: C.CORE_MAX_HP, coreMax: C.CORE_MAX_HP,
       shieldHp: C.SHIELD_MAX_HP, shieldMax: C.SHIELD_MAX_HP,
       shieldFx: [], shieldFlash: 0, _shieldWarned: false,
-      player: DL.createPlayer(),
+      player: Object.assign(DL.createPlayer(), { state: 'idle', moving: false }),
       nodes: [], sites: [], explored: 0, chapter: 0, popBonus: 0, blueprintsOwned: [], factionsDefeated: 0, factionAnger: 0, exploring: null,
       // v9：蓝图（后期建筑解锁）、已发现站点、当前所在站点
       blueprints: {}, stations: { s71: 1 }, currentStation: 's71', scout: null, mount: 'walk', seeds: {},
@@ -809,7 +809,7 @@ DL.Game = {
       killStreak: 0, streakT: 0, nightMod: null, dawnEvent: null, codex: {}, visitor: null, skillFx: [],
       kills: 0,
       buildSel: null, selBuilding: null,   // 点选查看信息的建筑（或 'core' 祭坛）
-      moveTarget: null,        // 点击移动目标 {x,y,node}；node 非空=赶去采集
+      moveTarget: null, gatherNode: null, // 到点清moveTarget，采集目标单独存
       actionText: '',          // 当前行动与预计消耗时间（HUD 下方常显）
       view: '2d',               // '2d' 领主视角 / '3d' 入城视角
       eventOpen: false, cinematic: false,
@@ -884,8 +884,8 @@ DL.Game = {
   // 停下当前移动/采集（点林夜、点「停下」按钮或 Esc）
   cancelAction: function (notify) {
     var s = this.state;
-    if (!s || !s.moveTarget) return false;
-    s.moveTarget = null; s.actionText = '';
+    if (!s || (!s.moveTarget && !s.gatherNode)) return false;
+    s.moveTarget = null; s.gatherNode = null; s.player.state = 'idle'; s.actionText = '';
     if (notify) { DL.Audio.click(); DL.UI.toast(s, '已停下'); }
     return true;
   },
@@ -1166,7 +1166,7 @@ DL.Game = {
         if (!DL.Map.isRevealed(s, stt.x, stt.y)) continue;
         if (Math.hypot(stt.x - x, stt.y - y) < C.STATION_CLICK_RADIUS) {
           if (Math.hypot(stt.x - s.player.x, stt.y - s.player.y) <= 120) { this.igniteStation(stt); return; }
-          s.moveTarget = { x: stt.x, y: stt.y, station: stt };
+          s.gatherNode = null; s.moveTarget = { x: stt.x, y: stt.y, station: stt };
           this.resumeFollow(); DL.Audio.click();
           DL.UI.toast(s, '前往 ' + stt.name + ' · 靠走路（后期解锁代步工具）');
           this._refreshActionText();
@@ -1213,7 +1213,7 @@ DL.Game = {
     }
     s.selBuilding = null;
     // 点林夜本人 = 停下当前移动/采集
-    if (s.moveTarget && Math.hypot(s.player.x - x, s.player.y - y) < 28) {
+    if ((s.moveTarget || s.gatherNode) && Math.hypot(s.player.x - x, s.player.y - y) < 28) {
       this.cancelAction(true);
       return;
     }
@@ -1228,7 +1228,7 @@ DL.Game = {
         var site = s.sites[si];
         if (site.done) continue;
         if (Math.hypot(site.x - x, site.y - y) < 46) {
-          s.moveTarget = { x: site.x, y: site.y, site: site };
+          s.gatherNode = null; s.moveTarget = { x: site.x, y: site.y, site: site };
           DL.Audio.click();
           this._refreshActionText();
           return;
@@ -1245,7 +1245,7 @@ DL.Game = {
       }
     }
     if (best) {
-      s.moveTarget = { x: best.x, y: best.y, node: best };
+      s.gatherNode = null; s.moveTarget = { x: best.x, y: best.y, node: best };
       var est = this.estimateNodeCost(s, best);
       var name = C.NODES[best.type].name;
       DL.UI.toast(s, '去采集' + name + ' · 赶路约 ' + this._fmtCost(est.travelMin) +
@@ -1255,7 +1255,7 @@ DL.Game = {
       return;
     }
     // 点地面：林夜自动走过去
-    s.moveTarget = {
+    s.gatherNode = null; s.moveTarget = {
       x: Math.max(22, Math.min(C.WORLD_W - 22, x)),
       y: Math.max(22, Math.min(C.WORLD_H - 22, y)),
       node: null
@@ -1266,7 +1266,8 @@ DL.Game = {
   },
   _refreshActionText: function () {
     var s = this.state;
-    if (!s || !s.moveTarget) { if (s) s.actionText = ''; return; }
+    if (!s || (!s.moveTarget && !s.gatherNode)) { if (s) s.actionText = ''; return; }
+    if (s.gatherNode) { var gn=s.gatherNode; if (s.nodes.indexOf(gn)<0||gn.remain<=0){s.gatherNode=null;s.player.state='idle';s.actionText='';return;} var gest=this.estimateNodeCost(s,gn); s.actionText='采集中 · '+DL.CONFIG.NODES[gn.type].name+' 剩 '+gn.remain+' · 还需约 '+this._fmtCost(gest.gatherMin); return; }
     var t = s.moveTarget, p = s.player, C = DL.CONFIG;
     if (t.station) {
       var std = Math.hypot(t.station.x - p.x, t.station.y - p.y);
@@ -2112,19 +2113,19 @@ DL.Game = {
     var s = this.state, p = s.player, C = DL.CONFIG;
     var mountMul = (C.MOUNTS && C.MOUNTS[s.mount || 'walk']) ? C.MOUNTS[s.mount || 'walk'].speedMul : 1;
     var speed = C.PLAYER_SPEED * mountMul * DL.Heroes.buffs(s).moveMul * DL.weatherMods(s).move;
-    var dx = 0, dy = 0, k = this.keys; p.moving = false;
+    var dx = 0, dy = 0, k = this.keys; p.moving = false; if (!s.gatherNode) p.state = 'idle';
     if (k['a'] || k['arrowleft']) dx -= 1;
     if (k['d'] || k['arrowright']) dx += 1;
     if (k['w'] || k['arrowup']) dy -= 1;
     if (k['s'] || k['arrowdown']) dy += 1;
     if (dx || dy) {
       // 键盘手动移动取消点击目标
-      s.moveTarget = null; s.actionText = '';
+      s.moveTarget = null; s.gatherNode = null; s.actionText = '';
       var len = Math.hypot(dx, dy);
       dx /= len; dy /= len;
       p.x += dx * speed * dt;
       p.y += dy * speed * dt;
-      p.faceX = dx; p.faceY = dy; p.moving = true;
+      p.faceX = dx; p.faceY = dy; p.moving = true; p.state = 'walk';
     } else if (s.moveTarget) {
       var t = s.moveTarget;
       if (t.node && (s.nodes.indexOf(t.node) < 0 || t.node.remain <= 0)) {
@@ -2141,22 +2142,23 @@ DL.Game = {
           var step = Math.min(dist - stop, speed * dt);
           p.x += vx / dist * step;
           p.y += vy / dist * step;
-          p.faceX = vx / dist; p.faceY = vy / dist; p.moving = step > 0.01;
+          p.faceX = vx / dist; p.faceY = vy / dist; p.moving = step > 0.01; p.state = p.moving ? 'walk' : 'idle';
         } else if (t.station) {
           // v11 走到站点：点燃诡火揭图（诡石不足则提示）
           var stn = t.station;
-          s.moveTarget = null; s.actionText = '';
+          s.moveTarget = null; p.state='idle'; s.actionText = '';
           this.igniteStation(stn);
         } else if (t.site) {
           // v13 到达探索点：先花时间搜刮/攻寨（频道进度），完成才结算
           var site = t.site;
-          s.moveTarget = null;
+          s.moveTarget = null; p.state='idle';
           this._startExplore(s, site);
         } else if (!t.node) {
           s.moveTarget = null; s.actionText = '';
         } else {
-          // 已到资源旁：面向资源点，采集在 updateGather 里进行
+          // 到点arrive：清moveTarget切gather（动画单一事实源 player.state）
           if (dist > 0.01) { p.faceX = vx / dist; p.faceY = vy / dist; }
+          s.gatherNode = t.node; s.moveTarget = null; p.moving = false; p.state = 'gather';
         }
       }
     }
@@ -2230,7 +2232,7 @@ DL.Game = {
     if (s.phase === 'day') {
       // v10.8 时间不等人：3D 站内走动时钟照走，18:00 自动入夜（转场回 2D 守城）
       s.dayTimer -= dt;
-      if (s.view !== '3d') DL.Map.updateGather(s, dt, s.moveTarget && s.moveTarget.node);
+      if (s.view !== '3d') DL.Map.updateGather(s, dt, s.gatherNode || (s.moveTarget && s.moveTarget.node)); if (s.gatherNode && s.nodes.indexOf(s.gatherNode) < 0) { s.gatherNode = null; s.player.state = 'idle'; }
       this._nightfallWarn(s);
       if (s.dayTimer <= 0) this.beginNight();
     }
