@@ -543,3 +543,18 @@
   DL.Combat._drawBonewing = extrude(drawBonewing);
   DL.Combat._ddStyle = 'darkest-dungeon-v22-3d';
 })();
+/* v25 站立精灵 + v26.1 合并适配 v24.1 直立变换：combat 已做 flip 翻转/人形-90°/体型封顶，
+   精灵不再抵消朝向角（否则躺倒）；人形按 flip 符号转回头朝上，四足抵消 0.84 压扁；
+   高度封顶贴合名牌位（普通≈2.1-2.6r，精英≤3.2r），死亡翻倒由 combat 统一处理。 */
+(function(){var DL=window.DL;if(!DL||!DL.Combat)return;var imgs={},ready={};
+function img(t){if(!imgs[t]&&DL.MonsterSprites&&DL.MonsterSprites[t]){var i=new Image();i.onload=function(){ready[t]=1};i.src=DL.MonsterSprites[t];imgs[t]=i}return imgs[t]}
+var H={walker:2.0,dog:2.1,runner:2.1,dogking:2.9,monkey:2.5,worm:2.4,bride:2.9,brute:2.9,boss:3.2,mist:2.6,splitter:2.6,bonewing:2.7};
+function draw(ctx,e,dead){var t=e.type||'dog';var i=img(t);if(!i||!ready[t])return false;
+ var r=e.r||16;ctx.save();
+ if(e._up)ctx.rotate(Math.PI/2); // 恒+90抵消combat的-90，flip只镜像；按flip变号会上下颠倒else ctx.scale(1,1/0.84);
+ var h=r*(H[t]||2.4),w=h*i.width/i.height;
+ var bob=dead?0:Math.abs(Math.sin(e.bob||0))*r*0.10;
+ ctx.drawImage(i,-w/2,-h+r*0.75-bob,w,h);ctx.restore();return true}
+var map={_drawDog:'dog',_drawMonkey:'monkey',_drawWorm:'worm',_drawBride:'bride',_drawBrute:'brute',_drawBoss:'boss',_drawMist:'mist',_drawSplitter:'splitter',_drawBonewing:'bonewing'};
+Object.keys(map).forEach(function(k){var orig=DL.Combat[k];DL.Combat[k]=function(ctx,e,dead){var ee=Object.assign({},e);if(k==='_drawDog'&&!DL.MonsterSprites[e.type])ee.type='dog';if(!draw(ctx,ee,dead))orig(ctx,e,dead)}});
+DL.Combat._spriteStyle='ai-standing-v261-merged';})();

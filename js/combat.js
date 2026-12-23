@@ -212,12 +212,11 @@ DL.Combat = {
           if (DL.Base.unlockBlueprint(state, 'cannon')) state.shake = Math.max(state.shake, 0.32);
         }
         if (enemy.type === 'dogking') {
-          // 精英奖励：装备掉落（拾取攻击+2）+ 物资直接入账
-          state.drops.push({ x: enemy.x + 16, y: enemy.y + 8, amount: 1, kind: 'equip',
-            vx: 30, vy: 18, life: 999 });
           state.wood += 18; state.stone += 14;
           DL.Map.addFloat(state, enemy.x, enemy.y - 34, '物资 +18木 +14石', '#ffd58a');
         }
+        // v26.1 高级诡物掉落池：蓝图/异宝/高级材料/武器装备（概率见 CONFIG.LOOT）
+        this.rollLoot(state, enemy);
         DL.Map.addSparks(state, enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 34 : 13);
         DL.Map.addSparks(state, enemy.x, enemy.y, '#9fb4c8', enemy.type === 'boss' ? 18 : 7); // 死亡消散灰雾
         if (enemy.type === 'boss' || enemy.type === 'brute' || enemy.type === 'dogking') {
@@ -229,6 +228,67 @@ DL.Combat = {
     } else {
       DL.Audio.hit();
     }
+  },
+
+  // v26.1 高级掉落掷骰：每类独立概率，落地为可拾取物（蓝图金卷/异宝绿珠/材料骨白/装备金刃）
+  rollLoot: function (state, enemy) {
+    var loot = DL.CONFIG.LOOT && DL.CONFIG.LOOT[enemy.type];
+    if (!loot) return;
+    state.drops = state.drops || [];
+    var n = 0;
+    var push = function (d) {
+      n++;
+      d.x = enemy.x + (n - 1) * 22 - 11; d.y = enemy.y + 10 + (n % 2) * 10;
+      d.vx = (Math.random() - 0.5) * 60; d.vy = 14 + Math.random() * 22; d.life = 999;
+      state.drops.push(d);
+    };
+    if (loot.material && Math.random() < loot.material.chance)
+      push({ kind: 'material', name: loot.material.name, amount: loot.material.count || 1 });
+    if (loot.equip && Math.random() < loot.equip.chance)
+      push({ kind: 'equip', name: loot.equip.name, dmg: loot.equip.dmg, amount: 1 });
+    if (loot.treasure && Math.random() < loot.treasure)
+      push({ kind: 'treasure', amount: 1 });
+    if (loot.blueprint && Math.random() < loot.blueprint)
+      push({ kind: 'blueprint', amount: 1 });
+    if (n) DL.Map.addFloat(state, enemy.x, enemy.y - 44, '高级掉落 ×' + n, '#ffd58a');
+  },
+
+  // v26.1 掉落入账（拾取与黎明清扫共用）：返回播报文字
+  grantLoot: function (state, d) {
+    var C = DL.CONFIG;
+    if (d.kind === 'equip') {
+      state.dmgBonus = (state.dmgBonus || 0) + (d.dmg || 2);
+      state.equipment = state.equipment || [];
+      state.equipment.push(d.name || '犬王獠牙');
+      return '装备【' + (d.name || '犬王獠牙') + '】攻击+' + (d.dmg || 2);
+    }
+    if (d.kind === 'material') {
+      state.materials = state.materials || {};
+      state.materials[d.name] = (state.materials[d.name] || 0) + (d.amount || 1);
+      // 高级材料当场补罩：诡骨诡筋糊上护罩裂口
+      var heal = 6 * (d.amount || 1);
+      state.shieldHp = Math.min(state.shieldMax || C.SHIELD_MAX_HP, (state.shieldHp || 0) + heal);
+      return '高级材料【' + d.name + '】×' + (d.amount || 1) + ' 护罩+' + heal;
+    }
+    if (d.kind === 'treasure') {
+      var tr = C.DROP_TREASURES[Math.floor(Math.random() * C.DROP_TREASURES.length)];
+      if (tr.id === 'treasure') state.treasure = (state.treasure || 0) + 1;
+      else { state.seeds = state.seeds || {}; state.seeds[tr.id] = (state.seeds[tr.id] || 0) + 1; }
+      return '异宝【' + tr.name + '】';
+    }
+    if (d.kind === 'blueprint') {
+      state.blueprintsOwned = state.blueprintsOwned || [];
+      var pool = C.DROP_BLUEPRINTS.filter(function (b) { return state.blueprintsOwned.indexOf(b.id) < 0; });
+      if (!pool.length) { state.scrap += 8; return '蓝图已集齐，折诡石+8'; }
+      var bp = pool[Math.floor(Math.random() * pool.length)];
+      state.blueprintsOwned.push(bp.id);
+      if (bp.id === 'bp_tower') state.towerDmgBonus = (state.towerDmgBonus || 0) + 0.10;
+      if (bp.id === 'bp_wall') { state.shieldMax = (state.shieldMax || C.SHIELD_MAX_HP) + 40; state.shieldHp = (state.shieldHp || 0) + 40; }
+      if (bp.id === 'bp_cannon') { state.blueprints = state.blueprints || {}; state.blueprints.cannon = 1; }
+      return '蓝图【' + bp.name + '】' + bp.desc;
+    }
+    state.scrap += d.amount || 0;
+    return '+' + (d.amount || 0) + ' 诡石';
   },
 
   // 诡石拾取：磁吸 + 收集入账
@@ -246,14 +306,10 @@ DL.Combat = {
         d.y += (p.y - d.y) / dist * pull;
       }
       if (dist < 27) {
-        if (d.kind === 'equip') {
-          state.dmgBonus = (state.dmgBonus || 0) + 2;
-          DL.Map.addFloat(state, p.x, p.y - 34, '装备·犬王獠牙 攻击+2', '#ffd58a');
-          DL.UI.toast(state, '拾取装备【犬王獠牙】：林夜攻击 +2');
-        } else {
-          state.scrap += d.amount;
-          DL.Map.addFloat(state, p.x, p.y - 30, '+' + d.amount + ' 诡石', '#ff8a7a', 'res-scrap');
-        }
+        var msg = this.grantLoot(state, d);
+        var col = d.kind === 'scrap' ? '#ff8a7a' : (d.kind === 'treasure' ? '#a8e6a1' : '#ffd58a');
+        DL.Map.addFloat(state, p.x, p.y - 34, msg, col, d.kind === 'scrap' ? 'res-scrap' : null);
+        if (d.kind !== 'scrap') DL.UI.toast(state, '拾取' + msg);
         DL.Map.addSparks(state, d.x, d.y, '#ff5a4e', 6);
         DL.Audio.gather('scrap');
         if (DL.UI.flashResource) DL.UI.flashResource(state, 'scrap');
@@ -274,15 +330,46 @@ DL.Combat = {
       g.addColorStop(1, 'rgba(255,80,60,0)');
       ctx.fillStyle = g; ctx.fillRect(d.x - 17, d.y + bob - 17, 34, 34);
       ctx.restore();
-      if (d.kind === 'equip') {
-        ctx.fillStyle = '#ffd58a';
-        ctx.beginPath();
-        ctx.moveTo(d.x - 3, d.y + bob - 10); ctx.lineTo(d.x + 5, d.y + bob - 8);
-        ctx.lineTo(d.x - 1, d.y + bob + 10); ctx.closePath(); ctx.fill();
+      if (d.kind !== 'scrap') {
+        // v26.1 高级掉落造型：装备金刃/蓝图金卷/异宝绿珠/材料骨白，带名牌
+        // 稀有度光柱：夜里也一眼可见
+        var beam = ctx.createLinearGradient(d.x, d.y + bob - 46, d.x, d.y + bob + 8);
+        var beamCol = d.kind === 'treasure' ? '168,230,161' : '255,213,138';
+        beam.addColorStop(0, 'rgba(' + beamCol + ',0)');
+        beam.addColorStop(1, 'rgba(' + beamCol + ',0.45)');
+        ctx.fillStyle = beam; ctx.fillRect(d.x - 5, d.y + bob - 46, 10, 54);
+        ctx.save(); ctx.translate(d.x, d.y + bob); ctx.scale(1.45, 1.45); ctx.translate(-d.x, -(d.y + bob));
+        var lab = d.kind === 'equip' ? (d.name || '装备') : d.kind === 'blueprint' ? '蓝图'
+          : d.kind === 'treasure' ? '异宝' : (d.name || '材料');
+        if (d.kind === 'equip') {
+          ctx.fillStyle = '#ffd58a'; ctx.strokeStyle = '#17110b'; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(d.x - 3, d.y + bob - 12); ctx.lineTo(d.x + 6, d.y + bob - 9);
+          ctx.lineTo(d.x - 1, d.y + bob + 11); ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else if (d.kind === 'blueprint') {
+          ctx.fillStyle = '#e8d5a8'; ctx.strokeStyle = '#17110b'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.rect(d.x - 8, d.y + bob - 6, 16, 12); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#8e2822'; ctx.beginPath();
+          ctx.moveTo(d.x - 5, d.y + bob - 2); ctx.lineTo(d.x + 5, d.y + bob - 2);
+          ctx.moveTo(d.x - 5, d.y + bob + 2); ctx.lineTo(d.x + 3, d.y + bob + 2); ctx.stroke();
+        } else if (d.kind === 'treasure') {
+          ctx.fillStyle = '#7fc46a'; ctx.strokeStyle = '#17110b'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(d.x, d.y + bob, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,230,0.9)';
+          ctx.beginPath(); ctx.arc(d.x - 2, d.y + bob - 2, 2, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = '#e6dcc4'; ctx.strokeStyle = '#17110b'; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(d.x - 7, d.y + bob + 5); ctx.lineTo(d.x - 2, d.y + bob - 8);
+          ctx.lineTo(d.x + 4, d.y + bob - 4); ctx.lineTo(d.x + 7, d.y + bob + 6);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
         ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillStyle = '#ffe9bd';
-        ctx.fillText('装备', d.x, d.y + bob - 15);
-        ctx.restore(); continue;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,6,3,0.85)';
+        ctx.strokeText(lab, d.x, d.y + bob - 15);
+        ctx.fillStyle = d.kind === 'treasure' ? '#c9f0b8' : '#ffe9bd';
+        ctx.fillText(lab, d.x, d.y + bob - 15);
+        ctx.restore(); ctx.restore(); continue;
       }
       ctx.fillStyle = '#c22a2e';
       ctx.beginPath();

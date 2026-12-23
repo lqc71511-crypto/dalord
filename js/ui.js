@@ -279,7 +279,8 @@ DL.UI = {
         ['庇护罩', Math.ceil(state.shieldHp || 0) + ' / ' + (state.shieldMax || DL.CONFIG.SHIELD_MAX_HP)],
         ['环状城墙', wlv ? (wlv + '级 · ' + Math.ceil(state.wallHp || 0) + ' / ' + state.wallMaxHp +
           (wlv >= 5 ? ' · 禁飞' : wlv >= 4 ? ' · 诡血纹路' : wlv >= 3 ? ' · 荆棘反甲' : '')) : '未建造'],
-        ['诡石 / 天材地宝', state.scrap + ' / ' + (state.treasure || 0)]];
+        ['诡石 / 天材地宝', state.scrap + ' / ' + (state.treasure || 0)],
+        ['高级材料 / 装备', (Object.keys(state.materials || {}).reduce(function (a, k) { return a + state.materials[k]; }, 0)) + ' 件 / ' + (state.equipment || []).length + ' 件（攻击+' + (state.dmgBonus || 0) + '）']];
       upText = ''; upOff = true;   // v10.8 删死按钮：诡火动作全在下方核心动作区
       this._renderCoreActions(state);
     } else {
@@ -564,16 +565,17 @@ DL.UI = {
     if (e.codexDetail) e.codexDetail.classList.toggle('hidden', !isMonster);
     if (!isMonster) { e.codexOverlay.classList.remove('hidden'); return; }
     var codex = (state && state.codex) || {};
-    var unlocked = DL.CODEX.filter(function (c) { return codex[c.type]; }).length;
-    if (e.codexProgress) e.codexProgress.textContent = '已解锁 ' + unlocked + ' / ' + DL.CODEX.length + '（击杀解锁）';
+    var gotOf = function (c) { return codex[c.type] || (c.alias ? codex[c.alias] : 0) || 0; };
+    var unlocked = DL.CODEX.filter(function (c) { return gotOf(c); }).length;
+    if (e.codexProgress) e.codexProgress.textContent = '诡物图鉴 ' + unlocked + ' / ' + DL.CODEX.length + '（击杀解锁）';
     var self = this;
     e.codexGrid.innerHTML = DL.CODEX.map(function (c) {
-      var got = !!codex[c.type];
-      var st = DL.enemyStats(c.type, (state && state.day) || 1);
-      return '<button class="codex-card' + (got ? '' : ' locked') + '" data-codex="' + c.type + '">' +
-        '<div class="ci">' + (got ? c.icon : '？') + '</div>' +
-        '<div class="cn">' + (got ? DL.CONFIG.ENEMY[c.type].name : '？？？') + '</div>' +
-        '<div class="ck">' + c.tier + (got ? ' · 击杀 ' + codex[c.type] : ' · 未遇见') + '</div></button>';
+      var got = !!gotOf(c);
+      var spr = (DL.MonsterSprites && DL.MonsterSprites[c.type]) || '';
+      return '<button class="codex-card' + (got ? '' : ' locked') + (self._codexSel === c.type ? ' sel' : '') + '" data-codex="' + c.type + '">' +
+        (spr ? '<img class="ci-img" src="' + spr + '" alt="">' : '<div class="ci">？</div>') +
+        '<div class="cn">' + (got ? c.name : '？？？') + '</div>' +
+        '<div class="ck">' + c.tier + ' · ' + c.first + '</div></button>';
     }).join('');
     var cards = e.codexGrid.querySelectorAll ? e.codexGrid.querySelectorAll('.codex-card') : [];
     for (var i = 0; i < cards.length; i++) {
@@ -586,8 +588,8 @@ DL.UI = {
         });
       })(cards[i]);
     }
-    if (!this._codexSel) {
-      var first = DL.CODEX.filter(function (c) { return codex[c.type]; })[0];
+    if (!this._codexSel || !DL.CODEX.some(function (c) { return c.type === self._codexSel; })) {
+      var first = DL.CODEX.filter(function (c) { return gotOf(c); })[0];
       this._codexSel = first ? first.type : DL.CODEX[0].type;
     }
     this._renderCodexDetail(state);
@@ -597,18 +599,32 @@ DL.UI = {
     var e = this.els;
     if (!e.codexDetail) return;
     var type = this._codexSel || 'walker';
-    var c = DL.CODEX.filter(function (x) { return x.type === type; })[0];
+    var c = DL.CODEX.filter(function (x) { return x.type === type; })[0] || DL.CODEX[0];
     var codex = (state && state.codex) || {};
-    if (!codex[type]) {
-      e.codexDetail.innerHTML = '<b>？？？</b> —— 还没在夜里遇见它。守住更多夜，击杀后解锁图鉴。';
+    var got = codex[c.type] || (c.alias ? codex[c.alias] : 0) || 0;
+    var spr = (DL.MonsterSprites && DL.MonsterSprites[c.type]) || '';
+    if (!got) {
+      e.codexDetail.innerHTML = '<div class="cd-wrap">' +
+        (spr ? '<img class="cd-img cd-locked" src="' + spr + '" alt="">' : '') +
+        '<div class="cd-body"><b class="cd-name">？？？</b>' +
+        '<div class="cd-meta">' + c.tier + ' · 首现：' + c.first + '</div>' +
+        '<p>还没在夜里遇见它。守住更多夜，击杀后解锁它的来历与打法。</p></div></div>';
       return;
     }
-    var st = DL.enemyStats(type, (state && state.day) || 1);
-    e.codexDetail.innerHTML =
-      '<b>' + c.icon + ' ' + DL.CONFIG.ENEMY[type].name + '</b>（' + c.tier + '）' +
+    var stType = DL.CONFIG.ENEMY[c.type] ? c.type : (c.alias || 'walker');
+    var st = DL.enemyStats(stType, (state && state.day) || 1);
+    e.codexDetail.innerHTML = '<div class="cd-wrap">' +
+      (spr ? '<img class="cd-img" src="' + spr + '" alt="' + c.name + '">' : '') +
+      '<div class="cd-body"><b class="cd-name">' + c.name + '</b>' +
+      '<div class="cd-meta">' + c.tier + ' · 首现：' + c.first + ' · 已击杀 ' + got +
       ' · 血量 ' + st.hp + ' · 速度 ' + Math.round(st.speed) + ' · 攻击 ' + st.dmg +
-      ' · 掉落 诡石×' + st.drop + (type === 'dogking' ? ' + 装备【犬王獠牙】' : '') +
-      '<br>弱点：<b>' + c.weak + '</b><br>' + c.lore;
+      ' · 掉落 诡石×' + st.drop +
+      (c.type === 'dogking' ? ' + 装备【犬王獠牙】' : '') +
+      (c.type === 'boss' ? ' + 玄武炮塔蓝图' : '') + '</div>' +
+      '<p><b>来历</b>　' + c.origin + '</p>' +
+      '<p><b>习性</b>　' + c.skill + '</p>' +
+      '<p><b>打法</b>　' + c.weak + '</p>' +
+      '<p class="cd-lore">' + c.lore + '</p></div></div>';
   },
   hideCodex: function () {
     if (this.els && this.els.codexOverlay) this.els.codexOverlay.classList.add('hidden');

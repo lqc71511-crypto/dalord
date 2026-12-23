@@ -50,10 +50,10 @@ assert.ok(ui.includes('1900 + String(msg).length * 60'), 'toast 时长应按字�
 assert.ok(v107.includes('@media (hover: none)'), '键盘提示触屏应隐藏');
 
 // 5. 版本统一 10.8
-assert.ok(html.includes('v24.1') && sw.includes("VERSION = '24.1'") && sw.includes('dalingzhu-v16-3'),
-  '版本号应统一 24.1');
+assert.ok(html.includes('v26.1') && sw.includes("VERSION = '26.1'") && sw.includes('dalingzhu-v16-3'),
+  '版本号应统一 26.1');
 assert.ok(!html.includes('?v=10.7'), '查询串不应残留 10.7');
-assert.ok((html.match(/\?v=24\.1/g) || []).length >= 20, '脚本查询串应全 24.1');
+assert.ok((html.match(/\?v=26\.1/g) || []).length >= 20, '脚本查询串应全 26.1');
 
 // 6. 运行时：三档提醒各报一次 + 自动入夜 + 单面板
 const { sandbox, els } = require('./harness.js');

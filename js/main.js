@@ -544,10 +544,11 @@ DL.Game = {
     d.coreHp = num(d.coreHp, 1, d.coreMax, d.coreMax);
     d.shieldMax = num(d.shieldMax, 0, 100000, DL.CONFIG.SHIELD_MAX_HP);
     d.shieldHp = num(d.shieldHp, 0, d.shieldMax, d.shieldMax);
-    ['buildings','heroes','lost','sites','fireDirs','blueprintsOwned'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    ['buildings','heroes','lost','sites','fireDirs','blueprintsOwned','equipment'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
     d.buildings = d.buildings.filter(function (b) { return b && typeof b === 'object' && b.type; });
     d.sites = d.sites.filter(function (x) { return x && typeof x === 'object' && x.kind; });
     d.heroes = d.heroes.filter(function (x) { return x && typeof x === 'object'; });
+    if (!d.materials || typeof d.materials !== 'object' || Array.isArray(d.materials)) d.materials = {};
         return d;
   },
   readSave: function () {
@@ -601,7 +602,7 @@ DL.Game = {
       fireChoicePending: s.fireChoicePending || null, treasure: s.treasure || 0,
       weatherKind: s.weather ? s.weather.kind : 'clear',
       heroes: s.heroes.map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; }),
-      lost: s.lost.slice(), dmgBonus: s.dmgBonus, towerDmgBonus: s.towerDmgBonus || 0,
+      lost: s.lost.slice(), dmgBonus: s.dmgBonus, materials: s.materials || {}, equipment: s.equipment || [], towerDmgBonus: s.towerDmgBonus || 0,
       kills: s.kills,
       visitor: s.visitor ? {
         name: s.visitor.name, isImpostor: s.visitor.isImpostor,
@@ -664,6 +665,8 @@ DL.Game = {
       .map(function (h) { return { id: h.id, strengthened: !!h.strengthened }; });
     s.lost = (d.lost || []).filter(function (id) { return DL.Heroes.def(id); });
     s.dmgBonus = d.dmgBonus || 0;
+    s.materials = (d.materials && typeof d.materials === 'object') ? d.materials : {};
+    s.equipment = Array.isArray(d.equipment) ? d.equipment : [];
     s.towerDmgBonus = d.towerDmgBonus || 0;
     s.kills = d.kills || 0;
     s.visitor = d.visitor ? JSON.parse(JSON.stringify(d.visitor)) : null;
@@ -812,7 +815,7 @@ DL.Game = {
       zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
       wave: null,
-      heroes: [], lost: [], dmgBonus: 0, towerDmgBonus: 0, visitor: null,
+      heroes: [], lost: [], dmgBonus: 0, towerDmgBonus: 0, materials: {}, equipment: [], visitor: null,
       worldSeed: Math.floor(Math.random() * 1e9) + 1,
       campTier: 1, weather: null, decor: null, decorSeed: 0,
       fireLv: 1, wallLv: 0, wallHp: 0, wallMaxHp: 0, fireDirs: [], fireChoicePending: null, treasure: 0,
@@ -1526,15 +1529,16 @@ DL.Game = {
     var C = DL.CONFIG;
     // 黎明清扫：没捡完的诡石自动入账
     if (s.drops && s.drops.length) {
-      var swept = 0, sweptEquip = 0;
+      // v26.1 清扫全入账：诡石+蓝图/异宝/材料/装备一件不落
+      var swept = 0, lootMsgs = [];
       for (var di = 0; di < s.drops.length; di++) {
-        if (s.drops[di].kind === 'equip') sweptEquip++;
-        else swept += s.drops[di].amount;
+        if (s.drops[di].kind === 'scrap') swept += s.drops[di].amount;
+        else lootMsgs.push(DL.Combat.grantLoot(s, s.drops[di]));
       }
       s.scrap += swept; s.drops = [];
-      if (sweptEquip) s.dmgBonus = (s.dmgBonus || 0) + sweptEquip * 2;
       DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 84,
-        '清扫战场 +' + swept + ' 诡石' + (sweptEquip ? ' · 装备攻击+' + sweptEquip * 2 : ''), '#ff8a7a');
+        '清扫战场 +' + swept + ' 诡石' + (lootMsgs.length ? ' · ' + lootMsgs.join(' · ') : ''), '#ff8a7a');
+      if (lootMsgs.length) DL.UI.toast(s, '清扫战场入手：' + lootMsgs.join('；'));
     }
     s.day++;
     s.phase = 'day';

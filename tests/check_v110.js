@@ -30,8 +30,8 @@ assert.ok(/\.btn-build-open \{ height: 46px/.test(v11), '建造钮应缩小到46
 assert.ok(/#minimap-wrap \{ top: calc\(8px/.test(v11), '小地图应靠最右顶');
 assert.ok(!css.includes('#ffd58a'), 'CSS 土黄 #ffd58a 应清零');
 // 版本
-assert.ok(html.includes('v24.1') && sw.includes("VERSION = '24.1'") && sw.includes('dalingzhu-v16-3'), '版本应统一 24.1');
-assert.ok((html.match(/\?v=24\.1/g) || []).length >= 20, '脚本查询串应全 24.1');
+assert.ok(html.includes('v26.1') && sw.includes("VERSION = '26.1'") && sw.includes('dalingzhu-v16-3'), '版本应统一 26.1');
+assert.ok((html.match(/\?v=26\.1/g) || []).length >= 20, '脚本查询串应全 26.1');
 console.log('v16.3断言通过 | 迷雾点燃/删传送/斥候/镜像平铺/青石阴刻金/资源置顶');
 // 原著纲领：诡石只靠杀诡 / 原著怪 / 种子
 const cfgSrc = cfg, mainSrc = main;

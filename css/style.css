@@ -1,5 +1,4 @@
-/* ============================================================
-   大领主 · 永夜庇护所 —— 界面样式
+/* =====================================================   大领主 · 永夜庇护所 —— 界面样式
    风格：冷蓝永夜 + 琥珀灯火，电影感暗色 HUD
    ============================================================ */
 
@@ -3011,6 +3010,80 @@ button{border:2.5px solid #171008!important;box-shadow:2px 3px 0 rgba(0,0,0,.6)}
 .settings-info{background:rgba(255,248,228,.45)!important;border:2px solid #17110b!important}
 .btn-line,.bp-close,.btn-settings{background:#e6d7b4!important;color:#2a1e12!important}
 
+/* v26 怪物图鉴：AI精灵卡面+剪影未解锁+详情左图右文 */
+.codex-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))!important}
+.codex-card .ci-img{width:76px;height:76px;object-fit:contain;display:block;margin:0 auto;filter:drop-shadow(2px 3px 0 rgba(10,6,3,.35))}
+.codex-card.locked{opacity:1!important;filter:none!important}
+.codex-card.locked .ci-img{filter:brightness(0) opacity(.5)}
+.codex-card.locked .cn{color:#6b5636!important}
+.cd-wrap{display:flex;gap:16px;align-items:flex-start}
+.cd-img{width:150px;height:150px;object-fit:contain;flex:0 0 150px;background:radial-gradient(circle at 50% 78%,rgba(90,40,20,.35),rgba(20,14,8,.55) 72%);border:2.5px solid #17110b;border-radius:6px;box-shadow:3px 4px 0 rgba(10,6,3,.45)}
+.cd-img.cd-locked{filter:brightness(0) opacity(.55)}
+.cd-body{flex:1;min-width:0}
+.cd-body p{margin:0 0 7px;line-height:1.65}
+.cd-name{font-size:20px;letter-spacing:.08em}
+.cd-meta{font-size:12px;color:#5c4630!important;margin:3px 0 9px}
+.cd-lore{font-style:italic;color:#6b4a26!important}
+@media (max-width:640px){.cd-img{width:104px;height:104px;flex-basis:104px}.codex-card .ci-img{width:60px;height:60px}}
+/* v26 图鉴迭代压紧：横屏6列小卡+详情同屏 */
+.codex-panel{padding:12px 16px!important;max-height:94vh!important}
+.codex-grid{grid-template-columns:repeat(6,1fr)!important;gap:7px!important;margin:10px 0!important}
+.codex-card{padding:6px 4px 5px!important}
+.codex-card .ci-img{width:52px;height:52px}
+.codex-card .cn{font-size:13px;margin-top:2px}
+.codex-card .ck{font-size:10px;white-space:nowrap}
+.codex-detail{padding:10px 14px!important;font-size:12.5px!important}
+.cd-img{width:112px;height:112px;flex-basis:112px}
+.cd-body p{margin:0 0 4px;line-height:1.5}
+.cd-name{font-size:17px}
+.codex-tabs{margin:8px 0 2px!important}
+/* v26 图鉴迭代一屏装下：844x390横屏全可见 */
+.codex-head{font-size:17px!important}
+.codex-tab{padding:4px 14px!important;font-size:13px!important}
+.codex-card .ci-img{width:42px;height:42px}
+.codex-card .cn{font-size:12.5px}
+.codex-detail{font-size:11.5px!important;padding:8px 12px!important}
+.cd-img{width:86px;height:86px;flex-basis:86px}
+.cd-name{font-size:15px}
+.cd-meta{margin:2px 0 5px;font-size:11px}
+/* v26 图鉴迭代左右布局：左卡墙右详情，横屏一屏 */
+.codex-panel:has(.codex-grid:not(.hidden)){display:grid;grid-template-columns:1.25fr 1fr;grid-template-areas:"head head" "tabs tabs" "grid detail";column-gap:14px;align-items:start}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-head{grid-area:head}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-tabs{grid-area:tabs}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-grid{grid-area:grid;grid-template-columns:repeat(3,1fr)!important;margin:6px 0!important}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-detail{grid-area:detail;margin-top:6px}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-wrap{flex-direction:column;align-items:center;text-align:left}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-img{width:128px;height:128px;flex-basis:128px}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-body{width:100%}
+/* v26.4 再压：390高横屏12卡+详情全见 */
+.codex-panel{padding:9px 14px!important}
+.codex-card .ci-img{width:34px;height:34px}
+.codex-card{padding:4px 3px!important}
+.codex-card .cn{font-size:12px;line-height:1.25}
+.codex-card .ck{font-size:9.5px;line-height:1.3}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-img{width:92px;height:92px;flex-basis:92px}
+.codex-detail{font-size:11px!important}
+.cd-body p{line-height:1.45}
+/* v26.5 标题页签并行 */
+.codex-panel:has(.codex-grid:not(.hidden)){grid-template-areas:"head tabs" "grid detail";grid-template-columns:1.25fr 1fr}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-tabs{justify-self:end;margin:0!important}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-head{align-self:center}
+/* v26.6 左4列x3行 */
+.codex-panel:has(.codex-grid:not(.hidden)){grid-template-areas:"head head" "tabs tabs" "grid detail";grid-template-columns:1.5fr 1fr}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-tabs{justify-self:start}
+.codex-panel:has(.codex-grid:not(.hidden)) .codex-grid{grid-template-columns:repeat(4,1fr)!important}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-img{width:76px;height:76px;flex-basis:76px}
+/* v26 图鉴评审修复：选中态/详情滚动/卡图暗底裁杂边/立绘居中 */
+.codex-card.sel{border-color:#8e2822!important;background:rgba(142,40,34,.16)!important;box-shadow:0 0 0 2px #8e2822,3px 4px 0 rgba(10,6,3,.5)!important}
+.codex-card .ci-img{background:radial-gradient(circle at 50% 80%,rgba(90,40,20,.4),rgba(24,17,10,.72) 75%);border-radius:4px;clip-path:inset(4% 3% 0 3%)}
+.codex-detail{max-height:calc(94vh - 92px);overflow-y:auto}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-wrap{align-items:center}
+.cd-img{margin:0 auto}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-img{width:60px;height:60px;flex-basis:60px}
+.codex-detail{font-size:10.5px!important}
+.cd-meta{font-size:10px}
+.cd-body p{line-height:1.35;margin-bottom:3px}
+=======
 /* ============================================================
    v24.1 评审 must-fix：HUD 渐进披露 + 手机横屏缩小无框
    - 地区小地图默认收小图标，点击展开（再点右上角 × 收起）
@@ -3058,3 +3131,7 @@ body:has(#build-panel:not(.hidden)) .btn-zoom-reset{visibility:hidden}
   .btn-build-open{height:40px;padding:0 13px;font-size:12.5px}
   .btn-base{width:44px;height:44px}
 }
+
+/* v26.1 评审：图鉴缩略图/详情图放大 */
+.codex-card .ci-img{width:48px;height:48px}
+.codex-panel:has(.codex-grid:not(.hidden)) .cd-img{width:92px;height:92px;flex-basis:92px}
