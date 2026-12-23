@@ -30,12 +30,13 @@
       <p class="title-tagline">火还亮着，就还有人活着。</p>
       <div class="title-actions">
         <button id="btn-continue" class="btn-gold hidden">继续游戏</button>
+        <button id="btn-opening" class="btn-line">▶ 播放开场</button>
         <button id="btn-start" class="btn-gold">新 存 档</button>
         <button id="btn-howto" class="btn-line">领主手册</button>
         <button id="btn-settings-title" class="btn-line">设 置</button>
       </div>
       <div id="title-best" class="title-best">尚无记录 · 火还未点亮</div>
-      <div class="version-tag">v30.4</div>
+      <div class="version-tag">v30.5</div>
     </div>
     <button id="btn-landscape" class="btn-full btn-landscape" title="横屏游玩">↻ 横屏游玩</button>
     <div id="pwa-hint" class="pwa-hint">横屏玩更爽：点右下「横屏游玩」不用转手机；Safari 分享 → 添加到主屏幕可全屏</div>
@@ -142,6 +143,7 @@
       <button id="btn-immersive" class="btn-ui-toggle" style="right:52px" title="沉浸模式 · 隐藏界面 (Tab)" aria-label="沉浸模式">◉</button>
       <button id="btn-zoom-reset" class="btn-zoom-reset hidden" title="回到全景">◎ 全景</button>
       <button id="btn-codex" class="btn-codex" title="图鉴" aria-label="图鉴"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 C10 3.4 6.8 3 4 3.6 V19 C6.8 18.4 10 18.8 12 20.4 C14 18.8 17.2 18.4 20 19 V3.6 C17.2 3 14 3.4 12 5 Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 5 V20.4" stroke="currentColor" stroke-width="1.7"/></svg></button>
+      <button id="btn-gear" class="btn-gear" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(0 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(45 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(90 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(135 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(180 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(225 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(270 12 12)"/><rect x="10.6" y="1.8" width="2.8" height="4.6" rx="0.8" transform="rotate(315 12 12)"/><circle cx="12" cy="12" r="6.4"/></g><circle cx="12" cy="12" r="2.9" fill="#10161f"/></svg></button>
       <!-- v8 大地图小地图：世界缩略 + 玩家/营地/资源/探索点，点击可跳转镜头 -->
       <div id="minimap-wrap" class="mm-collapsed" title="荒原地图 · 点开看地区">
         <canvas id="minimap" width="192" height="176"></canvas>
@@ -343,12 +345,13 @@
   <!-- ================= 设置（存档 / 继续 / 音量 / 更新） ================= -->
   <div id="settings-overlay" class="settings-overlay hidden" role="dialog" aria-label="设置">
     <div class="settings-panel">
-      <div class="settings-head"><span>设 置</span><small>v30.4</small>
+      <div class="settings-head"><span>设 置</span><small>v30.5</small>
         <button id="settings-close" class="bp-close" title="关闭">×</button></div>
       <div id="settings-save-info" class="settings-info">暂无存档</div>
       <div class="settings-actions">
         <button id="settings-save" class="btn-gold">保存游戏</button>
         <button id="settings-continue" class="btn-line">继续游戏</button>
+        <button id="settings-exit" class="btn-line">退出到首页</button>
       </div>
       <label class="vol-row"><span>音乐音量</span>
         <input id="vol-bgm" type="range" min="0" max="100" step="1" value="30">
@@ -365,7 +368,7 @@
       <div class="settings-actions">
         <button id="settings-update" class="btn-line">检查更新 · 强制刷新</button>
       </div>
-      <p class="settings-note">v30.4 李青明按原著周默：丘壑王家站长2级修行者使刀，被救命后无条件跟随；v30.2 无条件入队不耗资源；v30.1 发布版：剧情推进（李青明入队/雨季预警/主城来信）+势力城池交涉（赠礼/结盟/攻打）+修行者问道台+铸兵坊武器+天道炮+雨季无尽怪潮（掉落翻倍，异宝蓝图材料丰收）；v27.1 评审小修：流民站位拉开+接触影/木屋冰凌残边修复/右上图鉴全景避让/toast错开节点标签/地图等比放大k=1.25（坐标存档不动）；v27.0 林夜去披风简洁皮甲+张西号/流民AI精灵+随机事件背景横幅+地图杂物成簇瘦身；v26.2 林夜AI精灵（脸模参考同画风）；v26.1 合并版+高级诡物掉落蓝图/异宝/高级材料/武器装备（v24.1 评审小修：怪物直立封顶/地面降密/HUD渐进 + v25 站立精灵 + v26 怪物图鉴）；怪物图鉴：12种诡物全收录（AI精灵卡面/来历/习性/打法，击杀解锁）；v25 站立诡物精灵；v24 纸片立牌大更新：饥荒式粗描边剪纸风（地面旋涡草纹/排线、实体立牌摇摆、纸纹暗角）；此前 v16.3：迷雾揭图/删传送/斥候/建造时间（1诡石=-30秒）/粮食系统/平衡软化/原著三诡；资源置顶偏左、小地图靠最右、建造钮缩小；磨砂青石+阴刻金线；删传送纯走路，点燃站点揭迷雾，可派斥候探索。</p>
+      <p class="settings-note">v30.5 建造/祭坛面板字体对比度修复+恢复播放开场按钮（首次进游戏仍自动播一次）+局内右上角齿轮设置（继续/退出/音量/画质/存档）；v30.4 李青明按原著周默：丘壑王家站长2级修行者使刀，被救命后无条件跟随；v30.2 无条件入队不耗资源；v30.1 发布版：剧情推进（李青明入队/雨季预警/主城来信）+势力城池交涉（赠礼/结盟/攻打）+修行者问道台+铸兵坊武器+天道炮+雨季无尽怪潮（掉落翻倍，异宝蓝图材料丰收）；v27.1 评审小修：流民站位拉开+接触影/木屋冰凌残边修复/右上图鉴全景避让/toast错开节点标签/地图等比放大k=1.25（坐标存档不动）；v27.0 林夜去披风简洁皮甲+张西号/流民AI精灵+随机事件背景横幅+地图杂物成簇瘦身；v26.2 林夜AI精灵（脸模参考同画风）；v26.1 合并版+高级诡物掉落蓝图/异宝/高级材料/武器装备（v24.1 评审小修：怪物直立封顶/地面降密/HUD渐进 + v25 站立精灵 + v26 怪物图鉴）；怪物图鉴：12种诡物全收录（AI精灵卡面/来历/习性/打法，击杀解锁）；v25 站立诡物精灵；v24 纸片立牌大更新：饥荒式粗描边剪纸风（地面旋涡草纹/排线、实体立牌摇摆、纸纹暗角）；此前 v16.3：迷雾揭图/删传送/斥候/建造时间（1诡石=-30秒）/粮食系统/平衡软化/原著三诡；资源置顶偏左、小地图靠最右、建造钮缩小；磨砂青石+阴刻金线；删传送纯走路，点燃站点揭迷雾，可派斥候探索。</p>
     </div>
   </div>
 
@@ -429,7 +432,7 @@
   </div>
   <script>
   (function(){
-    var ov=document.getElementById('opening-overlay'),
+    var btn=document.getElementById('btn-opening'),ov=document.getElementById('opening-overlay'),
         vid=document.getElementById('opening-video'),load=document.getElementById('opening-loading'),
         skip=document.getElementById('btn-opening-skip'),loading=false,loaded=false;
     // v30.4 开场仅第一次开游戏自动播：已有存档=老玩家，直接标记已看，后续/新存档不再播
@@ -446,12 +449,13 @@
         if(i>10){loaded=true;loading=false;load.classList.add('hidden');
           vid.src='data:video/mp4;base64,'+window.DL_OPENING_B64;vid.play().catch(function(){});return;}
         load.textContent='开场加载中… '+Math.round((i-1)*10)+'%';
-        var s=document.createElement('script');s.src='js/opening-data-'+i+'.js?v=30.4';
+        var s=document.createElement('script');s.src='js/opening-data-'+i+'.js?v=30.5';
         s.onload=function(){i++;next();};
         s.onerror=function(){loading=false;load.textContent='开场加载失败，点跳过关闭';};
         document.body.appendChild(s);
       })();
     }
+    if(btn)btn.addEventListener('click',play);
     window.DLPlayOpeningFirst=function(){
       try{
         if(localStorage.getItem('dl_opening_seen')==='1')return;

@@ -806,6 +806,18 @@ DL.Game = {
     if (window.DLPlayOpeningFirst) window.DLPlayOpeningFirst(); // v30.4 仅第一次开游戏自动播开场
   },
 
+  // v30.5 齿轮设置退出：白天先存档，回首页（继续游戏可读档回来）
+  exitToTitle: function () {
+    if (this.state && this.state.phase === 'day' && !this.state.eventOpen) this.saveGame(true);
+    this.exitCamp();
+    DL.UI.hideModal(); DL.UI.hideSettings();
+    document.getElementById('game-screen').classList.add('hidden');
+    document.getElementById('title-screen').classList.remove('hidden');
+    this.state = null;
+    this.refreshSaveUI();
+    DL.Audio.setMusicMode('day');
+  },
+
   continueGame: function () {
     var d = this.readSave();
     if (!d) { this.refreshSaveUI(); return false; }

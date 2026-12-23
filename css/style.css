@@ -3183,3 +3183,95 @@ body.css-landscape #toast{bottom:128px}
 /* v30.4 覆盖弹窗右上角关闭 X */
 .modal-card .modal-close{position:absolute;top:10px;right:12px;width:34px;height:34px;border:none;border-radius:50%;background:rgba(42,30,18,.08);color:#2a1e12;font-size:16px;line-height:1;cursor:pointer;z-index:2}
 .modal-card .modal-close:hover{background:rgba(42,30,18,.18)}
+
+/* v30.5 Evan真机: 建造/祭坛字体看不清——根源奶油卡配白字/深按钮配深字, 全面拉对比度 */
+.build-list{background:linear-gradient(165deg,#e9dab6,#d3ba8c 70%,#c3a878)!important;color:#1d1208!important;border:3px solid #17110b!important;border-radius:8px!important;box-shadow:5px 7px 0 rgba(10,6,3,.55)!important;backdrop-filter:none!important}
+.build-list-head{color:#1d1208!important}
+.build-card{background:linear-gradient(180deg,#f8efD6,#ecd9ae)!important;color:#1d1208!important;border:2.5px solid #17110b!important}
+.build-card .bn{color:#1d1208!important;font-weight:800!important}
+.build-card .bc{color:#6e2a10!important;font-weight:700!important}
+.build-card .bc em.lack{color:#b00020!important;font-weight:800!important}
+.build-card .bd{color:#43301c!important;font-weight:600!important}
+.build-card .bi{color:#5c3a14!important}
+.build-card.off{opacity:.74!important;filter:saturate(.65)!important}
+.build-card.locked{opacity:.8!important;filter:grayscale(.35)!important}
+.build-card.locked .bc{color:#6e2a10!important}
+.build-card.sel{outline:3px solid #8e2822!important;outline-offset:-3px}
+.build-panel .bp-row{font-size:12.5px!important}
+.build-panel .bp-row span{color:#43301c!important;font-weight:700!important}
+.build-panel .bp-row b{color:#1d1208!important;font-weight:800!important}
+.build-panel #bp-name,.build-panel .bp-core-title{color:#1d1208!important}
+.build-panel .bp-level{color:#1d1208!important;border-color:#17110b!important;background:rgba(255,248,228,.65)!important}
+.build-panel .bp-core-btn{background:linear-gradient(180deg,#4a3420,#2b1d10)!important;color:#ffe9bb!important;border:2.5px solid #17110b!important}
+.build-panel .bp-upgrade{background:linear-gradient(180deg,#f0d9a8,#e8a94e)!important;color:#1d1208!important;border:2.5px solid #17110b!important}
+.build-panel .bp-core-btn.off,.build-panel .bp-upgrade.off{opacity:.68!important;filter:saturate(.7)!important}
+.build-panel .bp-target{color:#1d1208!important;font-weight:700!important;background:rgba(255,248,228,.6)!important;border:2px solid #17110b!important}
+.build-panel .bp-res-head,.build-panel .bp-res-head span{color:#1d1208!important}
+.build-panel .bp-res-perk{color:#2f5a26!important;font-weight:700!important}
+.build-panel .bp-res-warn{color:#8e1f14!important;font-weight:700!important}
+
+/* v30.5 局内右上角齿轮设置：小地图(最右)→图鉴→齿轮 横排不叠 */
+.btn-gear{position:absolute;z-index:30;width:40px;height:40px;padding:8px;border-radius:10px;
+  color:#e4d2ac;background:rgba(10,16,28,.82);border:2px solid rgba(214,174,92,.65);
+  box-shadow:0 6px 20px rgba(0,0,0,.5);cursor:pointer}
+.btn-gear svg{width:100%;height:100%;display:block}
+.btn-gear:active{transform:scale(.94)}
+#minimap-wrap{top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
+.btn-codex{top:calc(10px + env(safe-area-inset-top))}
+.btn-gear{top:calc(10px + env(safe-area-inset-top));right:calc(108px + env(safe-area-inset-right))}
+body:has(#minimap-wrap:not(.mm-collapsed)) .btn-gear{right:calc(164px + env(safe-area-inset-right))}
+body.css-landscape #minimap-wrap,body.css-landscape .btn-codex,body.css-landscape .btn-gear{top:14px}
+body.css-landscape .btn-gear{right:108px}
+body.css-landscape:has(#minimap-wrap:not(.mm-collapsed)) .btn-gear{right:164px}
+@media (orientation:landscape) and (max-height:520px){
+  .btn-gear{width:34px;height:34px;padding:7px;top:calc(10px + env(safe-area-inset-top));right:calc(96px + env(safe-area-inset-right))}
+  body:has(#minimap-wrap:not(.mm-collapsed)) .btn-gear{right:calc(150px + env(safe-area-inset-right))}
+  .build-panel{max-height:calc(100dvh - 104px)!important}
+}
+body.camp-open .btn-gear{display:none}
+body:has(#build-list:not(.hidden)) .btn-gear,body:has(#base-panel:not(.hidden)) .btn-gear{visibility:hidden}
+/* 设置面板字体对比度（同 v30.5 口径） */
+.settings-panel .vol-row{color:#1d1208!important;font-weight:700!important}
+.settings-panel .settings-info{color:#43301c!important;font-weight:600!important}
+.settings-panel .btn-line{background:#f3e8cf!important;color:#1d1208!important;border:2.5px solid #17110b!important;font-weight:700!important}
+.settings-panel .btn-gold{color:#1d1208!important;border:2.5px solid #17110b!important;font-weight:800!important}
+.settings-panel .btn-gold{background:linear-gradient(180deg,#f0d9a8,#e8a94e)!important}
+@media (max-height:520px){.settings-panel{padding:12px 16px!important}.settings-panel .vol-row{margin:6px 0!important}.settings-actions{margin:8px 0!important}}
+
+/* v30.5 评审 must-fix 三处（Evan确认后修） */
+/* 1 祭坛/建筑面板打开时 HUD 避让，标题不再被时钟/天数/护罩条压住 */
+.build-panel{z-index:32!important}
+body:has(#build-panel:not(.hidden)) #hud,
+body:has(#build-panel:not(.hidden)) .btn-gear,
+body:has(#build-panel:not(.hidden)) .btn-codex,
+body:has(#build-panel:not(.hidden)) #minimap-wrap{visibility:hidden!important}
+@media (orientation:landscape) and (max-height:520px){
+  .build-panel{top:calc(10px + env(safe-area-inset-top))!important;bottom:calc(64px + env(safe-area-inset-bottom))!important;max-height:none!important;overflow-y:auto!important;padding-bottom:16px!important}
+}
+body.css-landscape .build-panel{top:10px!important;bottom:64px!important;max-height:none!important;overflow-y:auto!important;padding-bottom:16px!important}
+/* 2 建造列表去掉底部渐变遮罩，滚动到底完整显示+滚动提示 */
+.build-list{-webkit-mask-image:none!important;mask-image:none!important;scrollbar-width:thin!important;padding-bottom:18px!important}
+.build-list::-webkit-scrollbar{display:block!important;width:6px}
+.build-list::-webkit-scrollbar-thumb{background:rgba(42,30,18,.45);border-radius:3px}
+#build-bar{padding-bottom:16px!important}
+.build-list-head>span::after{content:" · 上下滑动看全部";font-size:11px;font-weight:600;letter-spacing:.04em;color:#6e4a22}
+/* 3 设置面板底部不再截断：加高上限+底部内边距+可滚动到底 */
+.settings-panel{max-height:94dvh!important;overflow-y:auto!important;padding-bottom:26px!important;scrollbar-width:thin}
+.settings-panel>:last-child{margin-bottom:8px!important}
+@media (max-height:520px){
+  .settings-overlay{padding:8px!important}
+  .settings-panel{max-height:calc(100dvh - 16px)!important;padding:12px 16px 24px!important}
+  .settings-head{margin-bottom:8px!important}
+  .settings-info{padding:8px 10px!important;margin-bottom:8px!important}
+  .settings-actions{margin:6px 0!important}
+  .settings-actions .btn-gold,.settings-actions .btn-line{padding:9px 8px!important}
+  .settings-note{font-size:11px!important;line-height:1.55!important}
+}
+body.css-landscape .settings-panel{max-height:calc(100dvw - 16px)!important;padding-bottom:24px!important}
+@media (orientation:landscape) and (max-height:520px){
+  .build-panel .bp-stats{gap:3px!important;margin-bottom:7px!important}
+  .build-panel .bp-row{font-size:12px!important;line-height:1.35!important}
+  .build-panel .bp-head{margin-bottom:5px!important}
+  .build-panel .bp-hpbar{margin-bottom:6px!important}
+  .build-panel .bp-core-btn{padding:8px 10px!important;margin-top:6px!important}
+}

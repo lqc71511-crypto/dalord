@@ -65,7 +65,7 @@ DL.UI = {
       DL.UI.els.btnMute.textContent = m ? '× 静音' : '♪ 声音';
     });
     // 设置面板：标题页 + 游戏内两个入口
-    ['btn-settings', 'btn-settings-title'].forEach(function (bid) {
+    ['btn-settings', 'btn-settings-title', 'btn-gear'].forEach(function (bid) {
       var b = document.getElementById(bid);
       if (b) b.addEventListener('click', function () { DL.UI.unlockAudio(); DL.UI.showSettings(); });
     });
@@ -90,6 +90,8 @@ DL.UI = {
     });
     if (this.els.settingsContinue) this.els.settingsContinue.addEventListener('click', function () {
       DL.UI.unlockAudio();
+      var gs = document.getElementById('game-screen');
+      if (DL.Game.state && gs && !gs.classList.contains('hidden')) { DL.UI.hideSettings(); return; }
       var d = DL.Game.readSave();
       if (!d) { DL.UI.toast(null, '暂无存档'); return; }
       DL.UI.hideSettings();
@@ -140,6 +142,12 @@ DL.UI = {
         DL.UI.toast(null, nv ? '建筑已切换为旧版 3D 立体建模' : '建筑已切回纸片立牌风');
       });
     }
+    var sExit = document.getElementById('settings-exit');
+    if (sExit) sExit.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      DL.UI.hideSettings();
+      if (DL.Game.exitToTitle) DL.Game.exitToTitle();
+    });
     var sUpd = document.getElementById('settings-update');
     if (sUpd) sUpd.addEventListener('click', function () { DL.UI.forceUpdate(); });
     this.refreshSettings();
