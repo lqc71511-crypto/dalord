@@ -192,19 +192,19 @@ DL.V30 = {
     };
     if (s.day >= 3 && !f.liRumor) {
       f.liRumor = 1;
-      return show({ img: '', banner: 'refugees', name: '荒原传闻', role: '青衣剑客',
-        bg: '逃难的猎户说，雨季将至，有个背剑的青衣修行者在荒原上斩诡救人，名叫李青明。他问的第一句话是：哪座站的火最弱？',
-        quote: '「火弱的地方，才更需要剑。」' }, '剧情 · 李青明', '第5日他将抵达71号站', [
-        { label: '等他来', sub: '第5日他自会入站，不取分文', onClick: function () { DL.Audio.click(); close(); } }
+      return show({ img: '', banner: 'refugees', name: '荒原传闻', role: '丘壑王家站长',
+        bg: '逃难的猎户说，丘壑王家站的站长李青明是2级修行者，使一口快刀，前些日子夜里被诡潮围在站外，险些没命——是71号站的火光引开了诡物，他才捡回一条命。',
+        quote: '「这条命是71号站给的。」' }, '剧情 · 李青明', '第5日他将抵达71号站', [
+        { label: '等他来', sub: '救命之恩，他自会来报', onClick: function () { DL.Audio.click(); close(); } }
       ]);
     }
     if (s.day >= 5 && !s.li.joined) {
-      return show({ img: (DL.V30Sprites||{}).liqingming || '', banner: 'refugees', name: '李青明', role: '修行者 · 青衣剑客',
-        bg: '雨幕未至，青衣先到。李青明站在罩外，剑上还滴着黑雾凝的水：「71号站的火，我守。不收粮，不收诡石——雨季来了，别让我一个人站在雨里，就够了。」',
-        quote: '「火小不要紧。剑在，雨就进不了站。」' }, '剧情 · 配角入队', '入队：领主伤害+6 · 全塔伤害+10% · 夜里亲自守夜', [
-        { label: '迎李青明入站', sub: '无条件入队 · 不耗粮 · 不耗诡石',
+      return show({ img: (DL.V30Sprites||{}).liqingming || '', banner: 'refugees', name: '李青明', role: '2级修行者 · 丘壑王家站长 · 使刀',
+        bg: '李青明提刀站在罩外，刀口还滴着黑雾凝的水：「那夜若不是71号站的火，我已经死了。救命之恩，无以为报——从今往后，我李青明无条件跟随林夜，刀为71号站出。」',
+        quote: '「十步杀一人，千里不留行。」' }, '剧情 · 配角入队', '入队：领主伤害+6 · 全塔伤害+10% · 夜里亲自守夜', [
+        { label: '迎李青明入站', sub: '救命之恩 · 无条件跟随 · 不耗粮 · 不耗诡石',
           onClick: function () {
-            self.recruitLi(s); DL.Audio.build(); close(); DL.UI.banner('李青明入站', '青衣剑客守夜 · 修行者上限+1', 'good');
+            self.recruitLi(s); DL.Audio.build(); close(); DL.UI.banner('李青明入站', '十步杀一人，千里不留行 · 修行者上限+1', 'good');
           } }
       ]);
     }
@@ -226,9 +226,9 @@ DL.V30 = {
     }
     if (s.day >= 15 && s.li.joined && !f.liSword) {
       f.liSword = 1;
-      return show({ img: '', banner: 'dawn', name: '李青明 · 试剑', role: '修行者剧情',
-        bg: '李青明在问道台前试剑，剑气把雨后的黑雾切开一线：「林夜，你的火能养人，我的剑能开路。等天道炮立起来，江北防线就该有71号站的名字。」',
-        quote: '「下一场雨，我们主动去接。」' }, '剧情 · 青冥剑意', '修行者经验+6 · 李青明好感加深', [
+      return show({ img: '', banner: 'dawn', name: '李青明 · 试刀', role: '修行者剧情',
+        bg: '李青明在问道台前试刀，刀光把雨后的黑雾切开一线：「林夜，你救我一命，我便陪你走到底。等天道炮立起来，江北防线就该有71号站的名字。」',
+        quote: '「十步杀一人，千里不留行。」' }, '剧情 · 青冥刀意', '修行者经验+6 · 李青明好感加深', [
         { label: '与他对练', sub: '全体修行者经验+6', onClick: function () {
           s.cultivators.forEach(function (c) { c.xp = (c.xp || 0) + 6; });
           DL.Audio.build(); close(); DL.UI.toast(s, '修行者经验+6');

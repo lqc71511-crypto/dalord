@@ -88,7 +88,7 @@ DL.CONFIG = {
     { id: 'survive',title: '守住七夜',   desc: '守住七个夜晚，让火光在朔风荒原站稳脚跟。', check: 'survive7' },
     { id: 'expand', title: '扩建营地',   desc: '用诡火升级营地，从孤站扩成村落。', check: 'tier3' },
     { id: 'greatwall', title: '万里长城', desc: '终极天灾降临前，把防线连成横贯荒原的长城。', check: 'tier5' },
-    { id: 'liqingming', title: '青衣入站', desc: '第5日迎李青明入站，修行者不再只是传说。', check: 'liJoined' },
+    { id: 'liqingming', title: '十步杀一人', desc: '第5日李青明报救命之恩，无条件跟随入站。', check: 'liJoined' },
     { id: 'cultivators', title: '问道开坛', desc: '建问道台，培养3名修行者守夜。', check: 'cultivators3' },
     { id: 'rainseason', title: '雨季怪潮', desc: '第9-11夜雨季无尽怪潮：危险，也是异宝蓝图材料丰收季。', check: 'rainSurvived' },
     { id: 'factions', title: '势力纵横', desc: '与任一城池/势力结盟，或攻下一处势力据点。', check: 'factionDone' },
