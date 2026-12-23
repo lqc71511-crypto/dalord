@@ -464,7 +464,7 @@ DL.Game = {
     var isIOS = /iPhone|iPad|iPod/.test(nav.userAgent || '');
     // 已是真横屏：不用旋转，只提示可全屏/加主屏幕
     if (window.innerWidth > window.innerHeight) {
-      showHint(isIOS ? '已是横屏 · Safari 分享 →「添加到主屏幕」可全屏玩' : '已是横屏 · 点火守夜');
+      showHint(isIOS ? '已是横屏 · Safari 分享 →「添加到主屏幕」可全屏玩' : '已是横屏 · 开始游戏');
       return Promise.resolve();
     }
     var el = document.documentElement;
@@ -473,7 +473,7 @@ DL.Game = {
     function tryLock() {
       if (orient && orient.lock) {
         return orient.lock('landscape').then(function () {
-          showHint('已横屏锁定 · 点火守夜');
+          showHint('已横屏锁定 · 开始游戏');
           self.resizeCanvas();
         });
       }
@@ -790,6 +790,7 @@ DL.Game = {
       DL.UI.showModal({
         kicker: '已有存档',
         title: '覆盖重开？',
+        closable: true,
         desc: '新游戏会覆盖第 ' + this.readSave().day + ' 夜的存档，旧营地就回不来了。',
         stats: [],
         primary: { label: '覆盖重开', fn: function () { self.startGame(true); } },
@@ -802,6 +803,7 @@ DL.Game = {
     this.resetState();
     this.saveGame(true);
     this._enterGameScreen('朔风荒原', '第一章 · 一堆诡火，护一营人');
+    if (window.DLPlayOpeningFirst) window.DLPlayOpeningFirst(); // v30.4 仅第一次开游戏自动播开场
   },
 
   continueGame: function () {

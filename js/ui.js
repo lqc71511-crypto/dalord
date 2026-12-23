@@ -30,7 +30,7 @@ DL.UI = {
       cineText: id('cine-text'), cineAfter: id('cine-after'),
       modalOverlay: id('modal-overlay'), modalKicker: id('modal-kicker'),
       modalTitle: id('modal-title'), modalDesc: id('modal-desc'),
-      modalStats: id('modal-stats'), modalPrimary: id('modal-primary'), modalSecondary: id('modal-secondary'),
+      modalStats: id('modal-stats'), modalPrimary: id('modal-primary'), modalSecondary: id('modal-secondary'), modalClose: id('modal-close'),
       btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
       btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action'),
       bp: id('build-panel'), bpName: id('bp-name'), bpLevel: id('bp-level'),
@@ -84,7 +84,7 @@ DL.UI = {
     var sSave = document.getElementById('settings-save');
     if (sSave) sSave.addEventListener('click', function () {
       DL.UI.unlockAudio();
-      if (!DL.Game.state) { DL.UI.toast(null, '还没开局 · 先点火守夜'); return; }
+      if (!DL.Game.state) { DL.UI.toast(null, '还没开局 · 先开始游戏'); return; }
       DL.Game.manualSave();
       DL.UI.refreshSettings();
     });
@@ -746,6 +746,10 @@ DL.UI = {
     if (bg) {
       bg.className = 'modal-bg' + (cfg.bg ? ' ' + cfg.bg : ' hidden');
       if (cfg.bg === 'gameover') bg.innerHTML = DL.UI._gameoverArt();
+    }
+    if (e.modalClose) {
+      e.modalClose.classList.toggle('hidden', !cfg.closable);
+      e.modalClose.onclick = function () { DL.UI.hideModal(); };
     }
     e.modalOverlay.classList.add('show');
   },
