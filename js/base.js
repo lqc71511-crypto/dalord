@@ -599,7 +599,7 @@ DL.Base = {
       tw.angle = Math.atan2(target.y - tw.y, target.x - tw.x);
       if (tw.type === 'cannon' || tw.type === 'tiandao') {
         var isTD = tw.type === 'tiandao';
-        DL.Combat.addTracer(state, tw.x, tw.y - (isTD ? 42 : 0), target.x, target.y, isTD ? '#bfe6ff' : '#ffb45e');
+        tw.atkAnimT = 0.3; DL.Combat.addTracer(state, tw.x, tw.y - (isTD ? 46 : 34), target.x, target.y - 6, isTD ? '#bfe6ff' : '#ffb45e', isTD ? 'magic' : 'gun');
         DL.Map.addSparks(state, target.x, target.y, isTD ? '#bfe6ff' : '#ffb45e', isTD ? 34 : 14);
         if (isTD) DL.Map.addFloat(state, target.x, target.y - 54, '天道炮！', '#bfe6ff');
         state.shake = Math.max(state.shake || 0, isTD ? 0.42 : 0.18);
@@ -616,7 +616,7 @@ DL.Base = {
         target.slowT = Math.max(target.slowT || 0, ts.slowDur);
         target.slowMul = 1 - ts.slow;
         DL.Combat.damageEnemy(state, target, ts.dmg);
-        DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#a8dcff');
+        tw.atkAnimT = 0.3; DL.Combat.addTracer(state, tw.x, tw.y - 34, target.x, target.y - 6, '#a8dcff', 'frost');
         DL.Map.addSparks(state, target.x, target.y, '#a8dcff', 6);
       } else if (tw.type === 'trap' || tw.type === 'spike') {
         // 捕兽夹 / 地刺：贴地机关，不发射弹道，命中时崩起碎屑
@@ -624,7 +624,7 @@ DL.Base = {
         DL.Map.addSparks(state, target.x, target.y, tw.type === 'trap' ? '#d8c088' : '#9fb0c6', 5);
       } else {
         DL.Combat.damageEnemy(state, target, ts.dmg);
-        DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#ffd58a');
+        tw.atkAnimT = 0.28; DL.Combat.addTracer(state, tw.x, tw.y - 38, target.x, target.y - 6, '#ffd58a', 'arrow');
         DL.Audio.shoot();
       }
     }

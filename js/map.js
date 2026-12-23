@@ -81,7 +81,7 @@ DL.Map = {
   spawnSites: function (state, rng) {
     var C = DL.CONFIG;
     rng = rng || DL.makeRng((state.worldSeed || 1) ^ Math.imul(state.day || 1, 40503));
-    var kinds = ['refugees','ruin','abandoned','chest','caravan','lair','faction'];
+    var kinds = ['refugees','ruin','abandoned','caravan','lair','faction']; // v30.7 荒野宝箱不在地图刷，改解锁/探索概率抽奖
     var off = (state.day || 1) % kinds.length; kinds = kinds.slice(off).concat(kinds.slice(0, off));
     var count = (C.SITE_COUNT || 4) + (state.campTier >= 3 ? 1 : 0);
     state.sites = [];
@@ -1678,17 +1678,19 @@ DL.Map = {
 
   // v27 NPC AI精灵 billboard：直立+翻转+纸片摇摆；未加载/无精灵返回 false 走代码 fallback
   _npcImgs: {},
-  _drawNpcSprite: function (ctx, key, x, feetY, h, flip, t, seed) {
+  _drawNpcSprite: function (ctx, key, x, feetY, h, flip, t, seed, entity, moving) {
     if (!DL.NpcSprites || !DL.NpcSprites[key] || typeof Image === 'undefined') return false;
     var img = this._npcImgs[key];
     if (!img) { img = new Image(); this._npcImgs[key] = img; img.src = DL.NpcSprites[key]; }
     if (!img.complete || !img.naturalWidth) return false;
-    var w = h * img.naturalWidth / img.naturalHeight;
-    ctx.save(); ctx.translate(x, feetY); DL.Iso.upright(ctx);
-    ctx.rotate(DL.Paper ? DL.Paper.sway(t || 0, seed || 1, 0.018) : 0);
-    ctx.scale(flip || 1, 1);
-    ctx.drawImage(img, -w / 2, -h, w, h);
-    ctx.restore();
+    // v30.6 自然步态；无 entity 时用 seed 缓存步态状态（流民每帧重建 jobs）
+    if (!entity) {
+      this._gaitCache = this._gaitCache || {};
+      entity = this._gaitCache[key + ':' + (seed || 0)] =
+        this._gaitCache[key + ':' + (seed || 0)] || {};
+    }
+    DL.Paper.walkSprite(ctx, img, x, feetY, h, flip || 1, t || 0, entity,
+      { moving: !!moving, seed: seed || 1 });
     return true;
   },
 
@@ -1910,9 +1912,8 @@ DL.Map = {
       // v27.1 比例统一：成人站 60 / 围火 54 / 孩童 42，婆婆佝偻略矮、老翁次之
       var npcH = (npcKey === 'child' ? 42 : (seated ? 54 : 60)) *
         (npcKey === 'granny' ? 0.92 : (npcKey === 'elder' ? 0.96 : 1));
-      var npcBob = seated ? Math.sin(t * 1.6 + v * 1.3) * 0.8 : Math.abs(Math.sin(t * 5 + v * 2)) * -1.4;
-      if (DL.Map._drawNpcSprite(ctx, npcKey, x, y + 12 + npcBob, npcH,
-          Math.cos(faceA || 0) < -0.2 ? -1 : 1, t, v * 1.7)) return;
+      if (DL.Map._drawNpcSprite(ctx, npcKey, x, y + 12, npcH,
+          Math.cos(faceA || 0) < -0.2 ? -1 : 1, t, v * 1.7, null, !seated)) return;
       ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, v * 1.7, seated ? 0.012 : 0.02)); // v24 纸片小人摇摆
       var flipP = Math.cos(faceA || 0) < -0.2 ? -1 : 1;
       if (arch === 'artisan') ctx.scale(flipP * 0.84, 1.07);       // 瘦窄高挑
@@ -2224,8 +2225,8 @@ DL.Map = {
       var dir = wi % 2 ? -1 : 1;
       var wr = wi < 2 ? 112 : 144;
       var wa = t * 0.04 * dir * (wi < 2 ? 1.4 : 1) + wi * 1.85 + 0.6;
-      jobs.push({ x: cx + Math.cos(wa) * wr, y: cy + Math.sin(wa) * wr * 0.94 + Math.abs(Math.sin(t * 5 + wi * 2)) * -1.6,
-        col: robeCols[4 + wi], seated: false, faceA: wa, v: 4 + wi });
+      jobs.push({ x: cx + Math.cos(wa) * wr, y: cy + Math.sin(wa) * wr * 0.94,
+        col: robeCols[4 + wi], seated: false, faceA: wa + dir * Math.PI / 2, v: 4 + wi });
     }
     jobs.sort(function (a, b) { return (a.x + a.y) - (b.x + b.y); });
     for (var ji = 0; ji < jobs.length; ji++) {
@@ -2260,8 +2261,8 @@ DL.Map = {
       ctx.fillStyle = 'rgba(232,240,248,0.5)';
       ctx.beginPath(); ctx.ellipse(z.x - 6, z.y + 9.5, 8, 2, -0.1, 0, Math.PI * 2); ctx.fill();
     }
-    if (DL.Map._drawNpcSprite(ctx, 'zhang', z.x, z.y + 14 + bob, seated ? 68 : 76,
-        (z.faceX || 1) < 0 ? -1 : 1, t, 7)) return;
+    if (DL.Map._drawNpcSprite(ctx, 'zhang', z.x, z.y + 14, seated ? 68 : 76,
+        (z.faceX || 1) < 0 ? -1 : 1, t, 7, z, moving)) return;
     ctx.save(); ctx.translate(z.x, z.y + bob); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, 7, moving ? 0.008 : 0.018));
     var flip = (z.faceX || 1) < 0 ? -1 : 1;
     ctx.scale(flip * 1.3, 1.3);

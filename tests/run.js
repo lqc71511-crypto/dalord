@@ -750,6 +750,8 @@ try {
   assert.strictEqual(st9.buildings.length, n91 + 1, 'v9.1 镜头回营地后应能自由落点建造');
   assert.strictEqual(Math.round(st9.buildings[st9.buildings.length - 1].x), C91.CORE_X + 180,
     'v9.1 建筑应落在玩家点击的坐标而非固定槽位');
+  assert.strictEqual(st9.buildSel, null, 'v30.7 建造完应退出建造模式不持续建造');
+  G.selectBuild('tower');
   G.onCanvasClick(400, 400);
   assert.strictEqual(st9.buildSel, 'tower', 'v9.1 点远处不应取消选卡');
   G.cancelBuild();

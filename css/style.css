@@ -3275,3 +3275,37 @@ body.css-landscape .settings-panel{max-height:calc(100dvw - 16px)!important;padd
   .build-panel .bp-hpbar{margin-bottom:6px!important}
   .build-panel .bp-core-btn{padding:8px 10px!important;margin-top:6px!important}
 }
+
+@media (orientation:landscape) and (max-height:520px){
+  .build-panel{bottom:calc(54px + env(safe-area-inset-bottom))!important;padding-top:10px!important}
+  .build-panel .bp-stats{gap:2px!important}
+  .build-panel .bp-row{font-size:11.5px!important;line-height:1.3!important}
+  .build-panel .bp-core-btn{padding:7px 10px!important;margin-top:5px!important;font-size:12.5px!important}
+}
+
+/* v30.7 宝箱抽奖弹窗 */
+.chest-overlay{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(4,7,14,.78);backdrop-filter:blur(4px)}
+.chest-overlay.hidden{display:none}
+.chest-card{position:relative;width:min(360px,92vw);padding:26px 22px 22px;text-align:center;border-radius:14px;border:3px solid #17110b;background:linear-gradient(165deg,#e9dab6,#d3ba8c);box-shadow:6px 8px 0 rgba(10,6,3,.55);overflow:hidden}
+.chest-rays{position:absolute;inset:-40%;background:repeating-conic-gradient(from 0deg,rgba(255,220,140,.16) 0 10deg,transparent 10deg 24deg);animation:chestRays 9s linear infinite;pointer-events:none}
+@keyframes chestRays{to{transform:rotate(360deg)}}
+.chest-box{position:relative;width:132px;height:104px;margin:6px auto 10px;animation:chestShake .55s ease-in-out 3}
+.chest-box.opened{animation:chestPop .5s cubic-bezier(.2,1.8,.4,1)}
+@keyframes chestShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-3.5deg) translateY(-2px)}75%{transform:rotate(3.5deg) translateY(-2px)}}
+@keyframes chestPop{0%{transform:scale(.92)}55%{transform:scale(1.14)}100%{transform:scale(1)}}
+.chest-lid{position:absolute;left:0;right:0;top:0;height:42px;border:3.5px solid #17110b;border-radius:16px 16px 5px 5px;transition:transform .45s cubic-bezier(.2,1.6,.4,1);transform-origin:12% 100%}
+.chest-box.opened .chest-lid{transform:rotate(-38deg) translate(-8px,-12px)}
+.chest-body{position:absolute;left:0;right:0;bottom:0;height:66px;border:3.5px solid #17110b;border-radius:5px 5px 10px 10px}
+.chest-lock{position:absolute;left:50%;top:34px;transform:translateX(-50%);width:30px;height:30px;line-height:28px;border:3px solid #17110b;border-radius:7px;background:#f3e8cf;color:#2a1e12;font-size:15px;z-index:2}
+.chest-box.bronze .chest-lid,.chest-box.bronze .chest-body{background:linear-gradient(180deg,#c98a4e,#8a5527)}
+.chest-box.silver .chest-lid,.chest-box.silver .chest-body{background:linear-gradient(180deg,#e8eef4,#9fb0c0)}
+.chest-box.gold .chest-lid,.chest-box.gold .chest-body{background:linear-gradient(180deg,#ffe27a,#d9a521)}
+.chest-box.diamond .chest-lid,.chest-box.diamond .chest-body{background:linear-gradient(180deg,#b8f4ff,#4fb8d9)}
+.chest-tier{position:relative;font-size:24px;font-weight:900;letter-spacing:.3em;color:#1d1208}
+.chest-src{position:relative;font-size:12.5px;font-weight:600;color:#5c4630;margin:4px 0 8px}
+.chest-rewards{position:relative;min-height:44px;font-size:15px;font-weight:800;line-height:1.7;color:#43301c}
+.chest-claim{position:relative;margin-top:12px;padding:12px 42px;font-size:16px;border:2.5px solid #17110b!important}
+
+/* v30.9 评审修复：建造中面板按内容收缩 + 进度条加粗可见 */
+.build-panel.constructing { bottom: auto !important; }
+.bp-hpbar { height: 10px !important; background: rgba(90,60,30,0.25) !important; }

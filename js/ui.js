@@ -280,6 +280,7 @@ DL.UI = {
       return;
     }
     e.bp.classList.remove('hidden');
+    e.bp.classList.toggle('constructing', !!(sel !== 'core' && sel.constructing));
     var name, level, ratio, rows, upText, upOff;
     if (sel === 'core') {
       var flv = DL.Base.fireLv(state), wlv = DL.Base.wallLv(state);
@@ -294,6 +295,16 @@ DL.UI = {
         ['高级材料 / 装备', (Object.keys(state.materials || {}).reduce(function (a, k) { return a + state.materials[k]; }, 0)) + ' 件 / ' + (state.equipment || []).length + ' 件（攻击+' + (state.dmgBonus || 0) + '）']];
       upText = ''; upOff = true;   // v10.8 删死按钮：诡火动作全在下方核心动作区
       this._renderCoreActions(state);
+    } else if (sel.constructing) {
+      var _cfg = DL.CONFIG.BUILD[sel.type] || {};
+      name = _cfg.name || sel.type; level = '建造中';
+      ratio = sel.buildTotal ? Math.max(0, 1 - (sel.buildLeft || 0) / sel.buildTotal) : 0;
+      var _acc = DL.Base.accelCost(sel);
+      rows = [['状态', '施工中 · 还剩 ' + Math.ceil(sel.buildLeft || 0) + ' 秒'],
+        ['进度', Math.round(ratio * 100) + '%'],
+        ['诡石加速', '立即完成 · 需 ' + _acc + ' 诡石（现有 ' + state.scrap + '）']];
+      upText = '⚡ 诡石加速 · 立即完成 · 诡石' + _acc;
+      upOff = state.scrap < _acc;
     } else {
       var info = DL.Base.buildingInfo(state, sel);
       name = info.name; level = 'Lv.' + info.level + (info.level >= 3 ? ' · 满级' : '');
@@ -313,7 +324,7 @@ DL.UI = {
         }
       }
     }
-    var sig = name + level + rows.map(function (r) { return r[0] + ':' + String(r[1]).replace(/\d+/g, function (m) { return Math.round(+m / 5) * 5; }); }).join('|') + upText + upOff; // 易变血量分桶，防每帧重建丢点击
+    var sig = name + level + (sel !== 'core' && sel.constructing ? Math.ceil(sel.buildLeft || 0) : '') + rows.map(function (r) { return r[0] + ':' + String(r[1]).replace(/\d+/g, function (m) { return Math.round(+m / 5) * 5; }); }).join('|') + upText + upOff; // 易变血量分桶，防每帧重建丢点击
     if (this._last.bpSig !== sig) {
       this._last.bpSig = sig;
       e.bpName.textContent = name;

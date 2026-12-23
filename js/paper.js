@@ -111,6 +111,73 @@ DL.Paper = {
     }
     this._grain = cv; return cv;
   },
+  /* v30.6 自然步态：单帧精灵的程序化走路。相位按实际移动距离推进（脚步与
+     地面速度锁定、不滑步），起停振幅缓入缓出；身体上下起伏+左右摆动+前倾+
+     挤压拉伸，下半身左右腿交错切片、上半身反向摆，衣摆波浪传导。
+     entity 上挂 _gait 状态（不进存档，序列化时忽略下划线字段的约定外：
+     调用方传的都是运行时对象，存档只挑字段）。opts:{moving,seed,gather} */
+  walkSprite: function (ctx, img, x, feetY, h, flip, t, entity, opts) {
+    opts = opts || {};
+    var w = h * (img.naturalWidth || img.width) / (img.naturalHeight || img.height);
+    var g = entity && entity._gait;
+    if (!g) { g = { px: x, py: feetY, phase: (opts.seed || 0) * 1.7, amp: 0, lt: t || 0 }; if (entity) entity._gait = g; }
+    var dx = x - g.px, dy = feetY - g.py, dist = Math.hypot(dx, dy);
+    var dt = Math.max(0, Math.min(0.1, (t || 0) - g.lt)); g.lt = t || 0;
+    if (dist > 90) dist = 0; // 传送/切图不甩步
+    g.px = x; g.py = feetY;
+    var stride = Math.max(30, h * 0.62); // 一个完整步态周期走过的地面距离
+    g.phase += dist / stride * Math.PI * 2;
+    var target = (opts.moving || dist > 0.35) ? 1 : 0;
+    g.amp += (target - g.amp) * Math.min(1, dt * 7 + (dist > 0.35 ? 0.25 : 0));
+    if (g.amp < 0.003) g.amp = target ? g.amp : 0;
+    var amp = g.amp, ph = g.phase;
+    var step = Math.sin(ph), lift = Math.abs(Math.cos(ph));
+    var bob = amp * h * 0.058 * lift + (1 - amp) * Math.sin((t || 0) * 2 + (opts.seed || 0)) * 0.6;
+    var roll = amp * 0.072 * step + this.sway(t || 0, opts.seed || 1, 0.014 * (1 - amp) + 0.004);
+    var sy = 1 + amp * 0.028 * Math.sin(ph * 2 + 0.6) + (1 - amp) * 0.008 * Math.sin((t || 0) * 2.1 + (opts.seed || 0));
+    var sx = 1 - amp * 0.02 * Math.sin(ph * 2 + 0.6);
+    ctx.save();
+    ctx.translate(x, feetY - bob);
+    if (DL.Iso && opts.upright !== false) DL.Iso.upright(ctx);
+    ctx.rotate(roll);
+    ctx.scale((flip || 1) * sx, sy);
+    ctx.rotate(amp * 0.085); // 朝行进方向前倾（已翻转坐标系内恒为向前）
+    // v30.8 攻击本体动作：挥砍转身劈/穿刺前冲/飞剑掐诀前指/魔法抬升施法
+    var atkT = opts.atkT != null ? opts.atkT : (entity && entity.atkAnimT) || 0;
+    var atkKind = opts.atkKind || (entity && entity.atkKind) || '';
+    if (atkT > 0) {
+      var ap = Math.max(0, Math.min(1, 1 - atkT / 0.32)), sw2 = Math.sin(ap * Math.PI);
+      if (atkKind === 'slash') { ctx.translate(sw2 * h * 0.10, -sw2 * 2); ctx.rotate(-0.22 + ap * 0.44); }
+      else if (atkKind === 'thrust') { ctx.translate(Math.sin(Math.min(1, ap * 1.4) * Math.PI) * h * 0.16, 0); ctx.rotate(0.10 * sw2); }
+      else if (atkKind === 'sword') { ctx.translate(-sw2 * h * 0.04 + ap * h * 0.07, -sw2 * 3); ctx.rotate(-0.12 + ap * 0.24); }
+      else if (atkKind === 'magic' || atkKind === 'frost') { ctx.translate(0, -sw2 * h * 0.07); ctx.scale(1 + sw2 * 0.05, 1 + sw2 * 0.07); ctx.rotate(Math.sin(ap * Math.PI * 2) * 0.05); }
+    }
+    if (opts.gather) ctx.rotate(Math.sin((t || 0) * 9) * 0.07);
+    var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (amp < 0.02) { ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore(); return; }
+    // 上半身（0~62%）：横向切片波浪，头肩与髋反向摆
+    var splitV = 0.70, strips = 10, i, v0, v1;
+    for (i = 0; i < strips; i++) {
+      v0 = splitV * i / strips; v1 = splitV * (i + 1) / strips;
+      var offU = -amp * h * 0.052 * step * (1 - v0 / splitV) + amp * h * 0.008 * Math.sin(ph - v0 * 4) * (1 - v0 / splitV);
+      ctx.drawImage(img, 0, ih * v0, iw, ih * (v1 - v0) + 1,
+        -w / 2 + offU, -h + h * v0, w, h * (v1 - v0) + 1);
+    }
+    // 下半身：左右腿交错——前摆腿抬起前伸、后蹬腿压低后送
+    var legH = h * (1 - splitV), swing = amp * h * 0.115 * step;
+    var liftL = amp * h * 0.062 * Math.max(0, Math.sin(ph + 0.5));
+    var liftR = amp * h * 0.062 * Math.max(0, Math.sin(ph + Math.PI + 0.5));
+    ctx.save(); ctx.beginPath(); ctx.rect(-w * 0.16, -legH, w * 0.32, legH); ctx.clip();
+    ctx.drawImage(img, 0, ih * splitV, iw, ih * (1 - splitV), -w / 2, -legH, w, legH);
+    ctx.restore(); // 只补中间窄条，长袍分腿不透空、无幽灵边
+    // 左腿（画面左半）
+    ctx.drawImage(img, 0, ih * splitV, iw / 2, ih * (1 - splitV),
+      -w / 2 + swing, -legH - liftL, w / 2, legH);
+    // 右腿
+    ctx.drawImage(img, iw / 2, ih * splitV, iw / 2, ih * (1 - splitV),
+      -swing, -legH - liftR, w / 2, legH);
+    ctx.restore();
+  },
   /* 屏幕空间 overlay：轻去饱和暖罩 + 纸纹颗粒 + 强暗角。不挡操作（纯绘制）。 */
   overlay: function (ctx, w, h, nb) {
     nb = nb || 0;

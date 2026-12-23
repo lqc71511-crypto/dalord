@@ -213,14 +213,9 @@ DL.drawPlayer = function (ctx, p, state) {
   if (DL.HeroSprite) {
     if (!DL._heroImg) { DL._heroImg = new Image(); DL._heroImg.onload = function () { DL._heroReady = 1; }; DL._heroImg.src = DL.HeroSprite; }
     if (DL._heroReady) {
-      var hh = 80, hw = hh * DL._heroImg.width / DL._heroImg.height;
-      ctx.save();
-      ctx.translate(p.x, p.y + 14 - bob); DL.Iso.upright(ctx);
-      ctx.rotate(DL.Paper ? DL.Paper.sway(t, 1, moving ? 0.012 : 0.02) : 0);
-      ctx.scale(flip, 1);
-      if (gathering) ctx.rotate(Math.sin(t * 9) * 0.06); // 采集挥臂感：整体前倾摇摆
-      ctx.drawImage(DL._heroImg, -hw / 2, -hh, hw, hh);
-      ctx.restore();
+      // v30.6 自然步态（距离驱动相位/起伏/摆动/双腿交错）
+      DL.Paper.walkSprite(ctx, DL._heroImg, p.x, p.y + 14, 80, flip, t, p,
+        { moving: moving, seed: 1, gather: gathering, atkT: p.atkAnimT || 0, atkKind: p.atkKind });
       return;
     }
   }

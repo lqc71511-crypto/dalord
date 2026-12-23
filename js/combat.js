@@ -47,9 +47,12 @@ DL.Combat = {
     return list.length;
   },
 
-  addTracer: function (state, x1, y1, x2, y2, color) {
-    state.tracers.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color || '#ffd58a', life: 0.12, max: 0.12 });
-    if (state.tracers.length > 60) state.tracers.shift();
+  // v30.8 战斗动画弹道：kind=slash挥砍/thrust穿刺/sword飞剑/magic魔法符箓/
+  // gun开枪炮弹/arrow箭矢/frost寒霜；无 kind 保持旧直线
+  addTracer: function (state, x1, y1, x2, y2, color, kind) {
+    var life = { slash: 0.26, thrust: 0.22, sword: 0.34, magic: 0.42, gun: 0.3, arrow: 0.3, frost: 0.36 }[kind] || 0.12;
+    state.tracers.push({ x1: x1, y1: y1, x2: x2, y2: y2, color: color || '#ffd58a', kind: kind || '', life: life, max: life });
+    if (state.tracers.length > 80) state.tracers.shift();
   },
 
   _sectorOf: function (ang) {
@@ -455,6 +458,7 @@ DL.Combat = {
     // 玩家自动攻击最近的怪物
     var p = state.player;
     if (p.flash > 0) p.flash -= dt;
+    if (p.atkAnimT > 0) p.atkAnimT -= dt;
     p.atkCd -= dt;
     if (p.atkCd <= 0) {
       var buffs = DL.Heroes.buffs(state);
@@ -470,7 +474,8 @@ DL.Combat = {
         p.faceX = (target.x - p.x) / (Math.hypot(target.x - p.x, target.y - p.y) || 1);
         p.faceY = (target.y - p.y) / (Math.hypot(target.x - p.x, target.y - p.y) || 1);
         p.flash = 0.1;
-        this.addTracer(state, p.x + p.faceX * 10, p.y + p.faceY * 10, target.x, target.y, '#ffe2a8');
+        p.atkFlip = !p.atkFlip; p.atkAnimT = 0.28; p.atkKind = p.atkFlip ? 'slash' : 'thrust';
+        this.addTracer(state, p.x + p.faceX * 10, p.y - 18 + p.faceY * 10, target.x, target.y - 8, '#ffe2a8', p.atkKind);
         DL.Audio.shoot();
         this.damageEnemy(state, target, dmg);
       }
@@ -2202,14 +2207,102 @@ DL.Combat = {
       ctx.globalCompositeOperation = 'lighter';
       for (i = 0; i < state.tracers.length; i++) {
         var tr = state.tracers[i];
-        var a = Math.max(0, tr.life / tr.max);
-        ctx.strokeStyle = tr.color;
-        ctx.globalAlpha = a * 0.85;
-        ctx.lineWidth = 1.5 + a * 1.5;
-        ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
-        ctx.globalAlpha = a;
-        ctx.fillStyle = '#fff3d6';
-        ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 2.2, 0, Math.PI * 2); ctx.fill();
+        var a = Math.max(0, tr.life / tr.max), pr = 1 - a;
+        ctx.save(); if (DL.Iso) DL.Iso.anchor(ctx, tr.x1, tr.y1); // 特效直立不被等距压扁
+        var ang = Math.atan2(tr.y2 - tr.y1, tr.x2 - tr.x1);
+        var px = tr.x1 + (tr.x2 - tr.x1) * pr, py = tr.y1 + (tr.y2 - tr.y1) * pr;
+        ctx.strokeStyle = tr.color; ctx.fillStyle = tr.color; ctx.lineCap = 'round';
+        if (tr.kind === 'slash') {
+          // 挥砍：月牙弧光扫过目标，弧角随进度展开
+          ctx.globalAlpha = Math.sin(pr * Math.PI) * 0.95;
+          ctx.lineWidth = 9 - pr * 4;
+          ctx.beginPath();
+          ctx.arc(tr.x2, tr.y2, 48, ang - 1.9 + pr * 1.5, ang - 0.5 + pr * 1.7);
+          ctx.stroke();
+          ctx.lineWidth = 3.4; ctx.strokeStyle = '#fff6e0';
+          ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 38, ang - 1.7 + pr * 1.5, ang - 0.7 + pr * 1.7); ctx.stroke();
+        } else if (tr.kind === 'thrust') {
+          // 穿刺：细长枪芒直贯 + 尖端星芒
+          var ex = tr.x1 + (tr.x2 - tr.x1) * Math.min(1, pr * 1.6), ey = tr.y1 + (tr.y2 - tr.y1) * Math.min(1, pr * 1.6);
+          ctx.globalAlpha = a;
+          ctx.lineWidth = 5.5; ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.lineWidth = 1.4; ctx.strokeStyle = '#ffffff';
+          ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.globalAlpha = Math.sin(pr * Math.PI);
+          for (var sp = 0; sp < 4; sp++) {
+            var sa = ang + sp * Math.PI / 2 + pr * 2;
+            ctx.beginPath(); ctx.moveTo(tr.x2, tr.y2);
+            ctx.lineTo(tr.x2 + Math.cos(sa) * 13, tr.y2 + Math.sin(sa) * 13); ctx.stroke();
+          }
+        } else if (tr.kind === 'sword') {
+          // 飞剑：剑形投射物旋转飞行 + 青色剑气尾迹
+          ctx.globalAlpha = a * 0.6; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(px, py); ctx.stroke();
+          ctx.save(); ctx.translate(px, py); ctx.rotate(ang + pr * Math.PI * 4); ctx.scale(1.7, 1.7);
+          ctx.globalAlpha = 1; ctx.fillStyle = '#e8fbff';
+          ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(2, -3.4); ctx.lineTo(-9, -2); ctx.lineTo(-12, 0); ctx.lineTo(-9, 2); ctx.lineTo(2, 3.4); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#2e5f5a'; ctx.fillRect(-13, -4.5, 3.4, 9);
+          ctx.restore();
+          if (pr > 0.82) { ctx.globalAlpha = (pr - 0.82) * 5; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 8 + (pr - 0.82) * 90, 0, Math.PI * 2); ctx.stroke(); }
+        } else if (tr.kind === 'magic' || tr.kind === 'frost') {
+          // 魔法/符箓：施法者头顶法阵旋转 + 符光弹弧线飞出 + 命中爆开
+          ctx.globalAlpha = a * 0.95; ctx.lineWidth = 3.4;
+          ctx.save(); ctx.translate(tr.x1, tr.y1 - 8); ctx.rotate(pr * 5);
+          ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          for (var mp2 = 0; mp2 < 3; mp2++) {
+            var ma2 = mp2 * Math.PI * 2 / 3;
+            ctx.moveTo(Math.cos(ma2) * 24, Math.sin(ma2) * 24);
+            ctx.lineTo(Math.cos(ma2 + 2.4) * 24, Math.sin(ma2 + 2.4) * 24);
+          }
+          ctx.stroke(); ctx.restore();
+          var arcY = py - Math.sin(pr * Math.PI) * 42;
+          ctx.globalAlpha = 0.5; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1 - 8);
+          ctx.quadraticCurveTo((tr.x1 + tr.x2) / 2, Math.min(tr.y1, tr.y2) - 84, px, arcY); ctx.stroke();
+          ctx.globalAlpha = 1;
+          var mg = ctx.createRadialGradient(px, arcY, 0, px, arcY, 21);
+          mg.addColorStop(0, '#ffffff'); mg.addColorStop(0.45, tr.color); mg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(px, arcY, 21, 0, Math.PI * 2); ctx.fill();
+          if (pr > 0.8) { ctx.globalAlpha = (pr - 0.8) * 4.5; ctx.strokeStyle = tr.color; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 6 + (pr - 0.8) * 110, 0, Math.PI * 2); ctx.stroke(); }
+        } else if (tr.kind === 'gun') {
+          // 开枪/炮：炮口火光 + 高速弹丸拖尾 + 命中火花环
+          if (pr < 0.3) {
+            ctx.globalAlpha = (0.3 - pr) * 3; ctx.fillStyle = '#ffd98a';
+            ctx.save(); ctx.translate(tr.x1, tr.y1); ctx.rotate(ang);
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, -8); ctx.lineTo(20, 0); ctx.lineTo(30, 8); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+          var bp = Math.min(1, pr * 1.35);
+          var bx = tr.x1 + (tr.x2 - tr.x1) * bp, by = tr.y1 + (tr.y2 - tr.y1) * bp - Math.sin(bp * Math.PI) * 16;
+          ctx.globalAlpha = a; ctx.lineWidth = 7.5;
+          ctx.beginPath(); ctx.moveTo(bx - Math.cos(ang) * 26, by - Math.sin(ang) * 26); ctx.lineTo(bx, by); ctx.stroke();
+          ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(bx, by, 6.5, 0, Math.PI * 2); ctx.fill();
+          if (pr > 0.72) { ctx.globalAlpha = (pr - 0.72) * 3.2; ctx.strokeStyle = tr.color; ctx.lineWidth = 3.4;
+            ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 8 + (pr - 0.72) * 130, 0, Math.PI * 2); ctx.stroke(); }
+        } else if (tr.kind === 'arrow') {
+          // 箭矢：抛物线飞行 + 羽尾
+          var ay = py - Math.sin(pr * Math.PI) * 30;
+          var aAng = Math.atan2((tr.y2 - tr.y1) - Math.cos(pr * Math.PI) * 30 * Math.PI * 0.4, tr.x2 - tr.x1);
+          ctx.globalAlpha = a; ctx.lineWidth = 2.4; ctx.strokeStyle = '#e8d9ae';
+          ctx.save(); ctx.translate(px, ay); ctx.rotate(aAng); ctx.scale(1.6, 1.6);
+          ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(11, 0); ctx.stroke();
+          ctx.fillStyle = '#fff6e0';
+          ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(9, -3.4); ctx.lineTo(9, 3.4); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#c94f38'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(-18, -4.4); ctx.moveTo(-13, 0); ctx.lineTo(-18, 4.4); ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.globalAlpha = a * 0.85;
+          ctx.lineWidth = 1.5 + a * 1.5;
+          ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
+          ctx.globalAlpha = a;
+          ctx.fillStyle = '#fff3d6';
+          ctx.beginPath(); ctx.arc(tr.x2, tr.y2, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -2227,7 +2320,7 @@ DL.Combat = {
       var _cup = ['brute','boss','bride','monkey','mist','splitter'].indexOf(cp.type) >= 0;
       var _cflip = (Math.cos(cp.angle || 0) - Math.sin(cp.angle || 0)) < 0 ? -1 : 1;
       cp._up = _cup; cp._flip = _cflip;
-      var _cvr = Math.min(cp.r, cp.type === 'boss' ? 23 : (cp.type === 'dogking' ? 21 : 16.5));
+      var _cvr = Math.min(cp.r, cp.type === 'boss' ? 44 : (cp.type === 'dogking' ? 40 : 32)) * (cp.r <= 15 ? 2.1 : 1.7);
       ctx.scale(_cflip * (_cvr / cp.r), _cvr / cp.r);
       if (_cup) ctx.rotate(-Math.PI / 2); else ctx.scale(1, 0.84);
       ctx.rotate(p * 0.85); // 死亡翻倒
@@ -2259,7 +2352,7 @@ DL.Combat = {
       var e = _es[i];
       var r = e.r;
       // v24.1 体型封顶：普通怪视觉半径≤16.5，仅精英（尸犬王21/诡将23）可大，不衬建筑像玩具
-      var vR = Math.min(r, e.type === 'boss' ? 23 : (e.type === 'dogking' ? 21 : 16.5)) * (r <= 15 ? 0.94 : 1);
+      var vR = Math.min(r, e.type === 'boss' ? 44 : (e.type === 'dogking' ? 40 : 32)) * (r <= 15 ? 2.1 : 1.7); // v30.7/30.9 诡物放大
       var vScale = vR / r;
       var upType = ['brute','boss','bride','monkey','mist','splitter'].indexOf(e.type) >= 0;
       // 屏幕朝向只决定左右翻转（等距投影 x 分量），永不旋转躺倒

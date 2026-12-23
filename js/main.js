@@ -98,7 +98,9 @@ DL.Game = {
     if (bpUp) bpUp.addEventListener('click', function () {
       DL.UI.unlockAudio();
       if (self.state && self.state.selBuilding && self.state.selBuilding !== 'core') {
-        DL.Base.upgrade(self.state, self.state.selBuilding);
+        var _sb = self.state.selBuilding;
+        if (_sb.constructing) { DL.Base.accelerate(self.state, _sb); DL.UI._last.bpSig = ''; }
+        else DL.Base.upgrade(self.state, _sb);
       }
     });
     var bpTarget = document.getElementById('bp-target');
@@ -1116,6 +1118,57 @@ DL.Game = {
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   },
+  // v30.7 宝箱抽奖：荒野宝箱不在地图刷，解锁站点/探索遗迹概率弹出，分档奖励
+  maybeChestLottery: function (s, source, chance) {
+    if (!s || Math.random() >= (chance || 0.4)) return false;
+    var roll = Math.random();
+    var tier = roll < 0.04 ? 'diamond' : roll < 0.17 ? 'gold' : roll < 0.45 ? 'silver' : 'bronze';
+    var R = {
+      bronze:  { name: '青铜宝箱', wood: 18, stone: 14, food: 10, scrap: 2 },
+      silver:  { name: '白银宝箱', wood: 34, stone: 28, food: 20, scrap: 6, material: 1 },
+      gold:    { name: '黄金宝箱', wood: 58, stone: 48, food: 36, scrap: 14, material: 2, treasure: 0.6 },
+      diamond: { name: '钻石宝箱', wood: 96, stone: 80, food: 60, scrap: 30, material: 4, treasure: 1, dmg: 2 }
+    }[tier];
+    var ov = document.getElementById('chest-overlay');
+    if (!ov) return false;
+    var box = document.getElementById('chest-box');
+    box.className = 'chest-box ' + tier;
+    document.getElementById('chest-tier').textContent = R.name;
+    document.getElementById('chest-src').textContent = source + ' · 前人留下的宝箱';
+    var rw = document.getElementById('chest-rewards');
+    rw.textContent = '箱子在微微发烫……';
+    var btn = document.getElementById('chest-claim');
+    btn.textContent = '开 箱';
+    ov.classList.remove('hidden');
+    s.eventOpen = true;
+    DL.Audio.click();
+    var claimed = false, self = this;
+    btn.onclick = function () {
+      if (!claimed) {
+        claimed = true;
+        box.classList.add('opened');
+        s.wood += R.wood; s.stone += R.stone; s.food = (s.food || 0) + R.food; s.scrap += R.scrap;
+        var lines = ['木 +' + R.wood + ' · 石 +' + R.stone + ' · 粮 +' + R.food + ' · 诡石 +' + R.scrap];
+        if (R.material) {
+          s.materials = s.materials || {};
+          var mk = ['巨诡骨', '骨翼膜', '轿木芯'][Math.floor(Math.random() * 3)];
+          s.materials[mk] = (s.materials[mk] || 0) + R.material;
+          lines.push('高级材料 ' + mk + ' +' + R.material);
+        }
+        if (R.treasure && Math.random() < R.treasure) { s.treasure = (s.treasure || 0) + 1; lines.push('天材地宝 +1'); }
+        if (R.dmg) { s.dmgBonus = (s.dmgBonus || 0) + R.dmg; lines.push('领主攻击 +' + R.dmg + '（钻石宝箱淬火）'); }
+        rw.innerHTML = lines.join('<br>');
+        btn.textContent = '收 下';
+        DL.Audio.build();
+        self.saveGame(true);
+      } else {
+        ov.classList.add('hidden');
+        s.eventOpen = false;
+        DL.Audio.click();
+      }
+    };
+    return true;
+  },
   igniteStation: function (st) {
     var s = this.state;
     if (!s || !st) return false;
@@ -1135,6 +1188,8 @@ DL.Game = {
     DL.Map.addFloat(s, st.x, st.y - 54, '诡火点燃 · ' + st.name, '#ffcf70');
     DL.UI.banner('诡火点燃', st.name + ' 火光揭开荒原', 'good');
     this.saveGame(true);
+    var _self = this;
+    setTimeout(function () { _self.maybeChestLottery(s, '解锁站点 · ' + st.name, 0.5); }, 650);
     return true;
   },
   // 派遣斥候探索：阿青走向最近的未点燃站点，沿途揭图，到站回报后返回（点火须领主亲至）
@@ -1251,14 +1306,15 @@ DL.Game = {
       return;
     }
     // 点建筑/祭坛 = 打开信息面板（攻击/射程/血量/等级/升级），不移动
+    var _bbBest = null, _bbD = 1e9;
     for (var bi = 0; bi < s.buildings.length; bi++) {
       var bb = s.buildings[bi];
-      if (Math.hypot(bb.x - x, bb.y - y) < 30) {
-        if (bb.constructing) { DL.Base.accelerate(s, bb); return; }
-        s.selBuilding = bb; DL.Audio.click(); return;
-      }
+      // v30.7 点击判定覆盖整个建筑立牌（椭圆：宽±62 高以建筑身为中心±58）
+      var _dx = (x - bb.x) / 62, _dy = (y - (bb.y - 26)) / 58, _dd = _dx * _dx + _dy * _dy;
+      if (_dd < 1 && _dd < _bbD) { _bbD = _dd; _bbBest = bb; }
     }
-    if (Math.hypot(C.CORE_X - x, C.CORE_Y - y) < 40) {
+    if (_bbBest) { s.selBuilding = _bbBest; DL.Audio.click(); return; } // 建造中也只开面板，加速在面板里点（部落冲突式）
+    if (Math.pow((x - C.CORE_X) / 72, 2) + Math.pow((y - (C.CORE_Y - 24)) / 64, 2) < 1) {
       s.selBuilding = 'core'; DL.Audio.click(); return;
     }
     s.selBuilding = null;
@@ -1363,9 +1419,7 @@ DL.Game = {
     // v8 自由选址：直接以点击的世界坐标落点建造（槽号参数传 -1 由 base 分配）
     if (DL.Base.build(s, type, -1, x, y)) {
       s.freeBuild = true;
-      var c = DL.Base.cost(s, type);
-      if (!DL.Base.canAfford(s, c)) this.cancelBuild();
-      else this.showBuildHint();
+      this.cancelBuild(); // v30.7 建造完即退出建造模式，不持续建造（Evan定）
     }
   },
 
@@ -2172,7 +2226,9 @@ DL.Game = {
         bg: msg, quote: tone === 'warn' ? '「荒原从不白给。」' : '「火光之外，也有人留过东西。」' },
       '探索发现', '', [
         { label: '收下', sub: '继续赶路，天黑前回营',
-          onClick: function () { DL.Audio.click(); self.closeEvent(); } }
+          onClick: function () { DL.Audio.click(); self.closeEvent();
+            if (site.type === 'ruin') self.maybeChestLottery(s, '探索遗迹', 0.4);
+            else if (site.type === 'abandoned') self.maybeChestLottery(s, '探索废弃站点', 0.35); } }
       ]);
     DL.Audio.click();
     this._refreshActionText();
@@ -2284,7 +2340,7 @@ DL.Game = {
         var fd = Math.hypot(foe.x - z.x, foe.y - z.y);
         if (z.atkCd <= 0 && fd < 190) {
           z.atkCd = 1.15;
-          DL.Combat.addTracer(s, z.x, z.y - 8, foe.x, foe.y, '#cfe0f2');
+          z.atkAnimT = 0.3; z.atkKind = 'slash'; DL.Combat.addTracer(s, z.x, z.y - 26, foe.x, foe.y - 8, '#cfe0f2', 'slash');
           DL.Combat.damageEnemy(s, foe, 7);
           DL.Audio.shoot();
         }

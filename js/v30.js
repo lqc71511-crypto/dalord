@@ -277,30 +277,152 @@ DL.V30 = {
           DL.UI.banner('结盟 · ' + f.name, f.reward, 'good');
           if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
         } },
-      { label: '攻打' + f.name, sub: '战力 ' + power + ' vs ' + f.power + ' · 胜得粮仓图卷，败则夜里报复',
-        onClick: function () {
-          close();
-          if (power >= f.power) {
-            st.defeated = true; st.rel -= 30; s.factionWins++;
-            s.wood += 50; s.stone += 40; s.food = (s.food || 0) + 36;
-            var loot = DL.Combat.grantLoot(s, { kind: Math.random() < 0.55 ? 'blueprint' : 'treasure', amount: 1 });
-            DL.UI.banner('攻下' + f.name, '粮仓图卷归71号站：木+50 石+40 粮+36 · ' + loot, 'good');
-          } else {
-            st.rel -= 25; s.factionAnger = (s.factionAnger || 0) + 2;
-            s.shieldHp = Math.max(0, (s.shieldHp || 0) - 60);
-            DL.UI.banner('攻打受挫', f.name + '守军反击，护罩-60，今夜诡潮报复', 'danger');
-          }
-          DL.Audio.hero();
-          if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
-        } },
+      { label: '攻打' + f.name, sub: power >= f.power * 1.7 ? '战力碾压 · 对方可能主动归降' : '战力 ' + power + ' vs ' + f.power + ' · 胜得粮仓图卷，败则夜里报复',
+        onClick: function () { close(); self.startSiege(s, f, st, power); } },
       { label: '离开', sub: '改日再来', cls: 'ghost', onClick: function () { DL.Audio.click(); close(); } }
     ]);
     return true;
   },
 
+  // v30.9 攻城战动画（文明6式）：对方出兵列阵→双方武器打击→弱小主动归降/攻下/受挫
+  startSiege: function (s, f, st, power) {
+    var pos = this.factionPos(f);
+    var surrender = power >= f.power * 1.7;
+    s.siege = { t: 0, fid: f.id, x: pos.x, y: pos.y, power: power, enemyPower: f.power,
+      surrender: surrender, win: power >= f.power, struck: 0, done: false };
+    s.eventOpen = true;
+    DL.UI.banner('攻打' + f.name, surrender ? '对方守军出城列阵，望见我方军势…' : '对方守军出城迎战！', 'danger');
+    DL.Audio.hero();
+  },
+  _siegeOutcome: function (s, sg) {
+    var f = this.factionDef(sg.fid), st = s.factions[sg.fid];
+    s.siege = null; s.eventOpen = false;
+    if (sg.surrender) {
+      st.defeated = true; st.allied = true; st.rel += 10; st.lastTribute = s.day - 3; s.factionWins++;
+      s.wood += 40; s.stone += 32; s.food = (s.food || 0) + 44; s.scrap += 8;
+      DL.UI.banner(f.name + '主动归降', '守军放下武器开城迎降：木+40 石+32 粮+44 诡石+8 · 转为同盟贡给', 'good');
+    } else if (sg.win) {
+      st.defeated = true; st.rel -= 30; s.factionWins++;
+      s.wood += 50; s.stone += 40; s.food = (s.food || 0) + 36;
+      var loot = DL.Combat.grantLoot(s, { kind: Math.random() < 0.55 ? 'blueprint' : 'treasure', amount: 1 });
+      DL.UI.banner('攻下' + f.name, '城门告破，粮仓图卷归71号站：木+50 石+40 粮+36 · ' + loot, 'good');
+    } else {
+      st.rel -= 25; s.factionAnger = (s.factionAnger || 0) + 2;
+      s.shieldHp = Math.max(0, (s.shieldHp || 0) - 60);
+      DL.UI.banner('攻打受挫', f.name + '守军反击，我方撤退，护罩-60，今夜诡潮报复', 'danger');
+    }
+    DL.Audio.hero();
+    if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
+    if (DL.Game && DL.Game.saveGame) DL.Game.saveGame(true);
+  },
+  _updateSiege: function (s, dt) {
+    var sg = s.siege;
+    if (!sg) return;
+    sg.t += dt;
+    var p = s.player;
+    // 打击阶段：双方武器交火（箭矢/飞剑/魔法/炮弹 vs 对方箭雨）
+    if (!sg.surrender && sg.t > 1.05 && sg.t < 2.9) {
+      sg.struck -= dt;
+      if (sg.struck <= 0) {
+        sg.struck = 0.34;
+        var kinds = ['arrow', 'sword', 'magic', 'gun'];
+        var k = kinds[Math.floor(Math.random() * kinds.length)];
+        var tx = sg.x + (Math.random() - 0.5) * 90, ty = sg.y + (Math.random() - 0.5) * 50;
+        DL.Combat.addTracer(s, p.x, p.y - 42, tx, ty - 24, k === 'sword' ? '#9fd8c9' : k === 'magic' ? '#c9b8ff' : '#ffd58a', k);
+        DL.Combat.addTracer(s, sg.x, sg.y - 52, p.x + (Math.random() - 0.5) * 70, p.y - 20, '#ff9a7a', 'arrow');
+        DL.Map.addSparks(s, tx, ty - 20, '#ffcf7a', 7);
+        if (Math.random() < 0.5) DL.Audio.shoot();
+        s.shake = Math.max(s.shake || 0, 0.12);
+      }
+    }
+    if (sg.t >= (sg.surrender ? 3.4 : 4.1)) this._siegeOutcome(s, sg);
+  },
+  _drawSoldier: function (ctx, x, y, col, flip, t, seed, fallen, kneel) {
+    ctx.save();
+    if (DL.Paper) DL.Paper.contact(ctx, x, y + 10, 11, 0.4);
+    ctx.translate(x, y + 10); if (DL.Iso) DL.Iso.upright(ctx); ctx.scale(flip, 1);
+    var bob = fallen || kneel ? 0 : Math.abs(Math.sin(t * 8 + seed * 2)) * 2.4;
+    ctx.translate(0, -bob);
+    if (fallen) ctx.rotate(1.35);
+    if (kneel) ctx.translate(0, 9);
+    ctx.strokeStyle = '#17110b'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
+    // 腿
+    ctx.strokeStyle = '#2c2118'; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+    var sw = fallen || kneel ? 0 : Math.sin(t * 8 + seed * 2) * 5;
+    ctx.beginPath();
+    ctx.moveTo(-2, -14); ctx.lineTo(-3 + sw, kneel ? -2 : 0);
+    ctx.moveTo(2.5, -14); ctx.lineTo(3.5 - sw, 0);
+    ctx.stroke();
+    // 甲袍
+    ctx.fillStyle = col; ctx.strokeStyle = '#17110b'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(-8, -34); ctx.lineTo(8, -34); ctx.lineTo(6.5, -13); ctx.lineTo(-6.5, -13); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // 头+盔
+    ctx.fillStyle = '#e8c39a'; ctx.beginPath(); ctx.arc(0, -41, 6.4, 0, 6.29); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#4a4238'; ctx.beginPath(); ctx.arc(0, -43.5, 6.8, Math.PI, 6.29); ctx.fill(); ctx.stroke();
+    // 盾 + 矛（归降时放下）
+    if (!kneel && !fallen) {
+      ctx.fillStyle = '#6e5636'; ctx.beginPath(); ctx.ellipse(9.5, -24, 5.5, 9, 0, 0, 6.29); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(-13, -48); ctx.stroke();
+      ctx.fillStyle = '#dfe8f2'; ctx.beginPath(); ctx.moveTo(-13, -56); ctx.lineTo(-16, -46); ctx.lineTo(-10, -46); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  },
+  _drawSiege: function (ctx, s) {
+    var sg = s.siege;
+    if (!sg) return;
+    var t = s.time || 0, p = s.player;
+    var dirx = p.x >= sg.x ? 1 : -1;
+    // 对方出兵：城门涌出列阵（0~1.05s 推进，之后交战/归降跪迎）
+    for (var i = 0; i < 6; i++) {
+      var row = Math.floor(i / 3), colI = i % 3;
+      var prog = Math.min(1, Math.max(0, sg.t - i * 0.09) / 0.95);
+      var ease = 1 - Math.pow(1 - prog, 2);
+      var ex = sg.x + dirx * (26 + ease * (86 + row * 30));
+      var ey = sg.y + 26 + (colI - 1) * 34 + row * 16;
+      var fallen = !sg.surrender && sg.win && sg.t > 1.7 + i * 0.22 && i % 2 === 0;
+      var kneel = sg.surrender && sg.t > 1.5;
+      this._drawSoldier(ctx, ex, ey, '#7a3a30', dirx, t, i + 1, fallen, kneel);
+    }
+    // 我方随行军士（林夜身后列阵）
+    for (var j = 0; j < 4; j++) {
+      var retreat = !sg.win && sg.t > 2.9 ? (sg.t - 2.9) * 46 : 0;
+      this._drawSoldier(ctx, p.x - dirx * (44 + retreat) + (j % 2) * 26 * dirx,
+        p.y + 30 + Math.floor(j / 2) * 30, '#2e5f5a', dirx, t, j + 11,
+        !sg.win && sg.t > 2.1 && j === 1, false);
+    }
+    // 城头旗帜：归降升白旗 / 攻下旗倒 / 交战中敌旗
+    ctx.save(); DL.Iso.anchor(ctx, sg.x, sg.y);
+    var fx = sg.x, fy = sg.y - 96;
+    ctx.strokeStyle = '#2c2118'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fx, fy + 56); ctx.lineTo(fx, fy); ctx.stroke();
+    var flagCol = sg.surrender && sg.t > 1.5 ? '#f4efe2' : '#a83226';
+    var droop = sg.win && !sg.surrender && sg.t > 2.9 ? Math.min(1, (sg.t - 2.9) * 2) : 0;
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(droop * 1.15);
+    ctx.fillStyle = flagCol; ctx.strokeStyle = '#17110b'; ctx.lineWidth = 2.4;
+    var wav = Math.sin(t * 6) * 3;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(20, -3 + wav, 40, 3 + wav);
+    ctx.quadraticCurveTo(20, 10 + wav, 0, 15); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (sg.surrender && sg.t > 1.5) {
+      ctx.font = '900 17px serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(20,14,8,0.85)'; ctx.fillText('开城归降', fx + 1, fy - 13);
+      ctx.fillStyle = '#ffe9bd'; ctx.fillText('开城归降', fx, fy - 14);
+    }
+    // 交战烟尘
+    if (!sg.surrender && sg.t > 1.05 && sg.t < 3.2) {
+      ctx.fillStyle = 'rgba(90,78,62,0.30)';
+      for (var sm = 0; sm < 5; sm++) {
+        var sx2 = sg.x + dirx * 70 + Math.sin(t * 2.2 + sm * 2.4) * 26;
+        ctx.beginPath(); ctx.ellipse(sx2, sg.y + 6 - (t * 14 + sm * 17) % 44, 17 + sm * 3, 8 + sm, 0, 0, 6.29); ctx.fill();
+      }
+    }
+    ctx.restore();
+  },
   // 每帧：李青明 + 修行者守夜/跟随；势力赶路到达触发
   update: function (s, dt) {
     this.ensure(s);
+    this._updateSiege(s, dt);
     var C = DL.CONFIG;
     if (s.pendingFaction) {
       var f = this.factionDef(s.pendingFaction);
@@ -319,6 +441,7 @@ DL.V30 = {
     });
     fighters.forEach(function (ft, i) {
       var o = ft.obj;
+      if (o.atkAnimT > 0) o.atkAnimT -= dt;
       var tx, ty;
       if (s.phase === 'night' && s.enemies.length) {
         var foe = null, best = 1e9;
@@ -334,7 +457,8 @@ DL.V30 = {
         if (foe && o.atkCd <= 0 && Math.hypot(foe.x - o.x, foe.y - o.y) < ft.range) {
           o.atkCd = ft.cdMax;
           o.faceX = foe.x >= o.x ? 1 : -1;
-          DL.Combat.addTracer(s, o.x, o.y - 34, foe.x, foe.y, ft.color);
+          o.atkAnimT = 0.34; o.atkKind = ft.li ? 'sword' : 'magic';
+          DL.Combat.addTracer(s, o.x, o.y - 40, foe.x, foe.y - 8, ft.color, ft.li ? 'sword' : 'magic');
           DL.Map.addSparks(s, foe.x, foe.y, ft.color, ft.li ? 9 : 5);
           DL.Combat.damageEnemy(s, foe, ft.dmg);
           if (ft.li) DL.Audio.shoot();
@@ -364,16 +488,16 @@ DL.V30 = {
     var drawOne = function (o, key, h, label, sub) {
       ctx.save(); DL.Iso.anchor(ctx, o.x, o.y);
       if (DL.Paper) DL.Paper.contact(ctx, o.x, o.y + 13, 15, 0.42);
-      var bob = o.moving ? Math.abs(Math.sin(t * 9 + o.x * 0.01)) * 2 : Math.sin(t * 2 + o.x * 0.01) * 0.7;
+      var bob = 0;
       var drawn = false;
       if (DL.V30Sprites && DL.Map && DL.Map.drawWorldSprite) {
-        // world-sprites 字典外的新精灵走 V30Sprites 直绘
+        // world-sprites 字典外的新精灵走 V30Sprites 直绘；v30.6 自然步态
         var img = DL.V30._imgs && DL.V30._imgs[key];
         if (img && img.complete && img.naturalWidth) {
-          var w = h * img.naturalWidth / img.naturalHeight;
-          ctx.save(); ctx.translate(o.x, o.y + 14 - bob);
-          ctx.scale((o.faceX || 1) < 0 ? -1 : 1, 1);
-          ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore(); drawn = true;
+          DL.Paper.walkSprite(ctx, img, o.x, o.y + 14, h,
+            (o.faceX || 1) < 0 ? -1 : 1, t, o,
+            { moving: !!o.moving, upright: false, atkT: o.atkAnimT || 0, atkKind: o.atkKind, seed: key === 'liqingming' ? 3.3 : (o.x * 0.01) });
+          drawn = true;
         }
       }
       if (!drawn) {
@@ -401,6 +525,7 @@ DL.V30 = {
     var self = this;
     s.cultivators.forEach(function (c) { drawOne(c, 'cultivator', 66, c.name, self.realmOf(c)); });
     if (s.li.joined) drawOne(s.li, 'liqingming', 78, '李青明', '修行者');
+    this._drawSiege(ctx, s);
     // 雨幕：雨季昼夜都下，斜雨+地面涟漪（不做天气系统，只做雨季事件层）
     if (this.isRain(s)) {
       ctx.save(); DL.Iso.anchor(ctx, s.player.x, s.player.y);

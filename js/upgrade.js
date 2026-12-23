@@ -106,7 +106,7 @@ DL.Upgrade = {
   },
 
   refreshPanel: function (s, b) {
-    if (!b || b === 'core' || typeof document === 'undefined') return;
+    if (!b || b === 'core' || b.constructing || typeof document === 'undefined') return; // 建造中面板归 ui.js（诡石加速）
     var l = document.getElementById('bp-level');
     var u = document.getElementById('bp-upgrade');
     if (l) l.textContent = 'Lv.' + this.levelOf(b);
@@ -151,6 +151,7 @@ DL.Upgrade = {
   _onUpgrade: function () {
     var s = DL.state, b = s && s.selBuilding;
     if (!b || b === 'core') { if (DL.Audio) DL.Audio.deny(); return; }
+    if (b.constructing) { if (DL.Base) DL.Base.accelerate(s, b); return; } // 部落冲突式：面板按钮诡石加速
     if (s.phase !== 'day') {
       if (DL.Audio) DL.Audio.deny();
       if (DL.UI && DL.UI.toast) DL.UI.toast(s, '夜里不能升级 · 天亮再说');
