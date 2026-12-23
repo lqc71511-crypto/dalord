@@ -4,12 +4,12 @@
 // 新版：代码类（html/js/css/manifest）network-first，有网必拿最新，
 // 断网才回退缓存；图片 cache-first。安装时 cache:'reload' 绕 HTTP 缓存预缓存；
 // 激活后把已打开的旧页面导航到带版本号的 URL，强制换新版（每版只跳一次）。
-var VERSION = '19.4';
+var VERSION = '22.0';
 var CACHE = 'dalingzhu-v16-3';
 var ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/config.js', './js/assets.js', './js/audio.js', './js/fuel.js', './js/upgrade.js', './js/characters.js',
-  './js/map.js', './js/build3d.js', './js/base.js', './js/combat.js', './js/ui.js', './js/camp3d.js', './js/main.js'
+  './js/map.js', './js/build3d.js', './js/base.js', './js/combat.js', './js/monsters.js', './js/ui.js', './js/camp3d.js', './js/main.js'
   // v13 预缓存瘦身：bgm(1.6MB)/three/postfx/头像不预缓存，首次用到时运行时缓存
 ];
 self.addEventListener('install', function (e) {

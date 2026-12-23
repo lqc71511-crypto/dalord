@@ -2907,6 +2907,434 @@ DL.Camp3D = {
     return g;
   },
 
+  /* ============ v21 3D 诡物（黑暗地牢风，与 v20 2D 同语言）============
+     粗黑描边：反壳法（黑 BackSide 放大壳）/ 尸灰血朱骨白 / 红眼辉光。
+     全部面朝 +x，护罩外（半径≥29.2，大罩 27.4 之外）绕罩徘徊。 */
+  _ddMats: function () {
+    if (this._dd) return this._dd;
+    var M = function (c, r, m) {
+      return new THREE.MeshStandardMaterial({ color: c, roughness: r === undefined ? 0.92 : r,
+        metalness: m || 0.02, flatShading: true });
+    };
+    this._dd = {
+      ink: new THREE.MeshBasicMaterial({ color: 0x120e0c, side: THREE.BackSide }),
+      corpse: M(0x39332a), corpseD: M(0x211c16), corpseL: M(0x5c5344),
+      bone: M(0xb3a37f, 0.85), boneD: M(0x77694c, 0.88),
+      blood: M(0x420d0d, 0.7), bloodL: M(0x6e1616, 0.62),
+      flesh: M(0x281410, 0.78), fleshL: M(0x3a211a, 0.75),
+      robe: M(0x16121e, 0.96), cape: M(0x100d0a, 0.97),
+      armor: M(0x16130f, 0.5, 0.55), wood: M(0x33241a, 0.9),
+      cabin: M(0x1e0f12, 0.85), pale: M(0x9fb0aa, 0.8),
+      brass: M(0x5c4a1e, 0.42, 0.7), dark: M(0x120e0b, 0.95),
+      eye: new THREE.MeshBasicMaterial({ color: 0xff3b30 }),
+      mouth: new THREE.MeshBasicMaterial({ color: 0x2a0d0d }),
+      lantern: new THREE.MeshBasicMaterial({ color: 0xffb45e })
+    };
+    return this._dd;
+  },
+  // 粗黑描边壳：同几何放大一圈的黑色背面，黑暗地牢的墨线
+  _inkShell: function (mesh, amt) {
+    var shell = new THREE.Mesh(mesh.geometry, this._ddMats().ink);
+    var s = 1 + (amt || 0.055);
+    shell.scale.set(s, s, s);
+    shell.userData.inkShell = true;
+    mesh.add(shell);
+    return mesh;
+  },
+  _part: function (parent, geo, mat, x, y, z, o) {
+    o = o || {};
+    var m = new THREE.Mesh(geo, mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    if (o.s) m.scale.set(o.s[0], o.s[1], o.s[2]);
+    if (o.r) m.rotation.set(o.r[0] || 0, o.r[1] || 0, o.r[2] || 0);
+    if (o.ink !== 0) this._inkShell(m, o.ink);
+    parent.add(m);
+    return m;
+  },
+  _eye3d: function (parent, x, y, z, r) {
+    var D = this._ddMats();
+    var e = this._part(parent, new THREE.SphereGeometry(r, 10, 8), D.eye, x, y, z, { ink: 0 });
+    var glow = this._glowSprite(0xff2a1e, r * 7, 0.5);
+    glow.position.set(x, y, z);
+    parent.add(glow);
+    return e;
+  },
+  _spike: function (parent, x, y, z, len, rad, rx, ry, rz, mat) {
+    return this._part(parent, new THREE.ConeGeometry(rad, len, 6), mat || this._ddMats().bone,
+      x, y, z, { r: [rx || 0, ry || 0, rz || 0], ink: 0.09 });
+  },
+  _claws3d: function (parent, x, y, z, len, spread) {
+    var D = this._ddMats();
+    for (var i = -1; i <= 1; i++)
+      this._spike(parent, x + len * 0.32, y - len * 0.18, z + i * spread, len, len * 0.13,
+        i * 0.38, 0, -Math.PI / 2 + 0.55, D.bone);
+  },
+  // 锯齿下摆（破袍/披风/轿帘的墨线锯齿）
+  _jaggedHem: function (parent, radius, y, n, len, mat) {
+    for (var i = 0; i < n; i++) {
+      var a = i / n * Math.PI * 2;
+      this._spike(parent, Math.cos(a) * radius, y, Math.sin(a) * radius,
+        len * (i % 2 ? 0.7 : 1.15), radius * 0.16, Math.PI, 0, 0, mat);
+    }
+  },
+
+  /* ---- 猴头鬼：亡僧猴面 / 破袍 / 念珠破铃 / 长臂长爪 ---- */
+  _monkey3d: function (scale) {
+    var D = this._ddMats(), self = this;
+    var g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+    // 破烂僧袍：上窄下宽的墨紫锥体 + 锯齿下摆
+    this._part(inner, new THREE.CylinderGeometry(0.52, 1.08, 2.0, 9), D.robe, -0.15, 1.0, 0, { r: [0, 0, 0.14] });
+    this._jaggedHem(inner, 1.02, 0.12, 11, 0.5, D.robe);
+    this._part(inner, new THREE.SphereGeometry(0.62, 11, 9), D.robe, 0.05, 1.95, 0, { s: [1.05, 0.9, 0.95] });
+    // 长臂：肩→肘→爪，垂地探爪
+    var arms = [];
+    [-1, 1].forEach(function (side) {
+      var sh = new THREE.Group(); sh.position.set(0.28, 2.05, side * 0.58); inner.add(sh);
+      self._part(sh, new THREE.CylinderGeometry(0.19, 0.13, 1.45, 7), D.corpseD, 0.2, -0.66, side * 0.14, { r: [side * 0.2, 0, 0.3] });
+      var el = new THREE.Group(); el.position.set(0.42, -1.34, side * 0.28); sh.add(el);
+      self._part(el, new THREE.CylinderGeometry(0.13, 0.09, 1.2, 7), D.corpse, 0.34, -0.48, 0, { r: [0, 0, 0.62] });
+      self._claws3d(el, 0.82, -0.95, 0, 0.78, 0.2);
+      arms.push({ sh: sh, el: el, side: side });
+    });
+    // 念珠 + 破铃
+    for (var i = 0; i < 9; i++) {
+      var a = -1.25 + i * 0.31;
+      this._part(inner, new THREE.SphereGeometry(0.085, 7, 6), D.wood,
+        0.55 + Math.cos(a) * 0.16, 1.78 + Math.sin(a) * 0.42, Math.sin(a) * 0.0 + (i - 4) * 0.115, { ink: 0.12 });
+    }
+    this._part(inner, new THREE.ConeGeometry(0.17, 0.3, 8), D.brass, 0.68, 1.32, 0, { r: [0, 0, Math.PI] });
+    // 猴头：骨面 + 凸吻 + 鬃毛刺 + 大耳
+    var head = new THREE.Group(); head.position.set(0.52, 2.62, 0); inner.add(head);
+    this._part(head, new THREE.SphereGeometry(0.54, 12, 10), D.bone, 0, 0, 0, { s: [1, 0.95, 0.9] });
+    this._part(head, new THREE.SphereGeometry(0.27, 10, 8), D.corpseL, 0.38, -0.14, 0, { s: [1.15, 0.8, 0.85] });
+    this._part(head, new THREE.BoxGeometry(0.3, 0.13, 0.62), D.boneD, 0.3, 0.22, 0, {}); // 眉骨
+    [-1, 1].forEach(function (side) {
+      self._part(head, new THREE.ConeGeometry(0.2, 0.42, 7), D.corpseD, -0.12, 0.12, side * 0.52,
+        { r: [side * 1.25, 0, 0.3], s: [1, 1, 0.45] }); // 大耳
+      self._eye3d(head, 0.4, 0.08, side * 0.19, 0.075);
+      for (var tI = 0; tI < 3; tI++) // 獠牙
+        self._spike(head, 0.58, -0.3, side * (0.06 + tI * 0.11), 0.24 - tI * 0.04, 0.04, Math.PI, 0, 0, D.bone);
+    });
+    for (i = 0; i < 10; i++) { // 鬃毛墨刺
+      var ma = i / 10 * Math.PI * 2;
+      this._spike(head, -0.18 + Math.cos(ma) * 0.1, Math.sin(ma) * 0.44, Math.cos(ma) * 0.42,
+        0.42, 0.07, Math.cos(ma) * 1.2, 0, 0.9, D.dark);
+    }
+    g.scale.setScalar(scale || 1);
+    g.userData.kind = 'monkey';
+    g.userData.tick = function (t, ph) {
+      inner.position.y = Math.abs(Math.sin(t * 3.4 + ph)) * 0.16;      // 猴跳
+      inner.rotation.z = Math.sin(t * 3.4 + ph) * 0.07;
+      inner.rotation.y = Math.sin(t * 1.1 + ph) * 0.22;                // 左顾右盼
+      arms.forEach(function (arm) {
+        arm.sh.rotation.z = Math.sin(t * 3.4 + ph + (arm.side > 0 ? Math.PI : 0)) * 0.5 - 0.1;
+        arm.el.rotation.z = -0.25 + Math.sin(t * 3.4 + ph + arm.side) * 0.35;
+      });
+      head.rotation.y = Math.sin(t * 1.7 + ph) * 0.4;
+      head.rotation.z = Math.sin(t * 2.3 + ph) * 0.14;
+    };
+    return g;
+  },
+
+  /* ---- 肉虫诡：肉山 / 巨口环牙 / 虫触手 / 半埋骷髅 ---- */
+  _worm3d: function (scale) {
+    var D = this._ddMats(), self = this;
+    var g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+    // 肉山主体 + 肉瘤
+    this._part(inner, new THREE.SphereGeometry(1.55, 14, 11), D.flesh, -0.2, 1.25, 0, { s: [1.15, 0.88, 1] });
+    [[-0.9, 1.9, -0.7, 0.72], [0.15, 2.15, 0.55, 0.62], [-1.25, 1.0, 0.75, 0.68],
+     [0.45, 0.75, -1.05, 0.6], [-0.35, 2.35, -0.15, 0.55]].forEach(function (b) {
+      self._part(inner, new THREE.SphereGeometry(b[3], 11, 9), D.fleshL, b[0], b[1], b[2], { s: [1, 0.85, 1] });
+    });
+    // 背脊骨刺 + 缝线骨钉
+    for (var i = 0; i < 5; i++)
+      this._spike(inner, -1.15 + i * 0.52, 2.35 - Math.abs(i - 2) * 0.22, (i % 2 ? 0.35 : -0.35),
+        0.85, 0.13, (i % 2 ? 0.4 : -0.4), 0, 0.35, D.bone);
+    for (i = 0; i < 6; i++)
+      this._part(inner, new THREE.BoxGeometry(0.09, 0.3, 0.09), D.bone,
+        -1.3 + i * 0.34, 1.55 + Math.sin(i * 1.1) * 0.35, 1.32 - i * 0.1, { r: [0.5, 0, 0.7], ink: 0.1 });
+    // 巨口：暗腔 + 肉唇环 + 环牙向内
+    var mouth = new THREE.Group(); mouth.position.set(1.42, 1.3, 0); inner.add(mouth);
+    this._part(mouth, new THREE.SphereGeometry(0.82, 13, 10), D.mouth, 0, 0, 0, { s: [0.55, 1, 1], ink: 0 });
+    this._part(mouth, new THREE.TorusGeometry(0.8, 0.2, 8, 18), D.fleshL, 0.18, 0, 0, { r: [0, Math.PI / 2, 0] });
+    var teeth = new THREE.Group(); mouth.add(teeth);
+    for (i = 0; i < 12; i++) {
+      var ta = i / 12 * Math.PI * 2;
+      this._spike(teeth, 0.34, Math.cos(ta) * 0.72, Math.sin(ta) * 0.72, 0.52, 0.09,
+        Math.sin(ta) * 1.15, 0, -Math.cos(ta) * 1.15 + 0.0, D.bone);
+    }
+    // 眼柄小红眼
+    var stalks = [];
+    [[0.55, 2.5, -0.8], [-0.7, 2.3, 0.95]].forEach(function (p) {
+      var st = new THREE.Group(); st.position.set(p[0], p[1] - 0.5, p[2]); inner.add(st);
+      self._part(st, new THREE.CylinderGeometry(0.07, 0.11, 0.65, 6), D.fleshL, 0, 0.3, 0, { r: [0, 0, -0.25] });
+      self._eye3d(st, 0.1, 0.66, 0, 0.11);
+      stalks.push(st);
+    });
+    // 虫触手：分节探出体外蠕动
+    var tents = [];
+    for (i = 0; i < 7; i++) {
+      var aa = i / 7 * Math.PI * 2 + 0.35;
+      if (Math.cos(aa) > 0.82) continue; // 口前不挡
+      var tg = new THREE.Group();
+      tg.position.set(Math.cos(aa) * 1.35 - 0.2, 0.75, Math.sin(aa) * 1.35);
+      tg.rotation.y = -aa;
+      inner.add(tg);
+      for (var sI = 0; sI < 3; sI++)
+        this._part(tg, new THREE.SphereGeometry(0.3 - sI * 0.07, 9, 7), sI % 2 ? D.flesh : D.fleshL,
+          0.42 + sI * 0.5, -0.12 + sI * 0.16, 0, { s: [1.25, 0.8, 0.8] });
+      this._spike(tg, 2.0, 0.42, 0, 0.55, 0.1, 0, 0, -1.15, D.bone);
+      tents.push({ g: tg, i: i });
+    }
+    // 半埋骷髅
+    var skull = new THREE.Group(); skull.position.set(-1.7, 0.32, 1.25); skull.rotation.y = 0.8; inner.add(skull);
+    this._part(skull, new THREE.SphereGeometry(0.42, 11, 9), D.bone, 0, 0, 0, { s: [1, 0.9, 0.9] });
+    [-1, 1].forEach(function (side) {
+      self._part(skull, new THREE.SphereGeometry(0.11, 8, 6), D.mouth, 0.34, 0.05, side * 0.16, { ink: 0 });
+    });
+    g.scale.setScalar(scale || 1);
+    g.userData.kind = 'worm';
+    g.userData.tick = function (t, ph) {
+      var pulse = 1 + Math.sin(t * 1.9 + ph) * 0.045;                  // 肉山呼吸蠕动
+      inner.scale.set(pulse, 2 - pulse, pulse);
+      inner.position.y = Math.sin(t * 1.9 + ph) * 0.06;
+      var open = 0.88 + Math.max(0, Math.sin(t * 0.9 + ph)) * 0.3;     // 巨口开合
+      mouth.scale.set(1, open, open);
+      teeth.rotation.x = t * 0.35 + ph;                                // 环牙缓转
+      tents.forEach(function (tn) {
+        tn.g.rotation.z = Math.sin(t * 2.6 + tn.i * 1.7 + ph) * 0.3;
+        tn.g.rotation.y += Math.sin(t * 1.8 + tn.i + ph) * 0.0016;
+      });
+      stalks.forEach(function (st, si) { st.rotation.z = Math.sin(t * 1.6 + si * 2.4 + ph) * 0.3; });
+    };
+    return g;
+  },
+
+  /* ---- 轿子女诡：红轿 / 苍白新娘 / 提灯 ---- */
+  _bride3d: function (scale) {
+    var D = this._ddMats(), self = this;
+    var g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+    // 轿杆（无人抬，悬空漂移）
+    [-1, 1].forEach(function (side) {
+      self._part(inner, new THREE.CylinderGeometry(0.09, 0.09, 5.4, 7), D.wood, 0, 1.5, side * 1.12, { r: [0, 0, Math.PI / 2] });
+    });
+    // 轿厢 + 轿顶（四角翘檐）
+    this._part(inner, new THREE.BoxGeometry(2.5, 2.1, 2.0), D.cabin, -0.15, 1.95, 0, {});
+    this._part(inner, new THREE.ConeGeometry(2.05, 0.95, 4), D.dark, -0.15, 3.45, 0, { r: [0, Math.PI / 4, 0], s: [1, 1, 0.82] });
+    [[-1.35, -1.05], [-1.35, 1.05], [1.05, -1.05], [1.05, 1.05]].forEach(function (c) {
+      self._spike(inner, c[0], 3.15, c[1], 0.62, 0.11, c[1] > 0 ? -0.7 : 0.7, 0, c[0] > 0 ? -0.7 : 0.7, D.dark);
+    });
+    this._spike(inner, -0.15, 4.15, 0, 0.55, 0.12, 0, 0, 0, D.blood); // 轿顶红缨
+    // 侧帘红布 + 囍纹墨块（不写字）
+    [-1, 1].forEach(function (side) {
+      self._part(inner, new THREE.BoxGeometry(1.7, 1.5, 0.08), D.blood, -0.3, 2.0, side * 1.02, {});
+      self._part(inner, new THREE.BoxGeometry(0.62, 0.1, 0.05), D.dark, -0.3, 2.28, side * 1.08, { ink: 0 });
+      self._part(inner, new THREE.BoxGeometry(0.62, 0.1, 0.05), D.dark, -0.3, 1.95, side * 1.08, { ink: 0 });
+      self._part(inner, new THREE.BoxGeometry(0.1, 0.72, 0.05), D.dark, -0.3, 2.1, side * 1.08, { ink: 0 });
+    });
+    // 前帘半开（新娘探身处）
+    var curtains = [];
+    [-1, 1].forEach(function (side) {
+      var cg = new THREE.Group(); cg.position.set(1.12, 2.95, side * 0.95); inner.add(cg);
+      self._part(cg, new THREE.BoxGeometry(0.08, 1.85, 0.72), D.bloodL, 0.06, -0.92, -side * 0.3, { r: [side * 0.22, 0, 0] });
+      curtains.push({ g: cg, side: side });
+    });
+    // 新娘：红嫁衣 + 苍白脸 + 垂发 + 红盖头边
+    var bride = new THREE.Group(); bride.position.set(1.18, 1.15, 0); inner.add(bride);
+    this._part(bride, new THREE.CylinderGeometry(0.34, 0.78, 1.7, 9), D.bloodL, 0, 0.85, 0, { r: [0, 0, -0.1] });
+    this._jaggedHem(bride, 0.72, 0.08, 9, 0.42, D.blood);
+    var head = new THREE.Group(); head.position.set(0.14, 2.0, 0); bride.add(head);
+    this._part(head, new THREE.SphereGeometry(0.4, 12, 10), D.pale, 0, 0, 0, { s: [0.92, 1.05, 0.88] });
+    this._part(head, new THREE.SphereGeometry(0.43, 12, 10), D.dark, -0.14, 0.16, 0, { s: [0.95, 1, 0.95] }); // 发盖
+    var hairs = [];
+    for (var i = 0; i < 7; i++) {
+      var ha = -1.15 + i * 0.38;
+      var hg = new THREE.Group(); hg.position.set(Math.sin(ha) * 0.1 - 0.05, 0.28, Math.sin(ha) * 0.38); head.add(hg);
+      this._part(hg, new THREE.CylinderGeometry(0.055, 0.03, 1.25, 5), D.dark, -0.06, -0.6, 0, { r: [Math.sin(ha) * 0.35, 0, 0.12] });
+      hairs.push(hg);
+    }
+    this._part(head, new THREE.TorusGeometry(0.42, 0.07, 6, 16, Math.PI * 1.25), D.bloodL, 0.02, 0.1, 0,
+      { r: [0, Math.PI / 2, 2.25] }); // 红盖头边
+    [-1, 1].forEach(function (side) {
+      self._eye3d(head, 0.34, 0.05, side * 0.15, 0.06);
+      self._part(head, new THREE.BoxGeometry(0.04, 0.34, 0.045), D.bloodL, 0.36, -0.18, side * 0.15, { ink: 0 }); // 血泪
+    });
+    this._spike(head, -0.05, 0.62, 0, 0.4, 0.08, 0, 0, 0.25, D.brass); // 凤冠簪
+    // 提灯（轿杆前端双灯，烛火辉光）
+    var lanterns = [];
+    [-1, 1].forEach(function (side) {
+      var lg = new THREE.Group(); lg.position.set(2.55, 1.5, side * 1.12); inner.add(lg);
+      self._part(lg, new THREE.CylinderGeometry(0.035, 0.035, 0.5, 5), D.dark, 0, -0.25, 0, { ink: 0 });
+      self._part(lg, new THREE.CylinderGeometry(0.21, 0.26, 0.52, 8), D.lantern, 0, -0.78, 0, { ink: 0.1 });
+      self._part(lg, new THREE.ConeGeometry(0.3, 0.22, 8), D.dark, 0, -0.44, 0, {});
+      var glow = self._glowSprite(0xffa64d, 2.4, 0.55); glow.position.set(0, -0.78, 0); lg.add(glow);
+      lanterns.push({ g: lg, glow: glow, side: side });
+    });
+    g.scale.setScalar(scale || 1);
+    g.userData.kind = 'bride';
+    g.userData.tick = function (t, ph) {
+      inner.position.y = 0.55 + Math.sin(t * 1.15 + ph) * 0.22;        // 悬空漂移
+      inner.rotation.z = Math.sin(t * 0.8 + ph) * 0.045;
+      inner.rotation.x = Math.sin(t * 0.63 + ph) * 0.04;
+      head.rotation.z = Math.sin(t * 0.55 + ph) * 0.16;                // 缓缓歪头
+      head.rotation.y = Math.sin(t * 0.42 + ph) * 0.3;
+      hairs.forEach(function (hg, hi) { hg.rotation.x = Math.sin(t * 1.3 + hi + ph) * 0.13; });
+      curtains.forEach(function (c) { c.g.rotation.x = c.side * (0.1 + Math.sin(t * 1.4 + ph) * 0.12); });
+      lanterns.forEach(function (l) {
+        l.g.rotation.x = Math.sin(t * 1.5 + ph + l.side) * 0.22;
+        l.g.rotation.z = Math.sin(t * 1.15 + ph) * 0.16;
+        l.glow.material.opacity = 0.45 + Math.sin(t * 7 + l.side * 3) * 0.13;
+      });
+    };
+    return g;
+  },
+
+  /* ---- 诡将·无面：破披风 / 甲胄 / 红角骨面具 / 长戟 ---- */
+  _boss3d: function (scale) {
+    var D = this._ddMats(), self = this;
+    var g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+    // 破披风（开口锥 + 锯齿下摆，墨黑）
+    var cape = new THREE.Group(); cape.position.set(-0.66, 0, 0); inner.add(cape);
+    var capeMesh = this._part(cape, new THREE.CylinderGeometry(0.55, 1.22, 3.1, 10, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x100d0a, roughness: 0.97, flatShading: true, side: THREE.DoubleSide }),
+      0, 1.65, 0, { r: [0, 0, 0.1] });
+    capeMesh.material.userData.own = true;
+    this._jaggedHem(cape, 1.16, 0.22, 13, 0.65, D.cape);
+    // 甲胄躯干 + 甲片横纹 + 胸口诡石
+    this._part(inner, new THREE.CylinderGeometry(0.58, 0.85, 1.9, 9), D.armor, 0, 2.05, 0, { s: [0.92, 1, 1.08] });
+    for (var i = 0; i < 3; i++)
+      this._part(inner, new THREE.TorusGeometry(0.72 - i * 0.07, 0.055, 6, 18), D.dark, 0, 1.55 + i * 0.48, 0,
+        { r: [Math.PI / 2, 0, 0], s: [0.92, 1.08, 1], ink: 0 });
+    var crystal = this._part(inner, new THREE.OctahedronGeometry(0.3), D.eye, 0.62, 2.45, 0, { s: [0.7, 1.25, 0.7], ink: 0.08 });
+    var cGlow = this._glowSprite(0xff2a1e, 1.7, 0.5); cGlow.position.set(0.7, 2.45, 0); inner.add(cGlow);
+    // 肩甲 + 骨刺
+    [-1, 1].forEach(function (side) {
+      self._part(inner, new THREE.SphereGeometry(0.5, 11, 9), D.armor, 0.02, 2.92, side * 0.78, { s: [1, 0.82, 1] });
+      for (var sI = 0; sI < 3; sI++)
+        self._spike(inner, -0.18 + sI * 0.2, 3.38, side * (0.72 + sI * 0.12), 0.62 - sI * 0.1, 0.09,
+          side * 0.5, 0, 0.3 - sI * 0.25, D.bone);
+    });
+    // 双臂：右持戟，左垂爪
+    var armR = new THREE.Group(); armR.position.set(0.05, 2.85, 0.85); inner.add(armR);
+    this._part(armR, new THREE.CylinderGeometry(0.17, 0.13, 1.15, 7), D.armor, 0.12, -0.52, 0.08, { r: [0.14, 0, 0.22] });
+    this._part(armR, new THREE.SphereGeometry(0.21, 9, 7), D.corpseD, 0.3, -1.12, 0.16, {}); // 握戟手
+    var halberd = new THREE.Group(); halberd.position.set(0.3, -1.12, 0.16); armR.add(halberd);
+    this._part(halberd, new THREE.CylinderGeometry(0.055, 0.055, 4.6, 6), D.wood, 0.85, 0.55, 0, { r: [0, 0, -1.05] });
+    this._spike(halberd, 2.62, 1.72, 0, 1.05, 0.15, 0, 0, -1.05, D.bone);           // 戟尖
+    this._part(halberd, new THREE.ConeGeometry(0.34, 0.85, 4), D.boneD, 2.28, 1.28, 0,
+      { r: [0, 0, -2.2], s: [1, 1, 0.28] });                                        // 月牙刃
+    this._spike(halberd, 2.42, 1.5, 0, 0.7, 0.13, Math.PI, 0, -0.5, D.blood);       // 红缨
+    var armL = new THREE.Group(); armL.position.set(0.05, 2.85, -0.85); inner.add(armL);
+    this._part(armL, new THREE.CylinderGeometry(0.17, 0.12, 1.3, 7), D.armor, 0.1, -0.6, -0.1, { r: [-0.15, 0, 0.18] });
+    this._claws3d(armL, 0.34, -1.32, -0.2, 0.66, 0.18);
+    // 无面骨面具 + 红角 + 竖缝无口
+    var head = new THREE.Group(); head.position.set(0.16, 3.55, 0); inner.add(head);
+    this._part(head, new THREE.SphereGeometry(0.58, 13, 11), D.bone, 0, 0, 0, { s: [0.88, 1.08, 0.92] });
+    [-1, 1].forEach(function (side) {
+      self._spike(head, -0.08, 0.52, side * 0.42, 0.95, 0.13, side * 0.85, 0, 0.55, D.blood);  // 红角（下段）
+      self._spike(head, -0.42, 0.88, side * 0.78, 0.7, 0.09, side * 1.15, 0, 1.0, D.bloodL);   // 红角（尖）
+      self._eye3d(head, 0.4, 0.1, side * 0.19, 0.08);
+    });
+    this._part(head, new THREE.BoxGeometry(0.06, 0.42, 0.07), D.mouth, 0.43, -0.3, 0, { ink: 0 }); // 无口竖缝
+    this._part(head, new THREE.BoxGeometry(0.2, 0.1, 0.66), D.boneD, 0.3, 0.34, 0, {});            // 眉骨
+    g.scale.setScalar(scale || 1);
+    g.userData.kind = 'boss';
+    g.userData.tick = function (t, ph) {
+      inner.position.y = Math.sin(t * 0.9 + ph) * 0.09;                // 沉重悬浮步
+      inner.rotation.z = Math.sin(t * 0.9 + ph) * 0.03;
+      cape.rotation.z = 0.06 + Math.sin(t * 1.25 + ph) * 0.07;         // 披风猎猎
+      cape.rotation.x = Math.sin(t * 1.05 + ph) * 0.05;
+      armR.rotation.z = -0.12 + Math.sin(t * 0.7 + ph) * 0.16;         // 持戟缓压
+      halberd.rotation.z = Math.sin(t * 0.7 + ph) * 0.1;
+      armL.rotation.z = Math.sin(t * 0.9 + ph + Math.PI) * 0.14;
+      head.rotation.y = Math.sin(t * 0.5 + ph) * 0.38;                 // 无面巡视
+      var cp = 1 + Math.sin(t * 2.6 + ph) * 0.16;
+      crystal.scale.set(0.7 * cp, 1.25 * cp, 0.7 * cp);
+      cGlow.material.opacity = 0.4 + Math.sin(t * 2.6 + ph) * 0.16;
+    };
+    return g;
+  },
+
+  /* ---- 尸犬/尸犬王：复用既有 _hellhound，补粗黑描边统一画风 ---- */
+  _dog3d: function (scale, king) {
+    var g = this._hellhound(scale, king);
+    var self = this;
+    g.traverse(function (o) {
+      if (!o.isMesh || o.userData.inkShell) return;
+      if (o.material && o.material.isMeshBasicMaterial) return; // 红眼/裂纹不描边
+      var geo = o.geometry;
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      if (geo.boundingSphere.radius > 0.34) self._inkShell(o, 0.05);
+    });
+    g.userData.kind = king ? 'dogking' : 'dog';
+    g.userData.tick = function (t, ph) {
+      var gait = t * 5.2 + ph;
+      if (g.userData.legs) g.userData.legs.forEach(function (leg, li) {
+        var p = gait + (li === 0 || li === 3 ? 0 : Math.PI);
+        leg.rotation.z = Math.sin(p) * 0.52;
+        if (leg.userData.knee) leg.userData.knee.rotation.z = Math.max(0, Math.sin(p + 0.9)) * 0.62 - 0.12;
+      });
+      if (g.userData.head) {
+        g.userData.head.rotation.z = Math.sin(gait * 0.5) * 0.07;
+        g.userData.head.rotation.y = Math.sin(t * 0.7 + ph) * 0.24;
+        g.userData.head.position.y = 1.62 + Math.sin(gait) * 0.05;
+      }
+      if (g.userData.jaw) g.userData.jaw.rotation.z = -(0.08 + Math.max(0, Math.sin(t * 1.15 + ph)) * 0.32);
+      if (g.userData.tail) g.userData.tail.forEach(function (seg, si) {
+        seg.rotation.y = Math.sin(t * 2.6 + si * 0.8 + ph) * 0.24;
+      });
+    };
+    return g;
+  },
+
+  /* ---- 护罩外诡物阵容：六类齐全，绕罩徘徊（半径呼吸/双向/偶尔驻足凝视） ---- */
+  _buildMonsters3D: function () {
+    var roster = [
+      { make: function (s) { return s._dog3d(0.95, false); }, r: 31, ph: 0.3, sp: 0.05, dir: 1 },
+      { make: function (s) { return s._dog3d(1.22, true); }, r: 33.5, ph: 2.4, sp: 0.037, dir: 1 },
+      { make: function (s) { return s._monkey3d(1.28); }, r: 30.5, ph: 4.2, sp: 0.056, dir: -1 },
+      { make: function (s) { return s._worm3d(1.12); }, r: 36, ph: 1.2, sp: 0.02, dir: 1 },
+      { make: function (s) { return s._bride3d(1.12); }, r: 34.5, ph: 5.3, sp: 0.03, dir: -1 },
+      { make: function (s) { return s._boss3d(1.14); }, r: 38, ph: 3.4, sp: 0.025, dir: 1 },
+      { make: function (s) { return s._dog3d(0.9, false); }, r: 40.5, ph: 5.9, sp: 0.044, dir: -1 },
+      { make: function (s) { return s._monkey3d(1.05); }, r: 42, ph: 0.9, sp: 0.048, dir: 1 }
+    ];
+    this._monsters3d = [];
+    for (var i = 0; i < roster.length; i++) {
+      var cfg = roster[i], m = cfg.make(this);
+      m.userData.angle = cfg.ph;
+      m.userData.radius = cfg.r;
+      m.userData.speed = cfg.sp;
+      m.userData.dir = cfg.dir;
+      m.userData.phase = cfg.ph * 1.7;
+      // 地面墨影：贴地暗盘，压住悬浮感（黑暗地牢式投影）
+      var shadow = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20),
+        new THREE.MeshBasicMaterial({ color: 0x05070a, transparent: true, opacity: 0.42, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.03;
+      shadow.material.userData.own = true;
+      m.add(shadow);
+      this.scene.add(m);
+      this._monsters3d.push(m);
+    }
+    this._beasts = this._monsters3d; // 兼容旧引用
+  },
+  _updateMonsters3D: function (t, dt) {
+    if (!this._monsters3d) return;
+    for (var i = 0; i < this._monsters3d.length; i++) {
+      var m = this._monsters3d[i], u = m.userData;
+      // 驻足凝视：速度随正弦门控，偶尔停下盯着篝火
+      var gate = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.21 + u.phase * 2.3), 1.6);
+      u.angle += u.dir * u.speed * gate * dt;
+      var rad = Math.max(29.2, u.radius + Math.sin(t * 0.13 + u.phase) * 1.7);
+      m.position.set(Math.cos(u.angle) * rad, 0, Math.sin(u.angle) * rad);
+      // 面朝行进切线 + 缓慢扭头望向营地
+      var face = -u.angle + (u.dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+      m.rotation.y = face + (u.faceBias || 0) + Math.sin(t * 0.34 + u.phase) * 0.2 * (1 - gate + 0.4);
+      if (u.tick) u.tick(t, u.phase);
+    }
+  },
+
   // 远山剪影 + 罩外尸犬（主视觉同款氛围）
   _buildMountains: function () {
     var mat = new THREE.MeshStandardMaterial({ color: 0x243146, roughness: 1, flatShading: true });
@@ -2923,15 +3351,8 @@ DL.Camp3D = {
       mcap.rotation.y = a;
       this.scene.add(mcap);
     }
-    // 罩外尸犬（完整建模：骨面具/背脊骨刺/锁链项圈/红裂纹甲壳/四足步态，
-    // 雾里绕罩游荡——3D 入城也能看清诡物压迫感）
-    this._beasts = [];
-    for (var b = 0; b < 3; b++) {
-      var g = this._hellhound(b === 0 ? 1.35 : 1.0, b === 0);
-      g.userData.phase = b * 2.1;
-      g.userData.radius = b === 0 ? 34 : 39 + b * 3;
-      this.scene.add(g); this._beasts.push(g);
-    }
+    // 罩外诡物阵容（v21 六类黑暗地牢风 3D 诡物绕罩徘徊）
+    this._buildMonsters3D();
   },
 
   // ---------- 2D 建筑 → 3D 模型联动 ----------
@@ -4094,31 +4515,8 @@ DL.Camp3D = {
         this._crystals[c].rotation.y += dt * 1.6;
       }
     }
-    // 罩外尸犬绕罩游荡：四足步态/头摆/下颌张合/骨尾摆动
-    if (this._beasts) for (var bi = 0; bi < this._beasts.length; bi++) {
-      var beast = this._beasts[bi];
-      var ba = t * 0.032 + beast.userData.phase;
-      var brad = beast.userData.radius || 38;
-      beast.position.set(Math.cos(ba) * brad, Math.abs(Math.sin(t * 3.1 + bi * 2)) * 0.09, Math.sin(ba) * brad);
-      beast.rotation.y = -ba - Math.PI / 2;
-      var gait3 = t * 5.2 + bi * 2.3;
-      if (beast.userData.legs) beast.userData.legs.forEach(function (leg, li2) {
-        var ph = gait3 + (li2 === 0 || li2 === 3 ? 0 : Math.PI);
-        leg.rotation.z = Math.sin(ph) * 0.52;
-        leg.userData.knee.rotation.z = Math.max(0, Math.sin(ph + 0.9)) * 0.62 - 0.12;
-      });
-      if (beast.userData.head) {
-        beast.userData.head.rotation.z = Math.sin(gait3 * 0.5) * 0.07;
-        beast.userData.head.rotation.y = Math.sin(t * 0.7 + bi) * 0.22;
-        beast.userData.head.position.y = 1.62 + Math.sin(gait3) * 0.05;
-      }
-      if (beast.userData.jaw) {
-        beast.userData.jaw.rotation.z = -(0.08 + Math.max(0, Math.sin(t * 1.15 + bi * 2)) * 0.3);
-      }
-      if (beast.userData.tail) beast.userData.tail.forEach(function (seg2, si2) {
-        seg2.rotation.y = Math.sin(t * 2.6 + si2 * 0.8 + bi) * 0.24;
-      });
-    }
+    // 罩外诡物绕罩徘徊（v21 六类：步态/蠕动/悬浮/巡视各自 tick）
+    this._updateMonsters3D(t, dt);
     // 旗帜飘动 / 晾衣摆动 / 灯笼摇曳 / 烟柱上飘
     if (this._flags) for (var fi = 0; fi < this._flags.length; fi++) {
       var fl = this._flags[fi];

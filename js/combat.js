@@ -2111,6 +2111,9 @@ DL.Combat = {
       else if (cp.type === 'mist') this._drawMist(ctx, cp, true);
       else if (cp.type === 'splitter') this._drawSplitter(ctx, cp, true);
       else if (cp.type === 'bonewing') this._drawBonewing(ctx, cp, true);
+      else if (cp.type === 'monkey') this._drawMonkey(ctx, cp, true);
+      else if (cp.type === 'worm') this._drawWorm(ctx, cp, true);
+      else if (cp.type === 'bride') this._drawBride(ctx, cp, true);
       else this._drawDog(ctx, cp, true);
       ctx.restore();
       // 黑雾粒子升腾
@@ -2160,6 +2163,9 @@ DL.Combat = {
       else if (e.type === 'mist') this._drawMist(ctx, e, false);
       else if (e.type === 'splitter') this._drawSplitter(ctx, e, false);
       else if (e.type === 'bonewing') this._drawBonewing(ctx, e, false);
+      else if (e.type === 'monkey') this._drawMonkey(ctx, e, false);
+      else if (e.type === 'worm') this._drawWorm(ctx, e, false);
+      else if (e.type === 'bride') this._drawBride(ctx, e, false);
       else this._drawDog(ctx, e, false);
       if (e.pounceT > 0) {
         ctx.strokeStyle = 'rgba(255,120,80,0.55)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
@@ -2179,9 +2185,7 @@ DL.Combat = {
       }
       ctx.restore();
 
-      ctx.strokeStyle = 'rgba(170,215,255,0.34)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(e.x, e.y + bob, r * 1.2, r * 1.04, e.angle, 0, Math.PI * 2); ctx.stroke();
+      /* v22 去掉淡蓝贴纸圈，体积靠侧壁挤出+接触影 */
       if (e.hp < e.maxHp || e.type === 'brute' || e.type === 'boss' || e.type === 'dogking') {
         var bw = e.type === 'boss' ? 80 : (e.type === 'dogking' ? 72 : (e.type === 'brute' ? 56 : (r + 5) * 2));
         DL.drawBar(ctx, e.x - bw / 2, e.y - r - 18, bw, (e.type === 'boss' || e.type === 'dogking') ? 5 : 3.5,
