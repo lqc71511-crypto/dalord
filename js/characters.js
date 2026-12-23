@@ -199,6 +199,22 @@ DL.drawPlayer = function (ctx, p, state) {
     ctx.restore();
   }
 
+  // v26.2 林夜 AI 精灵（Evan 脸模参考、与诡物同画风）：直立 billboard，翻转+走路浮动+纸片摇摆
+  if (DL.HeroSprite) {
+    if (!DL._heroImg) { DL._heroImg = new Image(); DL._heroImg.onload = function () { DL._heroReady = 1; }; DL._heroImg.src = DL.HeroSprite; }
+    if (DL._heroReady) {
+      var hh = 80, hw = hh * DL._heroImg.width / DL._heroImg.height;
+      ctx.save();
+      ctx.translate(p.x, p.y + 14 - bob); DL.Iso.upright(ctx);
+      ctx.rotate(DL.Paper ? DL.Paper.sway(t, 1, moving ? 0.012 : 0.02) : 0);
+      ctx.scale(flip, 1);
+      if (gathering) ctx.rotate(Math.sin(t * 9) * 0.06); // 采集挥臂感：整体前倾摇摆
+      ctx.drawImage(DL._heroImg, -hw / 2, -hh, hw, hh);
+      ctx.restore();
+      return;
+    }
+  }
+
   ctx.save();
   ctx.translate(p.x, p.y - bob); DL.Iso.upright(ctx);
   ctx.rotate(DL.Paper ? DL.Paper.sway(t, 1, moving ? 0.01 : 0.024) : 0); // v24 纸片呼吸摇摆
