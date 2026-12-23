@@ -5,8 +5,8 @@ window.DL = window.DL || {};
 DL.createPlayer = function () {
   var C = DL.CONFIG;
   return {
-    x: C.CORE_X,
-    y: C.CORE_Y + 78,
+    x: C.CORE_X + 118,
+    y: C.CORE_Y + 58, // v29.1 出生站位移出火心
     hp: 100,
     maxHp: 100,
     atkCd: 0,
@@ -19,6 +19,16 @@ DL.createPlayer = function () {
 // 群像角色：每个都有背景、口头禅、以及「若赴死」的牺牲高光
 // tier1 = 在队被动；tier2 = 强化后的被动（覆盖 tier1）
 DL.CHARACTERS = [
+  {
+    id: 'liqingming', name: '李青明', role: '修行者 · 青衣剑客', img: '',
+    bg: '原著陈默改名入《大领主》：江北修行世家子弟，雨季前夜背剑来到71号站。他见过主城的灯，也见过雨里整站熄火——所以他选了这堆最小的火。',
+    quote: '“火小不要紧。剑在，雨就进不了站。”',
+    highlight: '雨季怪潮最盛那一夜，他一人一剑立在罩外雨幕里，剑光把黑雾劈开一条路，让天道炮的第一炮落进潮心。',
+    tier1: { playerDmg: 6, towerDmg: 0.10 },
+    tier2: { playerDmg: 12, towerDmg: 0.22, moveMul: 1.08 },
+    t1Text: '李青明守夜：领主伤害 +6，全塔伤害 +10%',
+    t2Text: '青冥剑意：领主伤害 +12，全塔伤害 +22%，移动 +8%'
+  },
   {
     id: 'ash', name: '灰烬', role: '铸火匠', img: 'assets/portrait_ash.jpg',
     bg: '荒原上最后一个会刻火脉阵纹的人。三年前诡火将熄，是他割开手掌以血续阵，把火重新点亮——从那以后，没人见他摘下那双焦黑的皮手套。',
@@ -180,9 +190,10 @@ DL.drawPlayer = function (ctx, p, state) {
 
   // 影子 + 脚下金环（领主标记，收细不抢戏）
   if (DL.Paper) DL.Paper.contact(ctx, p.x, p.y + 14, 15, 0.45); // v24 立牌接触影
-  ctx.strokeStyle = 'rgba(232,179,75,0.55)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.ellipse(p.x, p.y + 12, 13, 5, 0, 0, Math.PI * 2); ctx.stroke();
+  var _pg = ctx.createRadialGradient(p.x, p.y + 12, 1, p.x, p.y + 12, 17); // v29.1 脚下柔光晕代黄椭圆
+  _pg.addColorStop(0, 'rgba(255,205,120,0.34)'); _pg.addColorStop(1, 'rgba(255,205,120,0)');
+  ctx.fillStyle = _pg;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 12, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
 
   // 夜晚火把光锥（加色，朝向前方）
   if (state && state.nightBlend > 0.05) {

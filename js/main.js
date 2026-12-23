@@ -112,6 +112,16 @@ DL.Game = {
         DL.UI.toast(self.state, '索敌切换：' + { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode]);
       }
     });
+    var bpAction = document.getElementById('bp-action');
+    if (bpAction) bpAction.addEventListener('click', function () {
+      DL.UI.unlockAudio();
+      var s = self.state, b = s && s.selBuilding;
+      if (!s || !b || b === 'core') return;
+      if (b.type === 'forge' && DL.V30) DL.V30.forgeWeapon(s);
+      else if (b.type === 'xiulian') DL.UI.toast(s, '问道台：黎明自动招募修行者（耗粮6），夜里符箓守夜');
+      else if (b.type === 'tiandao') DL.UI.toast(s, '天道炮：射程370 · 大范围天雷溅射 · 雨季镇潮');
+      DL.UI._last.bpSig = '';
+    });
     // v10.4 诡火面板：诡火升级 / 城墙建造升级 / 添薪 / 升级方向三选一
     var coreAct = document.getElementById('bp-core-actions');
     if (coreAct) coreAct.addEventListener('click', function (ev) {
@@ -613,6 +623,10 @@ DL.Game = {
       fuelDay: s._fuelDay || 0, fuelStatus: s.fuelStatus || null,
       // v7 探索/章节进度
       chapter: s.chapter || 0, explored: s.explored || 0, popBonus: s.popBonus || 0,
+      cultivators: (s.cultivators || []).map(function(c){return {name:c.name,realm:c.realm||0,xp:c.xp||0};}),
+      factions: s.factions || {}, storyFlags: s.storyFlags || {}, weaponLv: s.weaponLv || 0,
+      rainKills: s.rainKills || 0, rainNightsSurvived: s.rainNightsSurvived || 0, factionWins: s.factionWins || 0,
+      liJoined: !!(s.li && s.li.joined),
       sites: (s.sites || []).map(function (site) {
         return { type: site.type, x: Math.round(site.x), y: Math.round(site.y), done: !!site.done, pulse: site.pulse || 0, wallHp: (site.wallHp != null ? Math.round(site.wallHp) : null) };
       }),
@@ -690,6 +704,10 @@ DL.Game = {
     s.fuelStatus = d.fuelStatus || null;
     // v7 探索/章节进度（站点的 done 状态在 spawnResources 之后恢复，见下方）
     s.chapter = d.chapter || 0;
+    s.cultivators = (d.cultivators || []).map(function(c,i){return {name:c.name,realm:c.realm||0,xp:c.xp||0,atkCd:0,x:DL.CONFIG.CORE_X-120+i*34,y:DL.CONFIG.CORE_Y+96,faceX:1};});
+    s.factions = d.factions || {}; s.storyFlags = d.storyFlags || {}; s.weaponLv = d.weaponLv || 0;
+    s.rainKills = d.rainKills || 0; s.rainNightsSurvived = d.rainNightsSurvived || 0; s.factionWins = d.factionWins || 0;
+    if (DL.V30) { DL.V30.ensure(s); if (d.liJoined) s.li.joined = true; }
     s.explored = d.explored || 0;
     s.popBonus = d.popBonus || 0;
     s.blueprints = d.blueprints || {}; s.blueprintsOwned = d.blueprintsOwned || []; if (s.blueprintsOwned.indexOf('bp_tower') >= 0 && !(s.towerDmgBonus >= 0.10)) s.towerDmgBonus = (s.towerDmgBonus || 0) + 0.10; s.factionsDefeated = d.factionsDefeated || 0; s.factionAnger = d.factionAnger || 0; s._auctionDay = d.auctionDay || 0; s.auctionUnlocked = !!d.auctionUnlocked || !!(s.stations||{}).market;
@@ -829,6 +847,7 @@ DL.Game = {
       victoryShown: false, _nightWarned: {},
       time: 0, shake: 0, nightBlend: 0, emberT: 0
     };
+    if (DL.V30) DL.V30.ensure(this.state);
     DL.rollWeather(this.state);
     DL.Map.spawnResources(this.state);
     DL.UI.hideEvent();
@@ -1234,10 +1253,21 @@ DL.Game = {
       this.cancelAction(true);
       return;
     }
-    // v14 地标占位：点击给说明，不装死
+    // v30 势力城池：点击地标前往交涉，亲至打开赠礼/结盟/攻打
     for (var li = 0; li < (C.LANDMARKS || []).length; li++) {
       var lm = C.LANDMARKS[li];
-      if (Math.hypot(lm.x - x, lm.y - y) < 60) { DL.UI.toast(s, lm.name + ' · ' + lm.desc); DL.Audio.click(); return; }
+      if (Math.hypot(lm.x - x, lm.y - y) < 90) {
+        var fac = DL.V30 && DL.V30.factionAtLandmark(lm);
+        if (fac && s.phase === 'day') {
+          if (Math.hypot(s.player.x - lm.x, s.player.y - lm.y) < 190) { DL.V30.openFaction(s, fac.id); return; }
+          s.pendingFaction = fac.id; s.gatherNode = null;
+          s.moveTarget = { x: lm.x, y: lm.y, node: null };
+          this.resumeFollow(); DL.Audio.click();
+          DL.UI.toast(s, '前往' + fac.name + '交涉 · 亲至城下开谈');
+          this._refreshActionText(); return;
+        }
+        DL.UI.toast(s, lm.name + ' · ' + lm.desc); DL.Audio.click(); return;
+      }
     }
     // v7 先判探索点（白天点击 = 赶去探索，核心玩法入口）
     if (s.phase === 'day' && s.sites) {
@@ -1544,6 +1574,7 @@ DL.Game = {
         '清扫战场 +' + swept + ' 诡石' + (lootMsgs.length ? ' · ' + lootMsgs.join(' · ') : ''), '#ff8a7a');
       if (lootMsgs.length) DL.UI.toast(s, '清扫战场入手：' + lootMsgs.join('；'));
     }
+    if (DL.V30) DL.V30.onRainNightSurvived(s);
     s.day++;
     s.phase = 'day';
     s.wave = null;
@@ -1607,6 +1638,7 @@ DL.Game = {
       }
     }
     DL.Map.spawnResources(s);
+    if (DL.V30) DL.V30.onDawn(s);
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 48, '+' + heal + ' 诡火', '#ffb45e');
     DL.Map.addFloat(s, C.CORE_X, C.CORE_Y - 66, '护罩恢复 +' + shieldRestore, '#ff8a7a');
     DL.Audio.dawn();
@@ -1630,6 +1662,7 @@ DL.Game = {
     this.maybeShowEvent();
     this.maybeShowBlessing();
     if (!s.eventOpen && s.dawnEvent && s.dawnEvent._fresh) this.showDawnEvent();
+    if (!s.eventOpen && DL.V30) DL.V30.maybeStory(s);
     this._updateChapter();   // v7 章节：survive7 等按天数推进
     this.saveGame(true);   // 天亮自动存档（含黎明事件奖励与访客）
   },
@@ -1675,7 +1708,7 @@ DL.Game = {
     DL.UI.showModal({
       banner: 'dawn', kicker: '第一章 · 朔风荒原 · 通关',
       title: '巨城之路，为你而开',
-      desc: '你守住了第 ' + C.VICTORY_DAY + ' 夜。荒原营地亮起的火，被更远的地方看见了，流民正成队赶来。第二章「立城」还在路上——但永夜没有尽头，你可以继续守下去。',
+      desc: '你守住了第 ' + C.VICTORY_DAY + ' 夜。荒原营地亮起的火，被更远的地方看见了，流民正成队赶来。第二章「立城」已开启：李青明、修行者、势力城池与第9夜雨季怪潮都在前方。',
       stats: [
         { k: '击退', v: s.kills + ' 只' },
         { k: '同伴', v: s.heroes.length + ' 人' },
@@ -1923,7 +1956,7 @@ DL.Game = {
     var s = this.state, self = this;
     var ev = DL.Heroes.eventForDay(s);
     if (!ev && this.maybeShowAuction()) return; // 招募优先
-    if (!ev) return;
+    if (!ev) { if (DL.V30) DL.V30.maybeStory(s); return; }
     var info = ev.info;
     info.banner = 'refugees'; // v27 流民投奔横幅
     s.eventOpen = true;
@@ -1979,7 +2012,7 @@ DL.Game = {
       var s = self.state;
       if (s.eventOpen || s.cinematic) return;
       // v9 建造快捷键跟随 BUILD_ORDER（1-9 / 0 / E）
-      var bo = DL.CONFIG.BUILD_ORDER || [], kb = ['1','2','3','4','5','6','7','8','9','0','e'];
+      var bo = DL.CONFIG.BUILD_ORDER || [], kb = ['1','2','3','4','5','6','7','8','9','0','e','r','t','y','u'];
       for (var bi2 = 0; bi2 < bo.length && bi2 < kb.length; bi2++) {
         if (k === kb[bi2]) { self.selectBuild(bo[bi2]); break; }
       }
@@ -2274,6 +2307,7 @@ DL.Game = {
       this.followPlayer(dt);   // v8 大地图：镜头跟随玩家滚动
     }
     this.updateZhang(dt);
+    if (DL.V30) DL.V30.update(s, dt);
     this.updateScout(dt);
     if (s.phase === 'day') {
       // v10.8 时间不等人：3D 站内走动时钟照走，18:00 自动入夜（转场回 2D 守城）
@@ -2296,7 +2330,7 @@ DL.Game = {
     }
     // 铺满变换：先清屏，再把 960x540 世界坐标映射到全屏画布
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = s.nightBlend > 0.5 ? '#0d1020' : '#4a3f2e'; // v24 菱形外纸边暗土
+    ctx.fillStyle = s.nightBlend > 0.5 ? '#0d1020' : '#2e4448'; // v29.1 菱形外海色，不再棕色虚空
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.view.scale, 0, 0, this.view.scale, this.view.ox, this.view.oy);
     ctx.save();
@@ -2319,12 +2353,13 @@ DL.Game = {
     DL.Combat.drawSkillFx(ctx, s);
     DL.Map.drawVisitor(ctx, s);
     DL.Combat.drawDrops(ctx, s);
-    DL.Map.drawZhang(ctx, s);
-    DL.drawPlayer(ctx, s.player, s);
     DL.Map.drawFx(ctx, s);
     DL.Map.drawLighting(ctx, s);
     DL.Map.drawFog(ctx, s);        // v11 迷雾：未点燃区域全黑
     DL.Map.drawStations(ctx, s); if (DL.Map.drawLandmarks) DL.Map.drawLandmarks(ctx, s);   // 站点画在迷雾之上（已揭图才露）
+    DL.Map.drawZhang(ctx, s);      // v29.1 人物在墙/屋之后绘制，不被吞只剩腿
+    if (DL.V30) DL.V30.draw(ctx, s); // v30 李青明/修行者/雨幕
+    DL.drawPlayer(ctx, s.player, s);
     DL.Map.drawScout(ctx, s);
     ctx.restore();
     if (DL.Paper) DL.Paper.overlay(ctx, this.canvas.width, this.canvas.height, s.nightBlend || 0); // v24 纸纹+暗角

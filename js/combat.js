@@ -5,6 +5,16 @@ DL.Combat = {
   // 入夜：按天数生成来袭名单
   startNight: function (state) {
     var list = DL.waveForDay(state.day);
+    // v30 雨季无尽怪潮：基础波次×1.65，夜里还会持续增援（见 update）
+    var rain = DL.V30 && DL.V30.isRain(state);
+    if (rain) {
+      var extra = Math.round(list.length * (DL.CONFIG.RAIN.waveMul - 1));
+      var pool = ['walker','runner','monkey','mist','worm','splitter','bonewing','brute'];
+      for (var ri = 0; ri < extra; ri++) list.push(pool[ri % pool.length]);
+      list.push('bride');
+      if (DL.V30.rainInfo(state.day).stage === 3) list.push('boss');
+      if (DL.UI && DL.UI.banner) DL.UI.banner('雨季怪潮', '第' + DL.V30.rainInfo(state.day).stage + '夜 · 无尽增援 · 掉落翻倍', 'danger');
+    }
     if (state.factionAnger > 0) { // v13 攻寨报复：额外诡潮（诡石靠击杀）
       for (var fa = 0; fa < state.factionAnger * 3; fa++) list.push(fa % 3 === 2 ? 'monkey' : 'walker');
       state.factionAnger = 0;
@@ -28,7 +38,7 @@ DL.Combat = {
       total: list.length,
       spawned: 0,
       cd: 0.7,
-      interval: Math.max(0.55, 1.5 - state.day * 0.1)
+      interval: Math.max(0.3, (1.5 - state.day * 0.1) * (rain ? 0.45 : 1)), rain: !!rain, reinforce: 0
     };
     state.enemies = [];
     state.corpses = [];
@@ -163,6 +173,10 @@ DL.Combat = {
       if (idx >= 0) {
         state.enemies.splice(idx, 1);
         state.kills++;
+        if (DL.V30 && DL.V30.isRain(state)) {
+          state.rainKills = (state.rainKills || 0) + 1;
+          (state.cultivators || []).forEach(function (c) { c.xp = (c.xp || 0) + 0.35; });
+        }
         state.codex = state.codex || {};
         if (!state.codex[enemy.type]) {
           state.codex[enemy.type] = 1;
@@ -205,7 +219,8 @@ DL.Combat = {
           state.treasure = (state.treasure || 0) + 1;
           DL.Map.addFloat(state, enemy.x, enemy.y - 46, '天材地宝 · 诡草入手', '#a8e6a1');
         }
-        state.drops.push({ x: enemy.x, y: enemy.y, amount: (enemy.drop || 1) + altarBonus, kind: 'scrap',
+        var rainMul = (DL.V30 && DL.V30.isRain(state)) ? DL.CONFIG.RAIN.scrapMul : 1;
+        state.drops.push({ x: enemy.x, y: enemy.y, amount: Math.round(((enemy.drop || 1) + altarBonus) * rainMul), kind: 'scrap',
           vx: (Math.random() - 0.5) * 46, vy: (Math.random() - 0.5) * 46, life: 999 });
         // v9 后期蓝图：击杀首领「诡将·无面」掉落玄武炮塔蓝图
         if (enemy.type === 'boss' && DL.Base && DL.Base.unlockBlueprint) {
@@ -233,7 +248,15 @@ DL.Combat = {
   // v26.1 高级掉落掷骰：每类独立概率，落地为可拾取物（蓝图金卷/异宝绿珠/材料骨白/装备金刃）
   rollLoot: function (state, enemy) {
     var loot = DL.CONFIG.LOOT && DL.CONFIG.LOOT[enemy.type];
+    var rain = DL.V30 && DL.V30.isRain(state);
+    // v30 雨季：普通诡物也冲出材料/异宝/蓝图，高级诡物概率×2.2
+    if (!loot && rain) {
+      loot = { material: { name: '雨诡骨', chance: 0.16 }, treasure: 0.025, blueprint: 0.012,
+        equip: { name: '雨夜诡刃', dmg: 2, chance: 0.02 } };
+    }
     if (!loot) return;
+    var mul = rain ? DL.CONFIG.RAIN.lootMul : 1;
+    var ch = function (x) { return Math.min(1, (x || 0) * mul); };
     state.drops = state.drops || [];
     var n = 0;
     var push = function (d) {
@@ -242,13 +265,13 @@ DL.Combat = {
       d.vx = (Math.random() - 0.5) * 60; d.vy = 14 + Math.random() * 22; d.life = 999;
       state.drops.push(d);
     };
-    if (loot.material && Math.random() < loot.material.chance)
+    if (loot.material && Math.random() < ch(loot.material.chance))
       push({ kind: 'material', name: loot.material.name, amount: loot.material.count || 1 });
-    if (loot.equip && Math.random() < loot.equip.chance)
+    if (loot.equip && Math.random() < ch(loot.equip.chance))
       push({ kind: 'equip', name: loot.equip.name, dmg: loot.equip.dmg, amount: 1 });
-    if (loot.treasure && Math.random() < loot.treasure)
+    if (loot.treasure && Math.random() < ch(loot.treasure))
       push({ kind: 'treasure', amount: 1 });
-    if (loot.blueprint && Math.random() < loot.blueprint)
+    if (loot.blueprint && Math.random() < ch(loot.blueprint))
       push({ kind: 'blueprint', amount: 1 });
     if (n) DL.Map.addFloat(state, enemy.x, enemy.y - 44, '高级掉落 ×' + n, '#ffd58a');
   },
@@ -285,6 +308,7 @@ DL.Combat = {
       if (bp.id === 'bp_tower') state.towerDmgBonus = (state.towerDmgBonus || 0) + 0.10;
       if (bp.id === 'bp_wall') { state.shieldMax = (state.shieldMax || C.SHIELD_MAX_HP) + 40; state.shieldHp = (state.shieldHp || 0) + 40; }
       if (bp.id === 'bp_cannon') { state.blueprints = state.blueprints || {}; state.blueprints.cannon = 1; }
+      if (bp.id === 'bp_tiandao') { state.blueprints = state.blueprints || {}; state.blueprints.tiandao = 1; }
       return '蓝图【' + bp.name + '】' + bp.desc;
     }
     state.scrap += d.amount || 0;
@@ -413,6 +437,13 @@ DL.Combat = {
     var w = state.wave;
     if (!w) return;              // 防御：入夜但波次尚未生成时不更新
     // 按节奏从边缘放怪
+    // v30 雨季无尽增援：队列打空但潮未退，持续补潮（有上限，保证能天亮）
+    if (w.rain && w.spawned >= w.total && state.enemies.length < 10 && (w.reinforce || 0) < DL.CONFIG.RAIN.reinforceCap) {
+      var rpool = ['walker','runner','monkey','mist','worm','splitter','bonewing'];
+      for (var rj = 0; rj < 8; rj++) w.queue.push(rpool[(w.reinforce + rj) % rpool.length]);
+      w.total = w.queue.length; w.reinforce = (w.reinforce || 0) + 8;
+      DL.Map.addFloat(state, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 190, '雨幕里又涌来一潮！', '#a8cdea');
+    }
     if (w.spawned < w.total) {
       w.cd -= dt;
       if (w.cd <= 0) {

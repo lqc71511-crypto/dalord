@@ -421,12 +421,19 @@ DL.Base = {
     } else if (b.type === 'wall') {
       rows.push(['护罩上限', '+' + DL.Upgrade.stat(b).shieldBonus]);
       rows.push(['作用', '撑起庇护罩；罩破后诡物优先啃城墙']);
-    } else if (b.type === 'cannon' || b.type === 'frost') {
+    } else if (b.type === 'xiulian') {
+      rows.push(['修行者', (state.cultivators || []).length + ' / ' + (DL.V30 ? DL.V30.cultivatorCap(state) : 0)]);
+      rows.push(['作用', '黎明招募修行者（耗粮6）· 打坐突破境界']);
+    } else if (b.type === 'forge') {
+      var wpn = DL.V30 ? DL.V30.WEAPONS[state.weaponLv || 0] : null;
+      rows.push(['领主武器', wpn ? wpn.name + '（攻击+' + wpn.dmg + '）' : '残火短刃']);
+      rows.push(['作用', '点下方「铸造武器」以高级材料升级']);
+    } else if (b.type === 'cannon' || b.type === 'frost' || b.type === 'tiandao') {
       var ts2 = this.towerStats(state, b);
       rows.push(['攻击', Math.round(ts2.dmg * 10) / 10]);
       rows.push(['射程', Math.round(ts2.range)]);
       rows.push(['索敌', { near: '最近', elite: '精英优先', low: '残血收割' }[b.targetMode || 'near']]);
-      rows.push(['作用', b.type === 'cannon' ? '炮弹溅射，成群诡物克星' : '寒霜减速诡物 45%']);
+      rows.push(['作用', b.type === 'tiandao' ? '天雷炮弹大范围溅射 · 雨季镇潮' : b.type === 'cannon' ? '炮弹溅射，成群诡物克星' : '寒霜减速诡物 45%']);
     } else if (b.type === 'medic') {
       rows.push(['作用', '夜里缓慢修复庇护罩，黎明回诡火']);
       rows.push(['回罩', (2.2 * lv) + ' /秒']);
@@ -570,7 +577,7 @@ DL.Base = {
       var tw = state.buildings[i];
       // v9 前期设定工事：箭塔/玄武炮(蓝图)/寒霜塔(旧档)，以及捕兽夹、地刺
       if (tw.constructing) continue;
-      if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'frost' &&
+      if (tw.type !== 'tower' && tw.type !== 'cannon' && tw.type !== 'tiandao' && tw.type !== 'frost' &&
           tw.type !== 'trap' && tw.type !== 'spike') continue;
       tw.cd -= dt;
       if (tw.cd > 0) continue;
@@ -590,10 +597,12 @@ DL.Base = {
       tw.cd = ts.cd;
       tw.flash = 0.12;
       tw.angle = Math.atan2(target.y - tw.y, target.x - tw.x);
-      if (tw.type === 'cannon') {
-        DL.Combat.addTracer(state, tw.x, tw.y, target.x, target.y, '#ffb45e');
-        DL.Map.addSparks(state, target.x, target.y, '#ffb45e', 14);
-        state.shake = Math.max(state.shake || 0, 0.18);
+      if (tw.type === 'cannon' || tw.type === 'tiandao') {
+        var isTD = tw.type === 'tiandao';
+        DL.Combat.addTracer(state, tw.x, tw.y - (isTD ? 42 : 0), target.x, target.y, isTD ? '#bfe6ff' : '#ffb45e');
+        DL.Map.addSparks(state, target.x, target.y, isTD ? '#bfe6ff' : '#ffb45e', isTD ? 34 : 14);
+        if (isTD) DL.Map.addFloat(state, target.x, target.y - 54, '天道炮！', '#bfe6ff');
+        state.shake = Math.max(state.shake || 0, isTD ? 0.42 : 0.18);
         var victims = state.enemies.slice();
         for (var vi = 0; vi < victims.length; vi++) {
           var ve = victims[vi];
@@ -823,7 +832,9 @@ DL.Base = {
       }
     }
     ctx.save(); DL.Iso.anchor(ctx, C.CORE_X - R*0.72, C.CORE_Y - R*0.72);
-    { // 护罩标签常显带底板
+    var _showShieldLabel = broken || state.selBuilding === 'core' ||
+      (DL.Map && DL.Map.hovered && DL.Map.hovered(state, C.CORE_X, C.CORE_Y, R));
+    if (_showShieldLabel) { // v29.1 护罩标签默认隐藏，悬停/选中/已破才显
       var label = broken ? '庇护罩 已破' : '庇护罩 ' + Math.ceil(state.shieldHp) + '/' + shieldMax;
       ctx.font = '700 13px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
       var lw = ctx.measureText ? ctx.measureText(label).width + 18 : 110;
@@ -877,7 +888,7 @@ DL.Base = {
       ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y, R, R * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
-    if (ratio < 1 && (state.nightBlend || 0) > 0.05) {
+    if (ratio < 1 && (state.nightBlend || 0) > 0.05 && (state.selBuilding === 'core' || (DL.Map && DL.Map.hovered && DL.Map.hovered(state, C.CORE_X, C.CORE_Y, R + 30)))) {
       ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = ratio <= 0 ? '#ff9a80' : '#e8dcc0';
@@ -983,6 +994,23 @@ DL.Base = {
       ctx.restore();
     }
 
+    // v29.1 营地城墙连弧：相邻墙段间石基连线+转角墩，不再倾斜石板
+    var _walls = state.buildings.filter(function (b) { return b.type === 'wall'; })
+      .sort(function (a, b) { return Math.atan2(a.y - C.CORE_Y, a.x - C.CORE_X) - Math.atan2(b.y - C.CORE_Y, b.x - C.CORE_X); });
+    if (_walls.length > 1) {
+      ctx.save(); ctx.lineCap = 'round';
+      for (var _wi = 0; _wi < _walls.length; _wi++) {
+        var _wa = _walls[_wi], _wb = _walls[(_wi + 1) % _walls.length];
+        if (Math.hypot(_wa.x - _wb.x, _wa.y - _wb.y) > 460) continue;
+        ctx.strokeStyle = 'rgba(24,20,16,0.5)'; ctx.lineWidth = 22;
+        ctx.beginPath(); ctx.moveTo(_wa.x, _wa.y + 10); ctx.lineTo(_wb.x, _wb.y + 10); ctx.stroke();
+        ctx.strokeStyle = '#5a5348'; ctx.lineWidth = 15;
+        ctx.beginPath(); ctx.moveTo(_wa.x, _wa.y + 6); ctx.lineTo(_wb.x, _wb.y + 6); ctx.stroke();
+        ctx.strokeStyle = '#7a7264'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(_wa.x, _wa.y + 2); ctx.lineTo(_wb.x, _wb.y + 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // ---- 建筑（厚涂材质 + 体积阴影 + 等级外观）----
     var _bs = state.buildings.slice().sort(function(a,b){return (a.x+a.y)-(b.x+b.y);});
     for (i = 0; i < _bs.length; i++) {
@@ -991,6 +1019,43 @@ DL.Base = {
       DL.Paper.rotateAround(ctx, b.x, b.y + 13, DL.Paper.sway(t, (b.slot || 0) * 1.3 + b.x * 0.01, 0.007));
       // v10 建筑 3D 翻新：立体分面光照模型（离屏烘焙缓存）优先接管；
       // 关闭开关或烘焙失败时自动回退到下方 v9 矢量绘制，玩法/存档零影响。
+      // v29 城防/营地建筑全 AI 精灵（黑暗地牢纸片风），未加载时回退 Build3D/矢量
+      var _AI_B = { tower:['b_tower',98], cannon:['b_cannon',102], frost:['b_frost',90], watch:['b_watch',94],
+        xiulian:['xiulian',118], forge:['forge',116], tiandao:['tiandao',132],
+        spike:['b_spike',98], trap:['b_trap',90], altar:['b_altar',94], wall:['b_wall',108],
+        farm:['b_farm',112], hut:['b_hut',102], warehouse:['b_warehouse',110], medic:['b_medic',102], gen:['b_gen',90] };
+      var _aiB = _AI_B[b.type], _aiDrawn = false;
+      if (_aiB && DL.Map && DL.Map.drawWorldSprite) {
+        if (state.selBuilding === b) {
+          ctx.strokeStyle = 'rgba(255,213,138,' + (0.65 + 0.3 * Math.sin(t * 5)) + ')';
+          ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 14;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y + 4, 30, 18, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (b.type === 'wall') { // v29.1 统一等距透视不旋转，带墙基影，镜像交替
+          ctx.fillStyle = 'rgba(20,16,12,0.45)';
+          ctx.beginPath(); ctx.ellipse(b.x, b.y + 14, 52, 15, 0, 0, Math.PI * 2); ctx.fill();
+          _aiDrawn = DL.Map.drawWorldSprite(ctx, _aiB[0], b.x, b.y + 12, _aiB[1], ((b.slot || 0) | 0) % 2 === 0);
+        } else {
+          _aiDrawn = DL.Map.drawWorldSprite(ctx, _aiB[0], b.x, b.y + 12, _aiB[1]);
+        }
+        if (_aiDrawn) {
+          if (b.flash > 0) {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            this._glow(ctx, b.x + Math.cos(b.angle || 0) * 30, b.y - 18 + Math.sin(b.angle || 0) * 30, 24, '255,190,110', b.flash * 3);
+            ctx.restore();
+          }
+          if (lv >= 2) {
+            ctx.fillStyle = '#ffd58a';
+            for (var _st = 0; _st < lv; _st++) {
+              ctx.beginPath(); ctx.arc(b.x - (lv - 1) * 4 + _st * 8, b.y - 52, 2.1, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          if (b.hp < b.maxHp) DL.drawBar(ctx, b.x - 16, b.y - 46, 32, 3.4, b.hp / b.maxHp, '#a8c686',
+            Math.ceil(b.hp) + '/' + b.maxHp);
+          ctx.restore(); continue;
+        }
+      }
       if (DL.Build3D && DL.Build3D.draw(ctx, b, lv, nb, t)) { ctx.restore(); continue; }
       // v24.1 接触影已由上方 Paper.contact 统一绘制，不再叠双重椭圆影
       // 选中高亮圈
@@ -1421,8 +1486,24 @@ DL.Base = {
     }
 
     ctx.save(); DL.Iso.anchor(ctx, C.CORE_X, C.CORE_Y); // v23 祭坛直立
-    // ---- 诡火祭坛：纸片石圈 + 灰烬余烬床 + 多舌手绘火焰（红橙金）----
+    // ---- v29.1 中央篝火 AI 精灵（石圈柴火火焰），代码祭坛仅兜底 ----
     var coreRatio = state.coreHp / state.coreMax;
+    var _aiFire = DL.Map && DL.Map.drawWorldSprite &&
+      DL.Map.drawWorldSprite(ctx, 'campfire', C.CORE_X, C.CORE_Y + 30, 182);
+    if (_aiFire) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      this._glow(ctx, C.CORE_X, C.CORE_Y - 34, 96, '255,150,60', 0.13 + nb * 0.20);
+      for (i = 0; i < 18; i++) { // 火星动态保留
+        var _sp = (t * (0.32 + (i % 5) * 0.07) + i / 18) % 1;
+        ctx.globalAlpha = (1 - _sp) * (0.55 + nb * 0.45);
+        ctx.fillStyle = i % 4 === 0 ? '#ff7a55' : '#ffc46a';
+        ctx.beginPath();
+        ctx.arc(C.CORE_X + Math.sin(i * 12.9 + t * 2.2) * (8 + _sp * 20), C.CORE_Y - 30 - _sp * 78, 1.7 - _sp * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1; ctx.restore();
+    }
+    if (!_aiFire) {
     // 焦土灰烬圈
     ctx.fillStyle = 'rgba(24,18,14,0.55)';
     ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y + 3, 46, 31, 0, 0, Math.PI * 2); ctx.fill();
@@ -1587,8 +1668,10 @@ DL.Base = {
         C.CORE_Y - fireH - 8 - sm * 44, 8 + sm * 15, 5 + sm * 8, 0.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    // 核心血条（祭坛脚下）
-    DL.drawBar(ctx, C.CORE_X - 28, C.CORE_Y + 44, 56, 4, coreRatio, '#ffb45e', null);
+    } // end !_aiFire 代码祭坛兜底
+    // 核心血条：默认隐藏，悬停/选中才显
+    if (state.selBuilding === 'core' || (DL.Map && DL.Map.hovered && DL.Map.hovered(state, C.CORE_X, C.CORE_Y, 90)))
+      DL.drawBar(ctx, C.CORE_X - 28, C.CORE_Y + 52, 56, 4, coreRatio, '#ffb45e', null);
     if (state.selBuilding === 'core') {
       ctx.strokeStyle = 'rgba(255,213,138,' + (0.65 + 0.3 * Math.sin(t * 5)) + ')';
       ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 14;

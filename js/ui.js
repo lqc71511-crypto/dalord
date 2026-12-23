@@ -34,7 +34,7 @@ DL.UI = {
       btnMute: id('btn-mute'), btnCamp: id('btn-camp'),
       btnSave: id('btn-save'), btnCancelAction: id('btn-cancel-action'),
       bp: id('build-panel'), bpName: id('bp-name'), bpLevel: id('bp-level'),
-      bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade'),
+      bpHpFill: id('bp-hpfill'), bpStats: id('bp-stats'), bpUpgrade: id('bp-upgrade'), bpAction: id('bp-action'),
       bpTarget: id('bp-target'), btnCodex: id('btn-codex'), weatherChip: id('weather-chip'),
       settingsOverlay: id('settings-overlay'), settingsInfo: id('settings-save-info'),
       volBgm: id('vol-bgm'), volSfx: id('vol-sfx'),
@@ -172,7 +172,9 @@ DL.UI = {
     // v7 章节目标：跟着原著一步步推进，给玩家明确核心目标
     if (e.goal && C.CHAPTERS) {
       var ch = C.CHAPTERS[state.chapter || 0];
-      e.goal.textContent = ch ? ('目标：' + ch.title) : '目标：守住这片荒原';
+      var rain = DL.V30 ? DL.V30.rainInfo(state.day) : null;
+      e.goal.textContent = (ch ? ('目标：' + ch.title) : '目标：守住这片荒原') +
+        (rain && rain.active ? ' · 🌧雨季第' + rain.stage + '夜' : rain && rain.warn ? ' · 🌧明日雨季' : '');
       e.goal.title = ch ? ch.desc : '';
     }
     if (e.remain) this._set('remain', e.remain, day ? sky.remain : '守住诡火');
@@ -318,8 +320,18 @@ DL.UI = {
       if (sel !== 'core') this._renderCoreActions(null);
     }
     if (e.bpHpFill && e.bpHpFill.style) e.bpHpFill.style.width = (ratio * 100) + '%';
+    if (e.bpAction) {
+      var actTxt = '';
+      if (sel !== 'core' && sel.type === 'forge') {
+        var nx = DL.V30 && DL.V30.WEAPONS[(state.weaponLv || 0) + 1];
+        actTxt = nx ? '铸造武器【' + nx.name + '】· 石' + nx.cost.stone + ' 诡石' + nx.cost.scrap + ' 材料' + nx.cost.material : '天道剑已成';
+      } else if (sel !== 'core' && sel.type === 'xiulian') actTxt = '修行者 ' + (state.cultivators || []).length + '/' + (DL.V30 ? DL.V30.cultivatorCap(state) : 0) + ' · 黎明招募';
+      else if (sel !== 'core' && sel.type === 'tiandao') actTxt = '天道炮 · 雨季镇潮';
+      e.bpAction.classList.toggle('hidden', !actTxt);
+      if (actTxt && e.bpAction.textContent !== actTxt) e.bpAction.textContent = actTxt;
+    }
     if (e.bpTarget) {
-      var isTower = sel !== 'core' && (sel.type === 'tower' || sel.type === 'cannon' || sel.type === 'frost');
+      var isTower = sel !== 'core' && (sel.type === 'tower' || sel.type === 'cannon' || sel.type === 'tiandao' || sel.type === 'frost');
       e.bpTarget.classList.toggle('hidden', !isTower);
       if (isTower) {
         var modeName = { near: '最近', elite: '精英优先', low: '残血收割' }[sel.targetMode || 'near'];
@@ -400,7 +412,7 @@ DL.UI = {
     for (i = 0; i < state.heroes.length; i++) {
       d = DL.Heroes.def(state.heroes[i].id);
       html += '<div class="team-chip' + (state.heroes[i].strengthened ? ' up' : '') + '" title="' + d.t1Text + '">' +
-        '<img src="' + d.img + '" alt="' + d.name + '"><span>' + d.name + '</span></div>';
+        '<img src="' + (d.img || (d.id === 'liqingming' && DL.V30Sprites ? DL.V30Sprites.liqingming : '')) + '" alt="' + d.name + '"><span>' + d.name + '</span></div>';
     }
     for (i = 0; i < state.lost.length; i++) {
       d = DL.Heroes.def(state.lost[i]);
@@ -541,14 +553,17 @@ DL.UI = {
     if (tab === 'weapon') return '<div class="codex-doc">' +
       '<p>🦷 <b>犬王獠牙</b>：击杀精英尸犬王·獠掉落的装备。</p>' +
       '<p>🏹 <b>箭塔床弩</b>：自动索敌（最近/精英优先/残血收割），点塔切换。</p>' +
-      '<p class="codex-soon">领主武器锻造尚未实装，后续版本开放。</p></div>';
+      '<p>⚔️ <b>铸兵坊武器</b>：诡刃→镇诡剑→青冥剑→天道剑，以高级材料+诡石铸造，永久提升领主攻击。</p>' +
+      '<p>💥 <b>天道炮</b>：雨季/主城蓝图解锁，天雷大范围溅射，雨季镇潮。</p></div>';
     if (tab === 'tech') {
       var tier = DL.CAMP_TIERS[state.campTier || 1];
       return '<div class="codex-doc">' +
         '<p>🏕 <b>营地等级</b>：' + tier.name + '（扩建营地在建筑列表，孤站→营地→村落→城池→巨城）。</p>' +
         '<p>🔥 <b>诡火方向</b>：每次升级三选一（降炮塔消耗/增强震慑/农作物速熟/护罩坚韧/诡火旺盛/炮塔增伤）。</p>' +
         '<p>🧱 <b>城墙质变</b>：3 级荆棘反甲 · 4 级诡血纹路 · 5 级禁飞（原著）。</p>' +
-        '<p class="codex-soon">独立科技树尚未实装，现以诡火方向+营地扩建代替。</p></div>';
+        '<p>🧘 <b>修行者</b>：问道台黎明招募，炼气→筑基→金丹→元婴，夜里符箓守夜；李青明第5日入队。</p>' +
+        '<p>🌧 <b>雨季</b>：第9-11夜首场无尽怪潮，掉落翻倍，资源/异宝/蓝图/材料丰收，之后每14天一场。</p>' +
+        '<p>🏯 <b>势力城池</b>：亲至江北主城/夕阳城/平城/丹宗/药王谷赠礼、结盟或攻打。</p></div>';
     }
     return '';
   },

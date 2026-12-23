@@ -8,6 +8,8 @@ DL.Upgrade = {
   _mul: {
     tower:     { dmg: 1.45, range: 1.06, hp: 1.40 },
     cannon:    { dmg: 1.50, range: 1.05, hp: 1.40, splash: 1.10 },
+    tiandao:   { dmg: 1.55, range: 1.05, hp: 1.45, splash: 1.12 },
+    xiulian:   { hp: 1.35 }, forge: { hp: 1.35 },
     frost:     { dmg: 1.35, hp: 1.35, slow: 1.12 },
     wall:      { hp: 1.55 }, // shieldBonus 线性 +35/级，见 stat() 修正
     medic:     { hp: 1.30 },

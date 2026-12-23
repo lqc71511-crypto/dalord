@@ -3381,10 +3381,10 @@ DL.Camp3D = {
       var lv = b.level || 1;
       // v10：13 类建筑各有专属模型（v9 前期 6 类曾全部被兜底成诡火灯塔）
       var model = b.type === 'tower' ? this._arrowTower(lv)
-        : b.type === 'cannon' ? this._cannonTower(lv)
+        : (b.type === 'cannon' || b.type === 'tiandao') ? this._cannonTower(lv)
         : b.type === 'frost' ? this._frostTower(lv)
         : b.type === 'medic' ? this._medicShed(lv)
-        : b.type === 'warehouse' ? this._warehouse(lv)
+        : (b.type === 'warehouse' || b.type === 'forge') ? this._warehouse(lv)
         : b.type === 'wall' ? this._cityWall(lv)
         : b.type === 'trap' ? this._trapModel(lv)
         : b.type === 'farm' ? this._farmModel(lv)
@@ -3392,6 +3392,7 @@ DL.Camp3D = {
         : b.type === 'spike' ? this._spikeModel(lv)
         : b.type === 'watch' ? this._watchModel(lv)
         : b.type === 'altar' ? this._altarModel(lv)
+        : b.type === 'xiulian' ? this._altarModel(lv)
         : this._fireEye(lv);   // gen 及未知旧档类型的兼容兜底
       model.position.set(p.x, 0, p.z);
       // 槽位与 2D 一一对应（同角度公式）；防御建筑朝外，药棚/仓库/居民房/农田门朝营地内

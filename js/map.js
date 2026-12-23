@@ -267,10 +267,10 @@ DL.Map = {
     var C = DL.CONFIG;
     var rng = DL.makeRng((state.worldSeed || 1) ^ 0x5f3759df);
     // 每簇一个主题 + 陪衬，簇内 2-3 件贴近摆放
-    var themes = [
-      ['deadtree', 'deadtree', 'bones'], ['rock', 'rock', 'drift'],
-      ['deadtree', 'rock'], ['bones', 'rock', 'drift'],
-      ['ruin', 'rock'], ['deadtree', 'drift', 'rock'], ['rock', 'bones']
+    var themes = [ // v29 白骨扁平代码件下线，装饰全 AI 精灵
+      ['deadtree', 'deadtree', 'rock'], ['rock', 'rock', 'drift'],
+      ['deadtree', 'rock'], ['ruin', 'rock', 'drift'],
+      ['ruin', 'rock'], ['deadtree', 'drift', 'rock'], ['rock', 'deadtree']
     ];
     state.decor = [];
     var centers = [], decorMax = (C.RESOURCE_MAX_D || 1950) * 0.98;
@@ -314,7 +314,8 @@ DL.Map = {
       ctx.rotate(DL.Paper.sway(state.time, d.seed, d.kind === 'deadtree' ? 0.03 : 0.01)); // v24 纸片摇摆
       ctx.globalAlpha = 0.96;
       DL.Paper.contact(ctx, 0, 8, 18, 0.4);
-      if (d.kind === 'deadtree') {
+      if (d.kind === 'deadtree' && this.drawWorldSprite(ctx,'deadtree',0,10,92,d.seed>5)) {
+      } else if (d.kind === 'deadtree') {
         ctx.strokeStyle = '#241a12';
         ctx.lineCap = 'round';
         ctx.lineWidth = 6.5; // v24 扭曲枯树粗描边
@@ -329,6 +330,7 @@ DL.Map = {
         ctx.stroke(); ctx.lineCap = 'butt';
         ctx.fillStyle = 'rgba(226,234,240,' + (0.22 - nb * 0.2) + ')';
         ctx.beginPath(); ctx.ellipse(-2, 7, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (d.kind === 'rock' && this.drawWorldSprite(ctx,'stone',0,10,84,d.seed>5)) {
       } else if (d.kind === 'rock') {
         // v24.1 不规则石块簇：三块错落圆钝石+形态随 seed 变，粗描边平面色，去梯形帐篷/条纹
         var _rs = d.seed || 0;
@@ -354,6 +356,7 @@ DL.Map = {
         }
         ctx.fillStyle = 'rgba(232,242,250,' + (0.5 - nb * 0.2) + ')'; // 薄雪只点主石顶
         ctx.beginPath(); ctx.ellipse(-2, -14.5, 5, 1.6, -0.15, 0, Math.PI * 2); ctx.fill();
+      } else if (d.kind === 'ruin' && this.drawWorldSprite(ctx,(d.seed>5?'ruinwall2':'ruinwall'),0,10,98,d.seed>7.5)) {
       } else if (d.kind === 'ruin') {
         ctx.fillStyle = '#6e6050';
         ctx.fillRect(-20, -6, 40, 14); DL.Paper.ink(ctx, 3); ctx.strokeRect(-20, -6, 40, 14);
@@ -392,6 +395,7 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(21, 3, 7.5, 5.5, 0.3, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#14100c';
         ctx.beginPath(); ctx.arc(23.5, 1.5, 1.8, 0, Math.PI * 2); ctx.fill();
+      } else if (d.kind === 'drift' && this.drawWorldSprite(ctx,'snowdrift',0,10,96)) {
       } else { // drift 背风雪堆：西北风把雪堆在东南背风面，尾巴向东南拖，霜脊同向
         ctx.fillStyle = 'rgba(198,212,226,' + (0.35 - nb * 0.12) + ')';
         ctx.beginPath(); ctx.ellipse(16, 6, 20, 6.5, 0.32, 0, Math.PI * 2); ctx.fill();
@@ -967,6 +971,25 @@ DL.Map = {
     x.strokeStyle = 'rgba(196,172,128,0.5)'; x.lineWidth = 20; x.beginPath();
     for (cx2 = 0; cx2 <= 4800; cx2 += 120) { var sy2 = 316 + Math.sin(cx2 * 0.005) * 26; cx2 === 0 ? x.moveTo(cx2, sy2) : x.lineTo(cx2, sy2); }
     x.stroke();
+    // v29.1 海岸过渡：宽滩涂渐变带+多层浪沫+礁石，去硬切边
+    for (var tb = 0; tb < 5; tb++) {
+      x.strokeStyle = 'rgba(178,156,112,' + (0.30 - tb * 0.055) + ')'; x.lineWidth = 26;
+      x.beginPath();
+      for (cx2 = 0; cx2 <= 4800; cx2 += 120) { var ty2 = 330 + tb * 24 + Math.sin(cx2 * 0.005) * 26 + Math.sin(cx2 * 0.017) * 9; cx2 === 0 ? x.moveTo(cx2, ty2) : x.lineTo(cx2, ty2); }
+      x.stroke();
+    }
+    for (var fm = 0; fm < 3; fm++) {
+      x.strokeStyle = 'rgba(238,246,244,' + (0.5 - fm * 0.14) + ')'; x.lineWidth = 3.2 - fm * 0.7;
+      x.beginPath();
+      for (cx2 = 0; cx2 <= 4800; cx2 += 60) { var fy2 = 288 + fm * 13 + Math.sin(cx2 * 0.005 + fm * 0.7) * 26 + Math.sin(cx2 * 0.021 + fm) * 7; cx2 === 0 ? x.moveTo(cx2, fy2) : x.lineTo(cx2, fy2); }
+      x.stroke();
+    }
+    for (i = 0; i < 46; i++) { // 礁石
+      var rfx = rr(40, 4760), rfy = 282 + Math.sin(rfx * 0.005) * 26 + rr(-16, 30), rfr = rr(7, 22);
+      ell(rfx + rfr * 0.3, rfy + rfr * 0.34, rfr * 0.72, rfr * 0.36, 'rgba(16,20,22,0.35)');
+      ell(rfx, rfy, rfr * 0.72, rfr * 0.42, 'rgba(74,80,84,0.85)');
+      ell(rfx - rfr * 0.22, rfy - rfr * 0.2, rfr * 0.44, rfr * 0.24, 'rgba(122,128,128,0.8)');
+    }
     // —— 江北荒原：裂纹/沙丘弧/干河床/岩丘投影 ——
     x.strokeStyle = 'rgba(34,26,16,0.4)'; x.lineWidth = 1.6;
     for (i = 0; i < 110; i++) { // v27 裂纹降密
@@ -1199,8 +1222,8 @@ DL.Map = {
     (C.REGIONS || []).forEach(function (r) {
       ctx.strokeStyle = 'rgba(214,174,92,' + (0.20 - nb * 0.08) + ')'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(620, r.y1); ctx.lineTo(4220, r.y1); ctx.stroke();
-      ctx.font = '700 34px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(231,238,242,' + (0.34 - nb * 0.14) + ')';
+      ctx.font = '700 23px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(231,238,242,' + (0.20 - nb * 0.08) + ')'; // v29.1 区域大字缩小降透明
       ctx.save(); DL.Iso.anchor(ctx, r.labelX, r.labelY); ctx.fillText(r.name, r.labelX, r.labelY); ctx.restore();
     });
     // 江西山脉（西）/大陆腹地（东）竖带
@@ -1209,7 +1232,7 @@ DL.Map = {
     ctx.save(); ctx.translate(4510, 2200); ctx.rotate(Math.PI / 2);
     ctx.font = '700 34px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(231,238,242,0.30)'; ctx.fillText('大 陆 腹 地 →', 0, 0); ctx.restore();
     // 江北防线/7号防线红线 + 镇诡关墙
-    [[300,'江北防线 170km'],[4180,'7号防线 97km']].forEach(function (L) {
+    [[4180,'7号防线 97km']].forEach(function (L) { // 江北防线改连绵城墙本体，不再画红线
       ctx.strokeStyle = 'rgba(255,72,58,0.78)'; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(620, L[0]); ctx.lineTo(4220, L[0]); ctx.stroke();
       ctx.font = '700 20px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,150,130,0.75)'; ctx.save(); DL.Iso.anchor(ctx, 1500, L[0]-24); ctx.fillText(L[1], 1500, L[0] - 24); ctx.restore();
@@ -1679,6 +1702,20 @@ DL.Map = {
       ctx.beginPath(); ctx.ellipse(x + 4, y + ry * 0.7, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
     }
     function hut(x, y, s, rot) {
+      // v29 金色扁平代码木屋 -> AI 茅草居民房精灵（立体纸片风）
+      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx);
+      var _hutAI = DL.Map.drawWorldSprite(ctx, 'b_hut', 0, 16 * s, 122 * s);
+      ctx.restore();
+      if (_hutAI) {
+        for (var sm2 = 0; sm2 < 4; sm2++) {
+          var sp2 = (t * 0.16 + sm2 / 4 + x * 0.01) % 1;
+          ctx.fillStyle = 'rgba(205,215,226,' + ((1 - sp2) * (0.30 - nb * 0.12)) + ')';
+          ctx.beginPath();
+          ctx.ellipse(x - 26 * s + Math.sin(sp2 * 6 + x) * 6 + sp2 * 14, y - 62 * s - sp2 * 40, 3.5 + sp2 * 8, 2.6 + sp2 * 5.5, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
       shadow(x, y, 30 * s, 11 * s);
       ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(rot + DL.Paper.sway(t, x * 0.01, 0.006)); ctx.scale(s, s);
       // 石基座（错缝石块+雪沿）
@@ -2616,13 +2653,22 @@ DL.Map = {
   // v13 探索点各画各的：遗迹残柱/废站冷盆/宝箱铁箍/外寨黑旗/流民帐/诡巢/商队车，不再共用补给营地贴图
 
   _worldImg:{},
-  drawWorldSprite:function(ctx,key,x,y,w){
+  drawWorldSprite:function(ctx,key,x,y,w,flip){
+    // v30 新精灵（问道台/铸兵坊/天道炮/主城）走 V30Sprites
+    if (DL.V30Sprites && DL.V30Sprites[key]) {
+      if (DL.V30) DL.V30.loadSprites();
+      var vimg = DL.V30 && DL.V30._imgs[key];
+      if (!vimg || !vimg.complete || !vimg.naturalWidth) return false;
+      var vh = w * vimg.naturalHeight / vimg.naturalWidth;
+      ctx.save(); ctx.translate(x,y); if (flip) ctx.scale(-1,1);
+      ctx.drawImage(vimg,-w/2,-vh+14,w,vh); ctx.restore(); return true;
+    }
     var src=DL.WorldSprites&&DL.WorldSprites[key]; if(!src||!ctx.drawImage) return false;
     var img=this._worldImg[key];
     if(!img){ img=new Image(); img.src=src; this._worldImg[key]=img; }
     if(!img.naturalWidth) return false;
     var h=w*img.naturalHeight/img.naturalWidth;
-    ctx.save(); ctx.translate(x,y);
+    ctx.save(); ctx.translate(x,y); if(flip) ctx.scale(-1,1); // v29.1 镜像变体防重复
     ctx.drawImage(img,-w/2,-h+14,w,h); ctx.restore(); return true;
   },
   hovered:function(state,x,y,r){
@@ -2649,6 +2695,7 @@ DL.Map = {
         ctx.save(); ctx.translate(-2, -30); ctx.rotate(0.5); ctx.fillRect(-16, -3, 32, 6); ctx.restore();
         ctx.fillStyle = '#575046';
         [[-16,8],[2,10],[18,7],[-4,4]].forEach(function(b){ctx.fillRect(b[0],b[1],9,5);});
+      } else if (s.type === 'abandoned' && this.drawWorldSprite(ctx,'hutruin',0,6,132)) {
       } else if (s.type === 'abandoned') { // 残墙+冷火盆+破旗
         ctx.fillStyle = '#7d7060'; ctx.fillRect(-30, -18, 34, 26); ctx.fillRect(10, -10, 20, 18); DL.Paper.ink(ctx,2.8); ctx.strokeRect(-30,-18,34,26); ctx.strokeRect(10,-10,20,18);
         ctx.strokeStyle = 'rgba(20,16,12,0.7)'; ctx.lineWidth = 1;
@@ -2670,6 +2717,16 @@ DL.Map = {
         ctx.fillStyle = '#333943'; ctx.fillRect(-13,-19,4,29); ctx.fillRect(9,-19,4,29); ctx.fillRect(-18,-13,36,3.4);
         ctx.fillStyle = '#e8b45a'; ctx.fillRect(-3.4,-14,6.8,9);
         ctx.fillStyle = '#7a5a20'; ctx.beginPath(); ctx.arc(0,-9.5,1.8,0,Math.PI*2); ctx.fill();
+      } else if (s.type === 'faction' && this.drawWorldSprite(ctx,'b_wall',0,8,138)) {
+        ctx.strokeStyle = '#2e2118'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0,8); ctx.lineTo(0,-62); ctx.stroke();
+        ctx.fillStyle = '#1c1f26';
+        ctx.beginPath(); ctx.moveTo(0,-62); ctx.lineTo(26,-56+Math.sin(t*4)*2); ctx.lineTo(0,-48); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e85a4e'; ctx.font='bold 12px serif'; ctx.textAlign='center'; ctx.fillText('王',11,-52);
+        if (!s.done && s.wallHp != null) {
+          ctx.fillStyle='rgba(0,0,0,0.65)'; ctx.fillRect(-26,-76,52,6);
+          ctx.fillStyle='#e85a4e'; ctx.fillRect(-25,-75,50*Math.max(0,s.wallHp/400),4);
+        }
       } else if (s.type === 'faction') { // 外寨：木栅+黑旗+哨塔，墙血条
         ctx.fillStyle = '#4a3826';
         for (var fp=-4;fp<=4;fp++){ ctx.beginPath(); ctx.moveTo(fp*7-3,10); ctx.lineTo(fp*7,-16-Math.abs(fp)); ctx.lineTo(fp*7+3,10); ctx.closePath(); ctx.fill(); }
@@ -2683,6 +2740,7 @@ DL.Map = {
           ctx.fillStyle='rgba(0,0,0,0.65)'; ctx.fillRect(-26,-58,52,6);
           ctx.fillStyle='#e85a4e'; ctx.fillRect(-25,-57,50*Math.max(0,s.wallHp/400),4);
         }
+      } else if (s.type === 'refugees' && this.drawWorldSprite(ctx,'hutlit',0,6,118)) {
       } else if (s.type === 'refugees') {
         ctx.fillStyle = '#7a6a4e'; ctx.beginPath(); ctx.moveTo(-24,10); ctx.lineTo(0,-22); ctx.lineTo(24,10); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#5d5040'; ctx.beginPath(); ctx.moveTo(-7,10); ctx.lineTo(0,-8); ctx.lineTo(7,10); ctx.closePath(); ctx.fill();
@@ -2724,18 +2782,54 @@ DL.Map = {
     }
   },
 
+  // v29 江北防线：连绵城墙沿北海海岸横贯（城墙段精灵拼接+角楼点缀），迷雾揭到哪修到哪
+  drawNorthWall: function (ctx, state) {
+    var coastY = function (x) { return 356 + Math.sin(x * 0.005) * 26 + Math.sin(x * 0.017) * 9; };
+    ctx.save(); ctx.strokeStyle = 'rgba(18,14,10,0.42)'; ctx.lineWidth = 30; ctx.lineCap = 'round';
+    ctx.beginPath(); // 墙基阴影带
+    for (var sx3 = 620; sx3 <= 4240; sx3 += 120) {
+      if (!this.isRevealed(state, sx3, coastY(sx3))) continue;
+      if (sx3 === 620) ctx.moveTo(sx3, coastY(sx3) + 34); else ctx.lineTo(sx3, coastY(sx3) + 34);
+    }
+    ctx.stroke(); ctx.restore();
+    for (var x = 640; x <= 4200; x += 400) { // v29.1 步距收紧+宽段重叠镜像，端面被下一段盖住无断口
+      if (!this.isRevealed(state, x, coastY(x))) continue;
+      ctx.save(); ctx.translate(x, coastY(x)); DL.Iso.upright(ctx);
+      ctx.rotate(DL.Iso.angle(Math.atan2(coastY(x + 200) - coastY(x - 200), 400))); // 沿海岸坡度对齐
+      if (!this.drawWorldSprite(ctx, 'wallseg', 0, 26, 548, ((x / 400) | 0) % 2 === 0)) {
+        ctx.fillStyle = '#5d6a7a'; ctx.fillRect(-250, -46, 500, 72);
+        ctx.fillStyle = '#75859a';
+        for (var mI = 0; mI < 16; mI++) ctx.fillRect(-248 + mI * 31, -62, 17, 18);
+      }
+      ctx.restore();
+    }
+    for (var rx2 = 760; rx2 <= 4160; rx2 += 235) { // 墙基碎石
+      if (!this.isRevealed(state, rx2, coastY(rx2))) continue;
+      ctx.save(); ctx.translate(rx2, coastY(rx2) + 40); DL.Iso.upright(ctx);
+      this.drawWorldSprite(ctx, 'stone', 0, 8, 54, rx2 % 470 < 235);
+      ctx.restore();
+    }
+    [1180, 2260, 3340].forEach(function (tx) {
+      if (!this.isRevealed(state, tx, coastY(tx))) return;
+      ctx.save(); ctx.translate(tx, coastY(tx) + 6); DL.Iso.upright(ctx);
+      this.drawWorldSprite(ctx, 'walltower', 0, 22, 148);
+      ctx.restore();
+    }, this);
+  },
   drawLandmarks: function (ctx, state) {
     var C = DL.CONFIG, list = C.LANDMARKS || [];
+    this.drawNorthWall(ctx, state);
     for (var i = 0; i < list.length; i++) {
       var lm = list[i];
       if (!this.isRevealed(state, lm.x, lm.y)) continue;
       ctx.save(); ctx.translate(lm.x, lm.y); DL.Iso.upright(ctx);
       ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0,16,52,15,0,0,6.29); ctx.fill();
-      if(lm.id==='northwall'&&this.drawWorldSprite(ctx,'wall',0,0,300)){ctx.restore();ctx.save();ctx.translate(lm.x,lm.y);DL.Iso.upright(ctx);}
+      // 江北防线本体=连绵城墙（drawNorthWall），此处只留悬停名牌
       ctx.fillStyle='#4a3f30'; ctx.strokeStyle='#17110b'; ctx.lineWidth=3.4;
-      if(lm.id!=='northwall'){ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if(lm.id==='capital' && this.drawWorldSprite(ctx,'capital',0,18,210)){ }
+      else if(lm.id!=='northwall'){ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle='#f0c973'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText(lm.icon,0,-6);}
-      if(!this.hovered(state,lm.x,lm.y,150)){ctx.restore();continue;} ctx.font='bold 13px serif'; var tw=ctx.measureText(lm.name).width+18;
+      if(!this.hovered(state,lm.x,lm.y,lm.id==='northwall'?260:150)){ctx.restore();continue;} ctx.font='bold 13px serif'; var tw=ctx.measureText(lm.name).width+18;
       ctx.fillStyle='rgba(43,32,20,0.92)'; ctx.fillRect(-tw/2,20,tw,20);
       ctx.strokeStyle='rgba(214,174,92,0.55)'; ctx.strokeRect(-tw/2,20,tw,20);
       ctx.fillStyle='#e7eef2'; ctx.fillText(lm.name,0,34);
@@ -2768,6 +2862,13 @@ DL.Map = {
         ctx.strokeStyle = 'rgba(255,80,60,0.5)'; // v24 护罩红 ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.ellipse(0, 4, 44, 23, 0, 0, Math.PI * 2); ctx.stroke();
       }
+      // v29 站点茅草屋：未点燃=残破废弃，点燃=暖光完整（火盆在屋前）
+      this.drawWorldSprite(ctx, isLit ? 'hutlit' : 'hutruin', -52, 8, 168);
+      if (isLit) this.drawWorldSprite(ctx, 'ruinwall2', 74, 12, 76);
+      // v29.1 站点火盆 AI 精灵：未点燃=灰烬焦柴细节，点燃=火焰+地面暖光（精灵自带光晕地）
+      if (this.drawWorldSprite(ctx, isLit ? 'brazierlit' : 'braziercold', 34, 24, isLit ? 108 : 84, i % 2 === 0)) {
+      } else {
+      ctx.save(); ctx.translate(30, 8); ctx.scale(1.5, 1.5);
       // 石火盆：三足石台 + 盆口
       ctx.fillStyle = isLit ? '#4a545e' : '#39424a';
       ctx.beginPath();
@@ -2793,17 +2894,19 @@ DL.Map = {
         ctx.quadraticCurveTo(Math.sin(t * 1.4 + i) * 5, -14, Math.sin(t * 1.4 + i + 1) * 7, -26);
         ctx.stroke();
       }
+      ctx.restore();
+      }
       // 名称牌（青石底 + 阴刻金边）
       var label = st.name + (isLit ? ' · 已点燃' : ' · 点燃耗' + (st.igniteCost || 3) + '诡石');
       ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
       var tw = ctx.measureText ? ctx.measureText(label).width + 16 : 110;
       ctx.fillStyle = 'rgba(17,26,31,0.92)';
-      ctx.fillRect(-tw / 2, 24, tw, 19);
+      ctx.fillRect(-tw / 2, 45, tw, 19);
       ctx.strokeStyle = isLit ? 'rgba(214,174,92,0.85)' : 'rgba(143,116,68,0.7)'; ctx.lineWidth = 1.1;
-      ctx.strokeRect(-tw / 2, 24, tw, 19);
+      ctx.strokeRect(-tw / 2, 45, tw, 19);
       ctx.fillStyle = isLit ? '#e4d2ac' : '#a8b5b3';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 33.5);
+      ctx.fillText(label, 0, 54.5);
       ctx.restore();
     }
   },

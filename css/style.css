@@ -1879,7 +1879,7 @@ body.css-landscape .btn-landscape { right: 30px; bottom: 24px; }
 
 /* 夜里不能建造：建造栏/入城自动收起，底栏缩成右下小胶囊 */
 body.phase-night #build-bar, body.phase-night .btn-camp { display: none; }
-body.phase-night #controls { left: auto; justify-content: flex-end; }
+/* v29.1 夜晚底栏位置与白天一致，不再右缩 */
 
 /* 一键收起：只剩细顶栏 + 入夜 + 小钮组，画面全露 */
 body.ui-collapsed #build-bar, body.ui-collapsed .btn-camp,
@@ -1926,7 +1926,6 @@ body.ui-collapsed #hud { padding: 5px 12px; }
 /* CSS 旋转横屏：左边缘=灵动岛侧，浮栏整体内缩净空 */
 body.css-landscape #hud { top: 7px; left: calc(var(--isl) + 10px); right: 30px; padding: 5px 12px; }
 body.css-landscape #controls { bottom: 7px; left: calc(var(--isl) + 10px); right: 30px; padding: 6px 10px; }
-body.css-landscape.phase-night #controls,
 body.css-landscape.ui-collapsed #controls { left: auto; }
 body.css-landscape .build-card { flex: 1 1 0; max-width: 150px; justify-content: center; }
 body.css-landscape .build-card .bt { align-items: center; }
@@ -3156,3 +3155,19 @@ body.css-landscape:has(#minimap-wrap:not(.mm-collapsed)) .btn-zoom-reset{top:104
 #toast{bottom:calc(132px + env(safe-area-inset-bottom))}
 body.css-landscape #toast{bottom:128px}
 @media (orientation:portrait) and (max-width:820px){#toast{bottom:calc(150px + env(safe-area-inset-bottom))}}
+
+/* v30 横屏事件卡：剧情/势力选项一屏可见，不被裁掉 */
+@media (max-height: 520px) {
+  .event-card { max-height: 96%; }
+  .event-body { padding: 12px 18px 12px 14px; }
+  .event-banner { height: 52px; margin-bottom: 8px; }
+  .event-tag { margin-bottom: 6px; }
+  #event-name { font-size: 19px; margin-bottom: 6px; }
+  .event-text { font-size: 12px; line-height: 1.55; margin-bottom: 6px; }
+  .event-quote { font-size: 12.5px; line-height: 1.45; margin-bottom: 8px; }
+  .event-perk { padding: 5px 10px; margin-bottom: 8px; }
+  .event-options { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .opt-btn { padding: 8px 11px; flex-direction: column; gap: 1px; }
+  .opt-btn b { font-size: 13.5px; }
+  .opt-btn span { font-size: 11px; }
+}

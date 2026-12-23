@@ -56,7 +56,8 @@ DL.CONFIG = {
     { id: 'bp_tower', name: '箭塔蓝图·连发机括', desc: '全箭塔伤害 +10%' },
     { id: 'bp_wall', name: '城墙蓝图·荆棘桩', desc: '庇护罩上限 +40' },
     { id: 'bp_farm', name: '农田蓝图·引水渠', desc: '农田黎明产粮 +4/座' },
-    { id: 'bp_cannon', name: '玄武炮塔蓝图', desc: '解锁后期建筑「玄武炮塔」' }
+    { id: 'bp_cannon', name: '玄武炮塔蓝图', desc: '解锁后期建筑「玄武炮塔」' },
+    { id: 'bp_tiandao', name: '天道炮蓝图', desc: '解锁战略建筑「天道炮」· 雨季首领/势力同盟掉落' }
   ],
   DROP_TREASURES: [
     { id: 'monkeyshroom', name: '猴头菇种子', desc: '农田异宝' },
@@ -86,7 +87,13 @@ DL.CONFIG = {
     { id: 'wall',   title: '立起城墙',   desc: '石砌城墙撑起庇护罩，为营地挡下第一波诡潮。', check: 'buildWall' },
     { id: 'survive',title: '守住七夜',   desc: '守住七个夜晚，让火光在朔风荒原站稳脚跟。', check: 'survive7' },
     { id: 'expand', title: '扩建营地',   desc: '用诡火升级营地，从孤站扩成村落。', check: 'tier3' },
-    { id: 'greatwall', title: '万里长城', desc: '终极天灾降临前，把防线连成横贯荒原的长城。', check: 'tier5' }
+    { id: 'greatwall', title: '万里长城', desc: '终极天灾降临前，把防线连成横贯荒原的长城。', check: 'tier5' },
+    { id: 'liqingming', title: '青衣入站', desc: '第5日迎李青明入站，修行者不再只是传说。', check: 'liJoined' },
+    { id: 'cultivators', title: '问道开坛', desc: '建问道台，培养3名修行者守夜。', check: 'cultivators3' },
+    { id: 'rainseason', title: '雨季怪潮', desc: '第9-11夜雨季无尽怪潮：危险，也是异宝蓝图材料丰收季。', check: 'rainSurvived' },
+    { id: 'factions', title: '势力纵横', desc: '与任一城池/势力结盟，或攻下一处势力据点。', check: 'factionDone' },
+    { id: 'tiandao', title: '天道炮', desc: '取得蓝图并建起天道炮，一炮镇雨夜。', check: 'tiandaoBuilt' },
+    { id: 'capital', title: '江北立城', desc: '与江北主城结盟，让71号站成为防线一城。', check: 'capitalAllied' }
   ],
 
   // v9 严格按《三千庇护》/《我在永夜打造庇护所》设定集重做建筑体系。
@@ -107,6 +114,9 @@ DL.CONFIG = {
     repair: { name: '添薪续火', wood: 10, stone: 5, scrap: 2, heal: 25, shieldHeal: 70 },
     // ---- 后期·蓝图解锁（击杀首领掉落 / 天道赐福）----
     cannon: { name: '玄武炮塔', wood: 22, stone: 26, scrap: 6, hp: 120, range: 215, dmg: 34, cd: 1.9, splash: 62, era: 'late', blueprint: 'cannon' },
+    xiulian: { name: '问道台', wood: 24, stone: 18, scrap: 8, hp: 105, era: 'v30', unlockTier: 2, lore: '修行者打坐炼气之地；每座容纳2名修行者，黎明招募/精进' },
+    forge: { name: '铸兵坊', wood: 26, stone: 22, scrap: 6, hp: 115, era: 'v30', unlockTier: 2, lore: '以高级材料铸造领主武器：诡刃→镇诡剑→天道剑' },
+    tiandao: { name: '天道炮', wood: 36, stone: 42, scrap: 24, hp: 190, range: 370, dmg: 125, cd: 4.2, splash: 118, era: 'v30', blueprint: 'tiandao', lore: '引诡火与天雷的战略炮；雨季怪潮的镇潮重器' },
     // ---- 设定外类型：仅兼容旧存档 / 3D 模型 / 图鉴文案，不进建造栏 ----
     frost:  { name: '寒霜塔', wood: 16, stone: 14, scrap: 10, hp: 75, range: 185, dmg: 4, cd: 0.8, slow: 0.45, slowDur: 1.6, era: 'legacy' },
     medic:  { name: '药棚', wood: 20, stone: 8, scrap: 4, hp: 70, era: 'legacy' },
@@ -114,15 +124,16 @@ DL.CONFIG = {
     gen:    { name: '诡火灯塔', wood: 14, stone: 10, scrap: 8, hp: 60, era: 'legacy' }
   },
   // 建造栏顺序（严格前期设定；玄武炮以「蓝图未解锁」占位卡出现）
-  BUILD_ORDER: ['tower', 'trap', 'farm', 'hut', 'spike', 'watch', 'altar', 'repair', 'cannon', 'expand'],
+  BUILD_ORDER: ['tower', 'trap', 'farm', 'hut', 'spike', 'watch', 'altar', 'repair', 'cannon', 'xiulian', 'forge', 'tiandao', 'expand'],
   // 蓝图：后期建筑靠击杀首领掉落或天道赐福（设定集「翠雨天降 / 天道赐福」）解锁
   BLUEPRINTS: {
-    cannon: { name: '玄武炮塔蓝图', build: 'cannon', desc: '击杀诡将·无面掉落，或天道赐福三选一', icon: '图' }
+    cannon: { name: '玄武炮塔蓝图', build: 'cannon', desc: '击杀诡将·无面掉落，或天道赐福三选一', icon: '图' },
+    tiandao: { name: '天道炮蓝图', build: 'tiandao', desc: '雨季守满一夜/势力结盟/高级诡物掉落', icon: '炮' }
   },
   // 环状城墙：沿护罩内缘 12 等分分段吸附，逐段拼成环（设定集「城墙 / 环状城墙」）
   // v11.1 建造队列（Evan 定版）：普通建筑耗木/石 + 建造时间，单队列依次施工；
   // 诡石可加速瞬间完工（1 枚抵 4 秒）。诡火/环墙本就只耗诡石，瞬间建成。
-  BUILD_TIME: { tower: 35, trap: 15, farm: 25, hut: 30, spike: 20, watch: 35, altar: 45, cannon: 60, frost: 35, medic: 30, warehouse: 40, gen: 35 },
+  BUILD_TIME: { tower: 35, trap: 15, farm: 25, hut: 30, spike: 20, watch: 35, altar: 45, cannon: 60, xiulian: 50, forge: 50, tiandao: 90, frost: 35, medic: 30, warehouse: 40, gen: 35 },
   ACCEL_SEC_PER_SCRAP: 30, // Evan: 1 诡石 = -30 秒
   WALL_SEGMENTS: 12,
   WALL_RADIUS: 248,
@@ -165,6 +176,17 @@ DL.CONFIG = {
     { id:'huangquan', name:'黄泉口峡谷', x:4520, y:1500, icon:'泉', tier:5, desc:'大陆腹地方向·节点缺口（远期占位，方位低置信）' },
     { id:'xuanwu', name:'玄武一号前线', x:4520, y:2350, icon:'玄', tier:5, desc:'永夜西部前线（远期占位）' }
   ],
+  // v30 势力城池：地图地标不再只是占位——亲至交涉：赠礼/结盟/攻打
+  FACTIONS: [
+    { id:'capital', landmark:'capital', name:'江北主城', kind:'主城', power:120, gift:{food:20,wood:20}, allyCost:30, desc:'江北防线中枢，商行与拍卖会所在。结盟后每3日送粮与诡石。', reward:'同盟贡给 · 天道炮蓝图线索' },
+    { id:'xiyang', landmark:'xiyang', name:'夕阳城', kind:'城池', power:70, gift:{food:14,stone:10}, allyCost:18, desc:'荒原东侧城池，墙高粮足，守军善守。', reward:'同盟送石料与粮食' },
+    { id:'pingcheng', landmark:'pingcheng', name:'平城', kind:'城池', power:55, gift:{wood:16,food:10}, allyCost:14, desc:'天然诡火区旁的旧城，流民与猎户聚居。', reward:'同盟送木材与流民' },
+    { id:'danzong', landmark:'danzong', name:'丹宗', kind:'修行势力', power:85, gift:{scrap:8,food:8}, allyCost:22, desc:'江南炼丹势力，修行者众多，丹药可助突破境界。', reward:'修行者突破加速 · 异宝' },
+    { id:'yaowang', landmark:'yaowang', name:'药王谷', kind:'修行势力', power:65, gift:{food:12,scrap:6}, allyCost:16, desc:'药香谷地，治伤续命，雨季后最懂诡毒。', reward:'黎明回诡火 · 解毒异宝' },
+    { id:'wangfaction', landmark:null, station:'wang', name:'丘壑王家', kind:'地方势力', power:60, gift:{wood:14,stone:14}, allyCost:15, desc:'王家站点势力，与71号站相望，可战可和。', reward:'停战/同盟 · 外寨粮仓' }
+  ],
+  // v30 雨季：原著雨季极危险、无尽怪潮，但资源/异宝/蓝图/材料大量掉落
+  RAIN: { firstDay: 9, length: 3, cycle: 14, lootMul: 2.2, scrapMul: 2, waveMul: 1.45, reinforceCap: 48 },
   SITE_TIERS: { refugees:[520,950], caravan:[650,1100], ruin:[950,1550], abandoned:[1050,1700], chest:[900,1800], lair:[1500,2250], faction:[1600,2300] },
   STATIONS: [
     { id: 's71',    name: '71 号站',     x: 2050, y: 860,  icon: '火', tier: 1, igniteCost: 0, revealR: 760, desc: '江北荒原北部孤站，你用三枚诡石重燃诡火', home: true },
