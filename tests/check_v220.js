@@ -8,6 +8,6 @@ ok(m.includes('HEIGHT')&&m.includes('bride:0.95')&&m.includes('boss:0.85'),'per-
 ['Dog','Monkey','Worm','Bride','Brute','Boss','Mist','Splitter','Bonewing']
  .forEach(n=>ok(m.includes(`_draw${n} = extrude(draw${n})`),'extruded '+n));
 ok(!c.includes('170,215,255'),'no pale blue sticker ring');
-ok(fs.readFileSync('sw.js','utf8').includes("VERSION = '24.0'"),'sw 24.0');
-ok(fs.readFileSync('index.html','utf8').includes('v24.0'),'index v24.0');
+ok(fs.readFileSync('sw.js','utf8').includes("VERSION = '24.1'"),'sw 24.1');
+ok(fs.readFileSync('index.html','utf8').includes('v24.1'),'index v24.1');
 console.log(fail?fail+' FAIL':'check_v220 ok'); process.exit(fail?1:0);

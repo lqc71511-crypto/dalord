@@ -46,7 +46,7 @@ DL.Paper = {
     var a0 = (seed || 0) * 1.7;
     ctx.beginPath();
     for (var i = 0; i <= 26; i++) {
-      var t = i / 26, a = a0 + t * Math.PI * 3.4, rr = r * (0.16 + t * 0.84);
+      var t = i / 26, a = a0 + t * Math.PI * 1.65, rr = r * (0.34 + t * 0.66); // v24.1 开放纸纹弧，不闭合成圈/脸
       var px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.46;
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }

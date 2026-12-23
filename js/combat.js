@@ -2105,7 +2105,14 @@ DL.Combat = {
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.ellipse(cp.x + 3, cp.y + cp.r * 0.75, cp.r * (1.05 + p * 0.3), cp.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(cp.x, cp.y + p * cp.r * 0.35); DL.Iso.upright(ctx);
-      ctx.rotate(DL.Iso.angle(cp.angle) + p * 0.85);
+      // v24.1 立牌朝镜头：只左右翻转不随朝向旋转（人形头朝上、四足横向侧影）
+      var _cup = ['brute','boss','bride','monkey','mist','splitter'].indexOf(cp.type) >= 0;
+      var _cflip = (Math.cos(cp.angle || 0) - Math.sin(cp.angle || 0)) < 0 ? -1 : 1;
+      cp._up = _cup; cp._flip = _cflip;
+      var _cvr = Math.min(cp.r, cp.type === 'boss' ? 23 : (cp.type === 'dogking' ? 21 : 16.5));
+      ctx.scale(_cflip * (_cvr / cp.r), _cvr / cp.r);
+      if (_cup) ctx.rotate(-Math.PI / 2); else ctx.scale(1, 0.84);
+      ctx.rotate(p * 0.85); // 死亡翻倒
       ctx.scale(1 + p * 0.12, 1 - p * 0.3);
       if (cp.type === 'brute') this._drawBrute(ctx, cp, true);
       else if (cp.type === 'boss') this._drawBoss(ctx, cp, true);
@@ -2133,24 +2140,30 @@ DL.Combat = {
     for (i = 0; i < _es.length; i++) {
       var e = _es[i];
       var r = e.r;
+      // v24.1 体型封顶：普通怪视觉半径≤16.5，仅精英（尸犬王21/诡将23）可大，不衬建筑像玩具
+      var vR = Math.min(r, e.type === 'boss' ? 23 : (e.type === 'dogking' ? 21 : 16.5)) * (r <= 15 ? 0.94 : 1);
+      var vScale = vR / r;
+      var upType = ['brute','boss','bride','monkey','mist','splitter'].indexOf(e.type) >= 0;
+      // 屏幕朝向只决定左右翻转（等距投影 x 分量），永不旋转躺倒
+      var flip = (Math.cos(e.angle || 0) - Math.sin(e.angle || 0)) < 0 ? -1 : 1;
+      e._up = upType; e._flip = flip;
       var bob = Math.sin(e.bob) * 1.5;
+      // 深色接触影（水平椭圆贴脚底，不随朝向斜）
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      var shRx = r * (e.type === 'boss' ? 1.95 : (e.type === 'runner' ? 1.5 : 1.14));
-      var shRy = r * (e.type === 'bonewing' ? 1.55 : (e.type === 'boss' ? 0.95 : 0.5));
-      ctx.beginPath(); ctx.ellipse(e.x + 3, e.y + r * 0.62, shRx, shRy, e.angle, 0, Math.PI * 2); ctx.fill();
-      // 脚下黑雾
-      ctx.fillStyle = 'rgba(10,14,22,0.4)';
-      ctx.beginPath(); ctx.ellipse(e.x, e.y + r * 0.62, r * 1.35, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      var shRx = vR * (upType ? 1.05 : 1.55);
+      ctx.beginPath(); ctx.ellipse(e.x + 2, e.y + vR * 0.98, shRx, shRx * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,22,0.35)';
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + vR * 0.98, shRx * 1.18, shRx * 0.36, 0, 0, Math.PI * 2); ctx.fill();
       var eyeRgb = e.type === 'brute' ? '255,90,60' : '255,60,45'; // v24 红眼统一
       var glowA = e.type === 'boss' ? 0.34 : (e.type === 'dogking' ? 0.3 :
         (e.type === 'brute' ? 0.26 : (e.type === 'mist' ? 0.2 : 0.16)));
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      var eg = ctx.createRadialGradient(e.x, e.y - r * 0.25, 0, e.x, e.y - r * 0.25, r * 1.7);
+      var eg = ctx.createRadialGradient(e.x, e.y - vR * 0.4, 0, e.x, e.y - vR * 0.4, vR * 1.7);
       eg.addColorStop(0, 'rgba(' + eyeRgb + ',' + glowA + ')');
       eg.addColorStop(1, 'rgba(' + eyeRgb + ',0)');
       ctx.fillStyle = eg;
-      ctx.fillRect(e.x - r * 2, e.y - r * 2, r * 4, r * 4);
+      ctx.fillRect(e.x - vR * 2, e.y - vR * 2, vR * 4, vR * 4);
       ctx.restore();
 
       ctx.save();
@@ -2158,8 +2171,11 @@ DL.Combat = {
       var recoil = e.hit > 0 ? -e.hit * 26 : 0; // 受击后仰
       ctx.translate(e.x + Math.cos(e.angle) * (lungeOff + recoil),
         e.y + bob + Math.sin(e.angle) * (lungeOff + recoil)); DL.Iso.upright(ctx);
-      ctx.rotate(DL.Iso.angle(e.angle) + (e.hit > 0 ? Math.sin(e.hit * 40) * 0.06 : 0)
-        + (DL.Paper ? DL.Paper.sway(state.time, (e.seed || e.x * 0.01), 0.02) : 0)); // v24 纸片摇摆
+      // v24.1 立牌直立朝镜头：人形固定 -90° 头朝上、四足横向侧影；只翻转+微摇摆，绝不随移动方向转躺
+      ctx.scale(flip * vScale, vScale);
+      if (upType) ctx.rotate(-Math.PI / 2); else ctx.scale(1, 0.84);
+      ctx.rotate((e.hit > 0 ? Math.sin(e.hit * 40) * 0.05 : 0)
+        + (DL.Paper ? DL.Paper.sway(state.time, (e.seed || e.x * 0.01), 0.018) : 0)); // 纸片摇摆
       var _br = 1 + Math.sin(state.time * 3.4 + (e.seed || 0) * 3) * 0.015; ctx.scale(_br, 1 / _br); // 纸片呼吸
       if (e.hit > 0) ctx.scale(1 - e.hit * 0.55, 1 + e.hit * 0.4); // 受击挤压
       if (e.type === 'brute') this._drawBrute(ctx, e, false);
@@ -2191,11 +2207,15 @@ DL.Combat = {
 
       /* v22 去掉淡蓝贴纸圈，体积靠侧壁挤出+接触影 */
       if (e.hp < e.maxHp || e.type === 'brute' || e.type === 'boss' || e.type === 'dogking') {
-        var bw = e.type === 'boss' ? 80 : (e.type === 'dogking' ? 72 : (e.type === 'brute' ? 56 : (r + 5) * 2));
-        DL.drawBar(ctx, e.x - bw / 2, e.y - r - 18, bw, (e.type === 'boss' || e.type === 'dogking') ? 5 : 3.5,
+        // v24.1 名牌/血条水平置头顶（Iso.anchor 还原直立，不再斜穿身体），宽度贴合封顶体型
+        var bw = e.type === 'boss' ? 58 : (e.type === 'dogking' ? 52 : (e.type === 'brute' ? 42 : Math.max(24, vR * 2)));
+        var barY = e.y - vR * (upType ? 2.5 : 1.65) - 12;
+        ctx.save(); DL.Iso.anchor(ctx, e.x, barY);
+        DL.drawBar(ctx, e.x - bw / 2, barY, bw, (e.type === 'boss' || e.type === 'dogking') ? 4.5 : 3.5,
           e.hp / e.maxHp, '#e0604a',
           (e.type === 'brute' || e.type === 'boss' || e.type === 'dogking')
             ? e.name + ' ' + Math.max(0, Math.ceil(e.hp)) + '/' + e.maxHp : null);
+        ctx.restore();
       }
     }
   }

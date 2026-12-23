@@ -611,9 +611,9 @@
         }
       }
       // 血条（沿用旧位置，保持可读性）
-      if (b.maxHp) {
-        DL.drawBar(ctx, ox - 16, oy - 30, 32, 3.5, b.hp / b.maxHp, '#a8c686',
-          b.hp < b.maxHp ? Math.ceil(b.hp) + '/' + b.maxHp : null);
+      if (b.maxHp && b.hp < b.maxHp) {
+        DL.drawBar(ctx, ox - 13, oy - 30, 26, 3, b.hp / b.maxHp, '#a8c686',
+          Math.ceil(b.hp) + '/' + b.maxHp); // v24.1 血条缩窄贴合、满血不显
       }
       return true;
     }

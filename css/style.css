@@ -3010,3 +3010,51 @@ button{border:2.5px solid #171008!important;box-shadow:2px 3px 0 rgba(0,0,0,.6)}
 .codex-detail{background:rgba(255,248,228,.45)!important;border:2px solid #17110b!important}
 .settings-info{background:rgba(255,248,228,.45)!important;border:2px solid #17110b!important}
 .btn-line,.bp-close,.btn-settings{background:#e6d7b4!important;color:#2a1e12!important}
+
+/* ============================================================
+   v24.1 评审 must-fix：HUD 渐进披露 + 手机横屏缩小无框
+   - 地区小地图默认收小图标，点击展开（再点右上角 × 收起）
+   - 夜战计数下移避开顶部距离文字；面板打开时全景钮让位
+   - 手机横屏 HUD 按桌面比例缩小，资源一行紧凑无框（铁律）
+   ============================================================ */
+#minimap-wrap.mm-collapsed{width:40px!important;height:40px!important;border-radius:10px;opacity:.94}
+#minimap-wrap.mm-collapsed::after{content:'图';position:absolute;right:2px;bottom:1px;font-size:10px;font-weight:700;
+  color:#e4d2ac;text-shadow:0 1px 3px #000;pointer-events:none}
+#minimap-wrap:not(.mm-collapsed)::after{content:'×';position:absolute;top:0;right:5px;font-size:15px;font-weight:700;
+  color:#e4d2ac;text-shadow:0 1px 3px #000;pointer-events:none}
+body:has(#minimap-wrap.mm-collapsed) .btn-codex{right:calc(60px + env(safe-area-inset-right))}
+body.css-landscape:has(#minimap-wrap.mm-collapsed) .btn-codex{right:60px}
+.btn-zoom-reset{top:calc(104px + env(safe-area-inset-top))}
+body.css-landscape .btn-zoom-reset{top:104px}
+body:has(#minimap-wrap.mm-collapsed) .btn-zoom-reset{top:calc(56px + env(safe-area-inset-top))}
+body.css-landscape:has(#minimap-wrap.mm-collapsed) .btn-zoom-reset{top:56px}
+/* 面板打开：全景钮一并让位，不压面板 */
+body:has(#base-panel:not(.hidden)) .btn-zoom-reset,
+body:has(#build-list:not(.hidden)) .btn-zoom-reset,
+body:has(#build-panel:not(.hidden)) .btn-zoom-reset{visibility:hidden}
+/* 夜战计数下移，避开顶部中央距离文字 */
+.night-count{top:calc(58px + env(safe-area-inset-top))}
+/* 手机横屏：HUD 缩小、无框、资源一行紧凑 */
+@media (orientation:landscape) and (max-height:520px){
+  .hud-clock{width:38px!important;height:38px!important}
+  .clock-cluster{margin-left:2px}
+  .day-box{background:none!important;border:none!important;padding:0 2px;font-size:10.5px}
+  .day-box b{font-size:14px!important}
+  .hud-right{left:calc(88px + env(safe-area-inset-left));top:calc(6px + env(safe-area-inset-top));gap:2px!important}
+  .res-bar{gap:4px!important}
+  .res-chip{width:34px!important;flex:0 0 34px!important;gap:2px!important}
+  .res-ico,.res-svg,.res-crystal{width:11px!important;height:11px!important}
+  .res-chip b{font-size:11px!important}
+  .core-bars{width:136px!important}
+  .core-lab{font-size:9.5px}
+  .core-row .core-bar{height:4px!important}
+  .btn-codex{width:34px;height:34px;top:calc(6px + env(safe-area-inset-top))}
+  #minimap-wrap{top:calc(6px + env(safe-area-inset-top))}
+  #minimap-wrap.mm-collapsed{width:36px!important;height:36px!important}
+  body:has(#minimap-wrap.mm-collapsed) .btn-codex{right:calc(54px + env(safe-area-inset-right))}
+  .btn-zoom-reset{top:calc(100px + env(safe-area-inset-top));padding:5px 10px;font-size:11px}
+  body:has(#minimap-wrap.mm-collapsed) .btn-zoom-reset{top:calc(50px + env(safe-area-inset-top))}
+  .night-count{top:calc(50px + env(safe-area-inset-top));font-size:12px;padding:4px 11px}
+  .btn-build-open{height:40px;padding:0 13px;font-size:12.5px}
+  .btn-base{width:44px;height:44px}
+}

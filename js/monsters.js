@@ -1,7 +1,7 @@
 /* 《大领主》诡物 v24 —— 纸片立牌风（饥荒式剪纸，保留诡异感）
    粗黑手绘描边（线宽放大）/ 平面色块 / 干墨排线 / 红眼 / 烛火暖边
    以黑为骨，赤为魂。全部 11 种诡物逐个重绘，剪影可辨。
-   坐标系：面朝 +x（draw 已 rotate 到 e.angle），r = e.r。 */
+   坐标系：面朝 +x（v24.1 draw 立牌直立：人形固定转头朝上、四足横向，只左右翻转），r = e.r。 */
 (function () {
   'use strict';
   if (!window.DL || !DL.Combat) return;
@@ -481,9 +481,9 @@
       t.globalCompositeOperation = 'source-in';
       t.fillStyle = '#33241a'; t.fillRect(0, 0, _tc.width, _tc.height);
       t.globalCompositeOperation = 'source-over';
-      var hgt = r * (HEIGHT[e.type] || 0.4) * 1.35 * (dead ? 0.35 : 1);
-      var ang = e.angle || 0;
-      var dx = Math.sin(ang), dy = Math.cos(ang); // 屏幕向下在本地坐标的方向
+      var hgt = r * (HEIGHT[e.type] || 0.4) * 1.35 * (dead ? 0.35 : 1) * (e._up ? 0.45 : 1);
+      // v24.1 立牌本地坐标：屏幕向下 = 人形本地 -x / 四足本地 +y（不再用朝向角，防转躺）
+      var dx = e._up ? -1 : 0, dy = e._up ? 0 : 1;
       var lift = hgt * 0.85;
       ctx.save();
       // 侧壁：从地面层逐层叠到顶面下缘，越靠下越暗
@@ -500,9 +500,11 @@
       var C = DL.CONFIG || {};
       var fx = (C.CORE_X || 0) - (e.x || 0), fy = (C.CORE_Y || 0) - (e.y || 0);
       var fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
-      // 屏幕方向转本地
-      var ca = Math.cos(-ang), sa = Math.sin(-ang);
-      var lx = fx * ca - fy * sa, ly = fx * sa + fy * ca;
+      // 世界方向→屏幕方向（等距投影）→立牌本地方向
+      var sx = (fx - fy) * Math.SQRT1_2, sy = (fx + fy) * Math.SQRT1_2 / 2;
+      var sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl;
+      var flip = e._flip || 1;
+      var lx = e._up ? -sy : flip * sx, ly = e._up ? flip * sx : sy;
       t.clearRect(0, 0, _tc.width, _tc.height);
       t.globalCompositeOperation = 'source-over';
       t.drawImage(_oc, 0, 0, S, S, 0, 0, S, S);

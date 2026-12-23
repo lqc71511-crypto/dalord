@@ -1,11 +1,11 @@
-// v24.0 纸片立牌视觉：版本统一 + Paper 绘制层 + 关键绘制接入 + 铁律不回退
+// v24.1 纸片立牌视觉：版本统一 + Paper 绘制层 + 关键绘制接入 + 铁律不回退
 const fs = require('fs'), assert = require('assert');
 const html = fs.readFileSync('index.html', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert.ok(sw.includes("VERSION = '24.0'"), 'sw VERSION 应为 24.0');
-assert.ok(html.includes('v24.0'), 'index 版本标应为 v24.0');
-assert.ok((html.match(/\?v=24\.0/g) || []).length >= 20, '脚本查询串应全 24.0');
-assert.ok(html.includes('js/paper.js?v=24.0'), '应加载 paper.js');
+assert.ok(sw.includes("VERSION = '24.1'"), 'sw VERSION 应为 24.1');
+assert.ok(html.includes('v24.1'), 'index 版本标应为 v24.1');
+assert.ok((html.match(/\?v=24\.1/g) || []).length >= 20, '脚本查询串应全 24.1');
+assert.ok(html.includes('js/paper.js?v=24.1'), '应加载 paper.js');
 assert.ok(sw.includes("'./js/paper.js'"), 'sw 应预缓存 paper.js');
 
 // Paper 绘制层 API
@@ -42,4 +42,4 @@ assert.ok(css.includes('v24 纸片立牌 UI'), '面板应羊皮纸化');
 assert.ok(css.includes('.core-bars{width:164px!important}'), '资源区宽度铁律 164px 不变');
 assert.ok(css.includes('.weather-mini,.weather-chip{display:none!important}'), '天气保持删除');
 assert.ok(!html.includes('btn-night') && !html.includes('入夜按钮'), '不得有入夜按钮');
-console.log('check_v240 ok | 纸片立牌/版本24.0/Paper层/铁律');
+console.log('check_v240 ok | 纸片立牌/版本24.1/Paper层/铁律');

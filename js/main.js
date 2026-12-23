@@ -169,6 +169,10 @@ DL.Game = {
     if (mmWrap && mm) mmWrap.addEventListener('click', function (ev) {
       if (!self.state || self.state.view === '3d') return;
       DL.UI.unlockAudio();
+      // v24.1 渐进披露：默认收小图标，点开地区图；展开时点右上角 × 收起，其余区域点击跳镜头
+      if (mmWrap.classList.contains('mm-collapsed')) { mmWrap.classList.remove('mm-collapsed'); DL.Audio.click(); return; }
+      var wr = mmWrap.getBoundingClientRect();
+      if (ev.clientX > wr.right - 28 && ev.clientY < wr.top + 28) { mmWrap.classList.add('mm-collapsed'); DL.Audio.click(); return; }
       var rect = mm.getBoundingClientRect();
       var fx = (ev.clientX - rect.left) / rect.width;
       var fy = (ev.clientY - rect.top) / rect.height;
