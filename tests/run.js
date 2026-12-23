@@ -597,6 +597,7 @@ try {
   var site = G.state.sites[0];
   var scrapBefore = G.state.scrap, woodBefore = G.state.wood, stoneBefore = G.state.stone;
   G._exploreSite(G.state, site);
+  if (G.state.eventOpen) els['event-opt1'].onclick(); // v27 探索结果弹窗点「收下」关闭
   assert.ok(site.done, 'v7 探索后站点应标记完成');
   assert.ok(G.state.explored >= 1, 'v7 探索计数应增加');
   assert.ok(G.state.scrap > scrapBefore || G.state.wood > woodBefore || G.state.stone > stoneBefore,
@@ -783,7 +784,7 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v26.2'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v27.0'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');

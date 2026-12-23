@@ -167,9 +167,8 @@ DL.drawBar = function (ctx, x, y, w, h, ratio, color, label) {
   }
 };
 
-// 绘制玩家：林夜（22岁，黑金挑染碎发 + 耳环 + 破损深色斗篷暗红破边
-// + 皮甲束带 + 火把）。3/4 俯视小人，朝向随移动方向，走路摆臂摆腿、
-// 斗篷飘动；夜里火把光锥照亮前方。
+// 绘制玩家：林夜（22岁，黑金挑染碎发 + 耳环鼻钉 + 简洁皮甲布衣，无披风
+// + 火把）。v27 AI精灵优先，代码小人fallback同为无披风；夜里火把光锥照亮前方。
 DL.drawPlayer = function (ctx, p, state) {
   var t = state ? state.time : 0;
   var moving = p.state === 'walk'; // 单一事实源 player.state
@@ -199,7 +198,7 @@ DL.drawPlayer = function (ctx, p, state) {
     ctx.restore();
   }
 
-  // v26.2 林夜 AI 精灵（Evan 脸模参考、与诡物同画风）：直立 billboard，翻转+走路浮动+纸片摇摆
+  // v27.0 林夜 AI 精灵（去披风简洁皮甲，Evan 脸模参考、与诡物同画风）：直立 billboard，翻转+走路浮动+纸片摇摆
   if (DL.HeroSprite) {
     if (!DL._heroImg) { DL._heroImg = new Image(); DL._heroImg.onload = function () { DL._heroReady = 1; }; DL._heroImg.src = DL.HeroSprite; }
     if (DL._heroReady) {
@@ -220,31 +219,7 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.rotate(DL.Paper ? DL.Paper.sway(t, 1, moving ? 0.01 : 0.024) : 0); // v24 纸片呼吸摇摆
   ctx.scale(flip * 1.8, 1.8); // 纸片小人：头略大
 
-  // ---- 斗篷：身后飘动，破损下摆锯齿 + 暗红破边 ----
-  var flutter = Math.sin(t * (moving ? 9 : 3.4)) * 2.2;
-  ctx.fillStyle = '#22181d';
-  ctx.beginPath();
-  ctx.moveTo(-3, -13);
-  ctx.quadraticCurveTo(-15, -8 + flutter * 0.4, -16 - (moving ? 4 : 0), 4 + flutter);
-  ctx.lineTo(-12, 6); ctx.lineTo(-13.5, 11); ctx.lineTo(-8, 9);
-  ctx.lineTo(-9, 14); ctx.lineTo(-4, 10); ctx.lineTo(-2, 13);
-  ctx.quadraticCurveTo(1, 4, 0, -6);
-  ctx.closePath(); ctx.fill();
-  if (DL.Paper) { DL.Paper.ink(ctx, 2.2); ctx.stroke(); DL.Paper.hatch(ctx, -13, -2, 7, 10, 4, 'rgba(0,0,0,0.55)', 1.4); }
-  ctx.strokeStyle = 'rgba(165,48,42,0.9)'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-16 - (moving ? 4 : 0), 4 + flutter);
-  ctx.lineTo(-12, 6); ctx.lineTo(-13.5, 11); ctx.lineTo(-8, 9);
-  ctx.lineTo(-9, 14); ctx.lineTo(-4, 10);
-  ctx.stroke();
-  // 斗篷内衬暗红
-  ctx.fillStyle = 'rgba(110,32,32,0.55)';
-  ctx.beginPath();
-  ctx.moveTo(-4, -8);
-  ctx.quadraticCurveTo(-11, -2, -11, 7);
-  ctx.lineTo(-6, 6); ctx.quadraticCurveTo(-4, 0, -3, -5);
-  ctx.closePath(); ctx.fill();
-
+  // v27 fallback 无披风：简洁布衣皮甲（与AI精灵同设定）
   // ---- 腿与靴（走路交替） ----
   ctx.strokeStyle = '#2c2118'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
   ctx.beginPath();

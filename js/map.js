@@ -259,23 +259,47 @@ DL.Map = {
     ctx.beginPath(); ctx.arc(p.x * sx, p.y * sy, 2.6, 0, Math.PI * 2); ctx.fill();
   },
 
-  // 随机地貌装饰（同世界种子固定：枯树/巨石/残垣/兽骨/雪丘，罩外散布）
+  // 随机地貌装饰（v27 瘦身成簇：不可采集的枯树/石/残垣/兽骨/雪丘
+  // 不再满地图散布，改为三三两两成簇、簇间留大片空地，营地核心区外推；
+  // 可采集资源点 spawnResources 不受影响）
   genDecor: function (state) {
     if (state.decor && state.decorSeed === state.worldSeed) return;
     var C = DL.CONFIG;
     var rng = DL.makeRng((state.worldSeed || 1) ^ 0x5f3759df);
-    var kinds = ['deadtree', 'rock', 'ruin', 'bones', 'drift', 'deadtree', 'rock'];
+    // 每簇一个主题 + 陪衬，簇内 2-3 件贴近摆放
+    var themes = [
+      ['deadtree', 'deadtree', 'bones'], ['rock', 'rock', 'drift'],
+      ['deadtree', 'rock'], ['bones', 'rock', 'drift'],
+      ['ruin', 'rock'], ['deadtree', 'drift', 'rock'], ['rock', 'bones']
+    ];
     state.decor = [];
-    // v8 大地图：装饰从 34 增到 130，散布半径扩到 1900，荒原不再空旷
-    var decorN = 130, decorMax = (C.RESOURCE_MAX_D || 1950) * 0.98;
-    for (var i = 0; i < decorN; i++) {
-      var a = rng() * Math.PI * 2;
-      var d = 330 + rng() * (decorMax - 330);
-      var x = C.CORE_X + Math.cos(a) * d;
-      var y = C.CORE_Y + Math.sin(a) * d * 0.72;
-      if (x < 680 || x > 4200 || y < 360 || y > 1620) continue;
-      state.decor.push({ kind: kinds[Math.floor(rng() * kinds.length)],
-        x: x, y: y, s: 0.75 + rng() * 0.9, rot: rng() * Math.PI * 2, seed: rng() * 10 });
+    var centers = [], decorMax = (C.RESOURCE_MAX_D || 1950) * 0.98;
+    var clusterN = 15; // v26 为 130 件散布，v27 约 15 簇共 32-40 件
+    for (var ci = 0; ci < clusterN; ci++) {
+      var cx = 0, cy = 0, ok = false;
+      for (var tries = 0; tries < 40 && !ok; tries++) {
+        var a = rng() * Math.PI * 2;
+        var d = 470 + rng() * (decorMax - 470); // 核心区更干净：内圈 330→470
+        cx = C.CORE_X + Math.cos(a) * d;
+        cy = C.CORE_Y + Math.sin(a) * d * 0.72;
+        if (cx < 720 || cx > 4160 || cy < 400 || cy > 1580) continue;
+        ok = true;
+        for (var k = 0; k < centers.length; k++) {
+          var dx = cx - centers[k][0], dy = cy - centers[k][1];
+          if (dx * dx + dy * dy < 300 * 300) { ok = false; break; } // 簇间大片空地
+        }
+      }
+      if (!ok) continue;
+      centers.push([cx, cy]);
+      var theme = themes[Math.floor(rng() * themes.length)];
+      var n = 2 + Math.floor(rng() * 2); // 每簇 2-3 件
+      for (var i = 0; i < n; i++) {
+        var oa = rng() * Math.PI * 2, od = i === 0 ? 0 : 26 + rng() * 44;
+        state.decor.push({ kind: theme[i % theme.length],
+          x: cx + Math.cos(oa) * od, y: cy + Math.sin(oa) * od * 0.72,
+          s: 0.75 + rng() * 0.85, rot: rng() * Math.PI * 2, seed: rng() * 10,
+          cluster: ci });
+      }
     }
     state.decorSeed = state.worldSeed;
   },
@@ -634,7 +658,7 @@ DL.Map = {
     ctx.fillStyle = 'rgba(104,102,98,' + (0.72 * dim + nb * 0.1) + ')';
     ctx.beginPath();
     var stonePts = [];
-    for (i = 0; i < 30; i++) {
+    for (i = 0; i < 30; i += 2) { // v27 路边石减半
       var stx = 26 + i * 53 + seed(i * 7 + 911) * 30;
       var side = seed(i * 7 + 912) < 0.5 ? -1 : 1;
       var sty = roadY(stx) + side * (21 + seed(i * 7 + 913) * 6);
@@ -748,9 +772,9 @@ DL.Map = {
     var shardPts = [];
     ctx.fillStyle = 'rgba(96,90,82,' + (0.78 * dim + nb * 0.08) + ')';
     ctx.beginPath();
-    for (i = 0; i < 26; i++) {
-      var shx = 1128 + seed(i * 29 + 931) * 438;
-      var shy = 88 + seed(i * 31 + 932) * 248;
+    for (i = 0; i < 12; i++) { // v27 岩片 26→12 成簇感
+      var shx = 1128 + (i % 3) * 150 + seed(i * 29 + 931) * 90;
+      var shy = 110 + Math.floor(i / 3) * 56 + seed(i * 31 + 932) * 36;
       if (!outside(shx, shy, 30)) continue;
       var shw = 9 + seed(i * 37 + 933) * 15, shh = shw * (0.34 + seed(i * 41 + 934) * 0.2);
       var shp = [[shx - shw, shy + shh * 0.4], [shx - shw * 0.4, shy - shh],
@@ -771,14 +795,16 @@ DL.Map = {
     ctx.stroke();
 
     // ---- 西北朔风松林：成排雪松剪影（扁平深绿、无辉光，不冒充可采集松）----
-    var pineRows = [[116, 0.7], [166, 0.84], [220, 0.96], [278, 1.08]];
+    // v27 松林瘦身：不再成排满铺，三三两两成簇（3 簇共约 11 棵），簇间留空
     var pines = [];
-    for (i = 0; i < pineRows.length; i++) {
-      for (j = 0; j < 8; j++) {
-        var pnx = 52 + j * 60 + (i % 2) * 28 + (seed(i * 43 + j * 7 + 941) - 0.5) * 26;
-        var pny = pineRows[i][0] + (seed(i * 47 + j * 11 + 942) - 0.5) * 20;
-        if (pnx > 512 || !outside(pnx, pny, 36)) continue;
-        pines.push([pnx, pny, pineRows[i][1] * (0.85 + seed(i * 53 + j + 943) * 0.35)]);
+    var pineClusters = [[150, 170], [330, 250], [190, 320]];
+    for (i = 0; i < pineClusters.length; i++) {
+      var pn = 3 + (i % 2);
+      for (j = 0; j < pn; j++) {
+        var pnx = pineClusters[i][0] + (seed(i * 43 + j * 7 + 941) - 0.5) * 110;
+        var pny = pineClusters[i][1] + (seed(i * 47 + j * 11 + 942) - 0.5) * 56;
+        if (!outside(pnx, pny, 36)) continue;
+        pines.push([pnx, pny, 0.78 + seed(i * 53 + j + 943) * 0.4]);
       }
     }
     ctx.fillStyle = 'rgba(10,18,14,' + (0.30 * dim) + ')';
@@ -855,7 +881,7 @@ DL.Map = {
     // 瓦砾（墙内外散布的小碎块，成批一填）
     ctx.fillStyle = 'rgba(110,100,88,' + (0.74 * dim + nb * 0.08) + ')';
     ctx.beginPath();
-    for (i = 0; i < 34; i++) {
+    for (i = 0; i < 14; i++) { // v27 瓦砾 34→14
       var rbx = -168 + seed(i * 59 + 951) * 336;
       var rby = -92 + seed(i * 61 + 952) * 196;
       var rbw = 3 + seed(i * 67 + 953) * 6.5;
@@ -943,19 +969,20 @@ DL.Map = {
     x.stroke();
     // —— 江北荒原：裂纹/沙丘弧/干河床/岩丘投影 ——
     x.strokeStyle = 'rgba(34,26,16,0.4)'; x.lineWidth = 1.6;
-    for (i = 0; i < 260; i++) {
+    for (i = 0; i < 110; i++) { // v27 裂纹降密
       var kx = rr(600, 4250), ky = rr(330, 1640), ka = rr(0, 6.28);
       x.beginPath(); x.moveTo(kx, ky);
       for (var j = 0; j < 4; j++) { ka += rr(-0.8, 0.8); kx += Math.cos(ka) * rr(18, 46); ky += Math.sin(ka) * rr(10, 26); x.lineTo(kx, ky); }
       x.stroke();
     }
     x.strokeStyle = 'rgba(168,138,88,0.35)'; x.lineWidth = 3;
-    for (i = 0; i < 42; i++) { x.beginPath(); x.arc(rr(650, 4200), rr(360, 1620), rr(30, 95), rr(0, 3), rr(3.4, 5.6)); x.stroke(); }
+    for (i = 0; i < 20; i++) { x.beginPath(); x.arc(rr(650, 4200), rr(360, 1620), rr(30, 95), rr(0, 3), rr(3.4, 5.6)); x.stroke(); }
     x.strokeStyle = 'rgba(96,84,64,0.55)'; x.lineWidth = 15; x.lineCap = 'round';
     [[900, 420, 1500, 900, 1250, 1640], [3300, 380, 3050, 950, 3500, 1640]].forEach(function (p) {
       x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[2], p[3], p[4], p[5]); x.stroke();
     });
-    for (i = 0; i < 120; i++) { // 岩丘：东南投影+西北受光，高度感
+    for (i = 0; i < 52; i++) { // v27 岩丘降密
+      // 岩丘：东南投影+西北受光，高度感
       var hx = rr(640, 4240), hy = rr(350, 1630), hr = rr(16, 52);
       ell(hx + hr * 0.35, hy + hr * 0.3, hr*0.7, hr * 0.38, 'rgba(20,16,12,0.22)');
       ell(hx, hy, hr*0.7, hr * 0.4, 'rgba(104,92,74,0.35)');
@@ -1626,6 +1653,22 @@ DL.Map = {
   },
 
 
+  // v27 NPC AI精灵 billboard：直立+翻转+纸片摇摆；未加载/无精灵返回 false 走代码 fallback
+  _npcImgs: {},
+  _drawNpcSprite: function (ctx, key, x, feetY, h, flip, t, seed) {
+    if (!DL.NpcSprites || !DL.NpcSprites[key] || typeof Image === 'undefined') return false;
+    var img = this._npcImgs[key];
+    if (!img) { img = new Image(); this._npcImgs[key] = img; img.src = DL.NpcSprites[key]; }
+    if (!img.complete || !img.naturalWidth) return false;
+    var w = h * img.naturalWidth / img.naturalHeight;
+    ctx.save(); ctx.translate(x, feetY); DL.Iso.upright(ctx);
+    ctx.rotate(DL.Paper ? DL.Paper.sway(t || 0, seed || 1, 0.018) : 0);
+    ctx.scale(flip || 1, 1);
+    ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore();
+    return true;
+  },
+
   // 营地场景层（v3 俯视丰富度）：木屋/帐篷/水井/推车/柴堆/灯笼/旗帜/流民小人
   // 位置在槽位环(102)与篱笆(154)之间、槽位夹角处，不挡建造与战斗
   drawCamp: function (ctx, state) {
@@ -1818,6 +1861,13 @@ DL.Map = {
       // 三类剪影（2D 不显示名字，靠体型辨认）：瘦窄匠人 / 矮小孩童 / 披肩守夜人
       var arch = (v % 3 === 2) ? 'child' : (v % 3 === 0 ? 'watch' : 'artisan');
       shadow(x, y + 5, arch === 'child' ? 7.5 : (arch === 'watch' ? 11 : 8.6), 3.4);
+      // v27 流民AI精灵：按 variant 固定分配变体（不闪烁），婆婆/老翁/孩童/女猎户/农夫轮换
+      var npcKeys = ['granny', 'elder', 'child', 'huntress', 'farmer', 'huntress', 'granny', 'elder'];
+      var npcKey = npcKeys[v % npcKeys.length];
+      var npcH = npcKey === 'child' ? 44 : (seated ? 58 : 64);
+      var npcBob = seated ? Math.sin(t * 1.6 + v * 1.3) * 0.8 : Math.abs(Math.sin(t * 5 + v * 2)) * -1.4;
+      if (DL.Map._drawNpcSprite(ctx, npcKey, x, y + 12 + npcBob, npcH,
+          Math.cos(faceA || 0) < -0.2 ? -1 : 1, t, v * 1.7)) return;
       ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, v * 1.7, seated ? 0.012 : 0.02)); // v24 纸片小人摇摆
       var flipP = Math.cos(faceA || 0) < -0.2 ? -1 : 1;
       if (arch === 'artisan') ctx.scale(flipP * 0.84, 1.07);       // 瘦窄高挑
@@ -2151,6 +2201,15 @@ DL.Map = {
     ctx.beginPath(); ctx.ellipse(z.x, z.y + 13, 16, 5.6, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(z.x + 3, z.y + 13, 13, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+    // v27 张西号专属AI精灵（绷带缠头/伤员副手）：养伤坐火边略矮，跟随/守夜站立
+    if (seated) { // 养伤原木垫在脚下
+      ctx.fillStyle = '#4a3018';
+      ctx.beginPath(); ctx.ellipse(z.x, z.y + 12, 17, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(232,240,248,0.5)';
+      ctx.beginPath(); ctx.ellipse(z.x - 6, z.y + 9.5, 8, 2, -0.1, 0, Math.PI * 2); ctx.fill();
+    }
+    if (DL.Map._drawNpcSprite(ctx, 'zhang', z.x, z.y + 14 + bob, seated ? 68 : 76,
+        (z.faceX || 1) < 0 ? -1 : 1, t, 7)) return;
     ctx.save(); ctx.translate(z.x, z.y + bob); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, 7, moving ? 0.008 : 0.018));
     var flip = (z.faceX || 1) < 0 ? -1 : 1;
     ctx.scale(flip * 1.3, 1.3);

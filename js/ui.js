@@ -25,6 +25,7 @@ DL.UI = {
       eventOverlay: id('event-overlay'), eventImg: id('event-img'), eventTag: id('event-tag'),
       eventName: id('event-name'), eventBg: id('event-bg'), eventQuote: id('event-quote'),
       eventPerk: id('event-perk'), eventOpt1: id('event-opt1'), eventOpt2: id('event-opt2'),
+      eventBanner: id('event-banner'), modalBanner: id('modal-banner'),
       cinematic: id('cinematic'), cineImg: id('cine-img'), cineName: id('cine-name'),
       cineText: id('cine-text'), cineAfter: id('cine-after'),
       modalOverlay: id('modal-overlay'), modalKicker: id('modal-kicker'),
@@ -631,16 +632,40 @@ DL.UI = {
   },
 
   // ---------- 角色事件弹窗 ----------
+  // v27 事件背景横幅：按 info.banner 选AI生成图，顶部横幅不遮文字；无图则隐藏
+  _setBanner: function (el, key) {
+    if (!el) return;
+    var src = key && DL.EventBgs ? DL.EventBgs[key] : null;
+    if (src) { el.style.backgroundImage = 'url(' + src + ')'; el.style.display = ''; }
+    else { el.style.backgroundImage = ''; el.style.display = 'none'; }
+  },
   showEvent: function (info, tagText, perkText, options) {
     var e = this.els;
-    e.eventImg.src = info.img;
+    this._setBanner(e.eventBanner, info.banner);
+    e.eventImg.src = info.img || '';
+    if (e.eventImg.parentNode && e.eventImg.parentNode.style) {
+      e.eventImg.parentNode.style.display = info.img ? '' : 'none'; // 无立绘不留空框/破图
+    }
     e.eventTag.textContent = tagText;
     e.eventName.textContent = info.name + ' · ' + info.role;
     e.eventBg.textContent = info.bg;
     e.eventQuote.textContent = info.quote;
     e.eventPerk.textContent = perkText || '';
     var btns = [e.eventOpt1, e.eventOpt2];
-    for (var i = 0; i < 2; i++) {
+    // v27 选项超过2个（如拍卖会三件拍品+只看不拍）动态补按钮，不再截断
+    var optBox = e.eventOpt1 && e.eventOpt1.parentNode;
+    if (optBox && optBox.querySelectorAll) {
+      var olds = optBox.querySelectorAll('[data-opt-extra]');
+      for (var oi = 0; oi < olds.length; oi++) olds[oi].remove();
+    }
+    if (options.length > 2 && optBox && optBox.appendChild && typeof document !== 'undefined') {
+      for (var xi = 2; xi < options.length; xi++) {
+        var xb = document.createElement('button');
+        xb.className = 'opt-btn'; xb.setAttribute('data-opt-extra', '1');
+        optBox.appendChild(xb); btns.push(xb);
+      }
+    }
+    for (var i = 0; i < btns.length; i++) {
       (function (btn, opt) {
         if (!opt) { btn.style.display = 'none'; return; }
         btn.style.display = '';
@@ -683,6 +708,7 @@ DL.UI = {
   // ---------- 通用弹窗（游戏结束 / 通关 / 手册） ----------
   showModal: function (cfg) {
     var e = this.els;
+    this._setBanner(e.modalBanner, cfg.banner);
     e.modalKicker.textContent = cfg.kicker || '';
     e.modalTitle.textContent = cfg.title || '';
     e.modalDesc.textContent = cfg.desc || '';

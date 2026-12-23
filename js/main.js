@@ -1625,6 +1625,7 @@ DL.Game = {
     this.maybeSpawnVisitor();
     this.maybeShowEvent();
     this.maybeShowBlessing();
+    if (!s.eventOpen && s.dawnEvent && s.dawnEvent._fresh) this.showDawnEvent();
     this._updateChapter();   // v7 章节：survive7 等按天数推进
     this.saveGame(true);   // 天亮自动存档（含黎明事件奖励与访客）
   },
@@ -1650,7 +1651,7 @@ DL.Game = {
     this.recordBest(s.day);
     var self = this;
     DL.UI.showModal({
-      bg: 'gameover',
+      bg: 'gameover', banner: 'danger',
       kicker: '永夜吞没了诡火',
       title: '诡火熄灭',
       desc: '你撑到了第 ' + s.day + ' 夜。火灭了，但荒原上还会有人重新点火。',
@@ -1668,7 +1669,7 @@ DL.Game = {
     var s = this.state, C = DL.CONFIG, self = this;
     DL.Audio.victory();
     DL.UI.showModal({
-      kicker: '第一章 · 朔风荒原 · 通关',
+      banner: 'dawn', kicker: '第一章 · 朔风荒原 · 通关',
       title: '巨城之路，为你而开',
       desc: '你守住了第 ' + C.VICTORY_DAY + ' 夜。荒原营地亮起的火，被更远的地方看见了，流民正成队赶来。第二章「立城」还在路上——但永夜没有尽头，你可以继续守下去。',
       stats: [
@@ -1694,32 +1695,47 @@ DL.Game = {
     if (roll < 0.16) {
       var w = 12 + Math.floor(rng() * 14), st = 8 + Math.floor(rng() * 10);
       s.wood += w; s.stone += st;
-      ev = { title: '流民馈赠', text: '夜里被火光护住的旅人留下了木' + w + ' 石' + st };
+      ev = { banner: 'dawn', title: '流民馈赠', text: '夜里被火光护住的旅人留下了木' + w + ' 石' + st };
     } else if (roll < 0.32) {
       var sc = 6 + Math.floor(rng() * 8);
       s.stone += sc;
-      ev = { title: '拾荒发现', text: '巡逻队在残垣里挖出石料 +' + sc + '（诡石只靠杀诡）' };
+      ev = { banner: 'explore', title: '拾荒发现', text: '巡逻队在残垣里挖出石料 +' + sc + '（诡石只靠杀诡）' };
     } else if (roll < 0.44) {
       s.dmgBonus = (s.dmgBonus || 0) + 1;
-      ev = { title: '诡石矿脉', text: '营地边露出一条小矿脉，林夜武器淬火，攻击 +1' };
+      ev = { banner: 'explore', title: '诡石矿脉', text: '营地边露出一条小矿脉，林夜武器淬火，攻击 +1' };
     } else if (roll < 0.56) {
       var dmgS = Math.round((s.shieldMax || 340) * 0.12);
       s.shieldHp = Math.max(0, (s.shieldHp || 0) - dmgS);
-      ev = { title: '寒潮裂罩', text: '极寒夜冻裂了庇护罩，护罩 -' + dmgS + '（白天添薪可修）' };
+      ev = { banner: 'danger', title: '寒潮裂罩', text: '极寒夜冻裂了庇护罩，护罩 -' + dmgS + '（白天添薪可修）' };
     } else if (roll < 0.7) {
       var gain = 18 + Math.floor(rng() * 16);
       s.wood += gain;
-      ev = { title: '荒原商队', text: '商队在站里过夜，留下木材 +' + gain + ' 抵宿费' };
+      ev = { banner: 'auction', title: '荒原商队', text: '商队在站里过夜，留下木材 +' + gain + ' 抵宿费' };
     } else if (roll < 0.82) {
       s._extraWalkers = 3;
-      ev = { title: '犬群踪迹', text: '罩外发现成片犬爪印——今夜多 3 只尸犬，提前布防！' };
+      ev = { banner: 'danger', title: '犬群踪迹', text: '罩外发现成片犬爪印——今夜多 3 只尸犬，提前布防！' };
     }
     if (ev) {
+      ev._fresh = true; // v27 黎明事件弹窗（若无招募/拍卖/赐福抢先）
       s.dawnEvent = ev;
       DL.UI.toast(s, '【' + ev.title + '】' + ev.text);
       DL.Map.addFloat(s, DL.CONFIG.CORE_X, DL.CONFIG.CORE_Y - 104, ev.title, '#ffd58a');
     }
     return ev;
+  },
+
+  // v27 黎明随机事件弹窗：背景横幅按事件类型，奖励已在 rollDawnEvent 入账
+  showDawnEvent: function () {
+    var s = this.state, self = this, ev = s.dawnEvent;
+    if (!ev) return;
+    ev._fresh = false; s.eventOpen = true;
+    DL.UI.showEvent(
+      { img: '', banner: ev.banner || 'dawn', name: ev.title, role: '黎明随机事件',
+        bg: ev.text, quote: '「雾亮天明，火还在。」' },
+      '黎明事件', '', [
+        { label: '知道了', sub: '继续布防，迎接下一夜',
+          onClick: function () { DL.Audio.click(); self.closeEvent(); } }
+      ]);
   },
 
   // 伪人访客：有时诡物假扮流民混入营地，有时只是古怪的真流民。
@@ -1761,7 +1777,7 @@ DL.Game = {
       ? '一个自称「' + v.name + '」的流民蹲在火边。张西号压低声音：领主，这人有点不对劲，你仔细看看。'
       : (v.isImpostor ? v.flaw.tell : v.flaw.real);
     DL.UI.showEvent(
-      { img: '', name: v.name, role: '访客 · 真伪难辨', bg: clue,
+      { img: '', banner: 'refugees', name: v.name, role: '访客 · 真伪难辨', bg: clue,
         quote: v.asked === 0 ? '「领主……让我在火边睡一夜吧。」' : '「我、我真的是人啊……」' },
       '伪人疑云', v.asked === 0 ? '先盘问看破绽，再决定驱逐还是收留' : '破绽已露：你怎么判？',
       [
@@ -1836,7 +1852,7 @@ DL.Game = {
     s.blessingPending = false;
     s.eventOpen = true;
     var linye = DL.Assets && DL.Assets.img && DL.Assets.img.linye;
-    var info = { img: linye ? linye.src : '', name: '天道赐福', role: '翠雨天降',
+    var info = { img: linye ? linye.src : '', banner: 'blessing', name: '天道赐福', role: '翠雨天降',
       bg: '雨季终结时的天道异象，巨城镇守江北后触发。', quote: '「万物刍狗，天地同寿」' };
     var unlocked = DL.Base.isBlueprintUnlocked(s, 'cannon');
     DL.UI.showEvent(info, '天道赐福 · 百息内任选其一', '满级建筑可获三选一效果', [
@@ -1893,7 +1909,7 @@ DL.Game = {
         '老站长提醒：「拍卖图卷别上头，诡火升级才是命根子。」'];
       leak = tips[Math.floor(Math.random() * tips.length)];
     }
-    DL.UI.showEvent({ img: '', name: '江北拍卖会', role: '江北主城 · 坊市大拍（自愿参加）',
+    DL.UI.showEvent({ img: '', banner: 'auction', name: '江北拍卖会', role: '江北主城 · 坊市大拍（自愿参加）',
       bg: '江北主城灯火通明，各站站长云集——荒原孤站与主城繁华天壤之别。' + (leak ? ' ' + leak : ''),
       quote: '「诡石开道，价高者得。」' }, '拍卖会 · 三件拍品', '诡石竞价，落槌即得', opts);
     return true;
@@ -1905,6 +1921,7 @@ DL.Game = {
     if (!ev && this.maybeShowAuction()) return; // 招募优先
     if (!ev) return;
     var info = ev.info;
+    info.banner = 'refugees'; // v27 流民投奔横幅
     s.eventOpen = true;
     if (ev.kind === 'recruit') {
       var rLack = [];
@@ -2094,7 +2111,18 @@ DL.Game = {
     if (site.type === 'ruin' || site.type === 'lair') msg += this._grantDrop(s, r, 0.15, 0.20);
     // 章节进度：探索过任意点
     s.explored = (s.explored || 0) + 1;
-    DL.UI.banner(title, msg, tone);
+    // v27 探索/遗箱结果弹窗 + 背景横幅（按站点类型）
+    var bannerKey = { ruin: 'explore', abandoned: 'explore', chest: 'explore',
+      refugees: 'refugees', caravan: 'auction', lair: 'danger', faction: 'danger' }[site.type] || 'explore';
+    s.eventOpen = true;
+    var self = this;
+    DL.UI.showEvent(
+      { img: '', banner: bannerKey, name: title, role: '荒原探索',
+        bg: msg, quote: tone === 'warn' ? '「荒原从不白给。」' : '「火光之外，也有人留过东西。」' },
+      '探索发现', '', [
+        { label: '收下', sub: '继续赶路，天黑前回营',
+          onClick: function () { DL.Audio.click(); self.closeEvent(); } }
+      ]);
     DL.Audio.click();
     this._refreshActionText();
     this._updateChapter();
