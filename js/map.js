@@ -2614,6 +2614,20 @@ DL.Map = {
   // 资源点绘制：世界物件 + 采集进度环
   // v7 绘制荒原探索点：AI 补给营地 sprite + 类型图标 + 未探索脉冲光环
   // v13 探索点各画各的：遗迹残柱/废站冷盆/宝箱铁箍/外寨黑旗/流民帐/诡巢/商队车，不再共用补给营地贴图
+
+  _worldImg:{},
+  drawWorldSprite:function(ctx,key,x,y,w){
+    var src=DL.WorldSprites&&DL.WorldSprites[key]; if(!src||!ctx.drawImage) return false;
+    var img=this._worldImg[key];
+    if(!img){ img=new Image(); img.src=src; this._worldImg[key]=img; }
+    if(!img.naturalWidth) return false;
+    var h=w*img.naturalHeight/img.naturalWidth;
+    ctx.save(); ctx.translate(x,y);
+    ctx.drawImage(img,-w/2,-h+14,w,h); ctx.restore(); return true;
+  },
+  hovered:function(state,x,y,r){
+    var hw=state&&state.hoverWorld; return !!(hw&&Math.hypot(hw.x-x,hw.y-y)<(r||58));
+  },
   drawSites: function (ctx, state) {
     if (!state.sites) return;
     var C = DL.CONFIG, t = state.time || 0;
@@ -2628,7 +2642,8 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(0, 10, 34 + pulse * 6, 13 + pulse * 3, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      if (s.type === 'ruin') { // 残柱+断梁+碎砖
+      if (s.type === 'ruin' && this.drawWorldSprite(ctx,'ruin',0,0,118)) {
+      } else if (s.type === 'ruin') { // 残柱+断梁+碎砖
         ctx.fillStyle = '#8a7d68'; ctx.fillRect(-24, -34, 9, 44); ctx.fillRect(14, -24, 9, 34); DL.Paper.ink(ctx,2.8); ctx.strokeRect(-24,-34,9,44); ctx.strokeRect(14,-24,9,34); DL.Paper.hatch(ctx,-22,-6,6,14,3,'rgba(23,17,11,0.5)',1.8);
         ctx.fillStyle = '#7d7466'; ctx.fillRect(-27, -39, 15, 6); ctx.fillRect(11, -29, 15, 6);
         ctx.save(); ctx.translate(-2, -30); ctx.rotate(0.5); ctx.fillRect(-16, -3, 32, 6); ctx.restore();
@@ -2644,6 +2659,7 @@ DL.Map = {
         ctx.beginPath(); ctx.moveTo(-22, 8); ctx.lineTo(-22, -38); ctx.stroke();
         ctx.fillStyle = 'rgba(122,40,34,0.85)';
         ctx.beginPath(); ctx.moveTo(-22,-38); ctx.lineTo(-6,-33); ctx.lineTo(-22,-27); ctx.closePath(); ctx.fill();
+      } else if (s.type === 'chest' && this.drawWorldSprite(ctx,'chest',0,0,112)) {
       } else if (s.type === 'chest') { // 铁箍宝箱+金光
         ctx.save(); ctx.globalCompositeOperation='lighter';
         var cg=ctx.createRadialGradient(0,-6,0,0,-6,40);
@@ -2671,6 +2687,7 @@ DL.Map = {
         ctx.fillStyle = '#7a6a4e'; ctx.beginPath(); ctx.moveTo(-24,10); ctx.lineTo(0,-22); ctx.lineTo(24,10); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#5d5040'; ctx.beginPath(); ctx.moveTo(-7,10); ctx.lineTo(0,-8); ctx.lineTo(7,10); ctx.closePath(); ctx.fill();
         ctx.fillStyle = 'rgba(255,157,59,0.9)'; ctx.beginPath(); ctx.arc(18,4,3.4,0,Math.PI*2); ctx.fill();
+      } else if (s.type === 'lair' && this.drawWorldSprite(ctx,'lair',0,0,124)) {
       } else if (s.type === 'lair') {
         ctx.fillStyle = '#2c222e'; ctx.beginPath(); ctx.ellipse(0,2,26,15,0,0,Math.PI*2); ctx.fill();
         ctx.fillStyle = '#17121c'; ctx.beginPath(); ctx.ellipse(0,0,14,8.5,0,0,Math.PI*2); ctx.fill();
@@ -2678,6 +2695,7 @@ DL.Map = {
         ctx.beginPath(); ctx.arc(-4,-2,1.8,0,Math.PI*2); ctx.arc(4,-2,1.8,0,Math.PI*2); ctx.fill();
         ctx.strokeStyle='rgba(90,60,90,0.8)'; ctx.lineWidth=2;
         for(var tn=0;tn<5;tn++){ctx.beginPath();ctx.moveTo(-20+tn*10,10);ctx.quadraticCurveTo(-16+tn*10,-4,-12+tn*10,-12);ctx.stroke();}
+      } else if (this.drawWorldSprite(ctx,'caravan',0,0,150)) {
       } else { // caravan 木车+货包
         ctx.fillStyle = '#6b4a2f'; ctx.fillRect(-22,-10,42,16);
         ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.ellipse(-6,-14,13,8,0,Math.PI,0); ctx.fill();
@@ -2692,7 +2710,9 @@ DL.Map = {
         ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(-26,-66,52,7);
         ctx.fillStyle=cfg.color; ctx.fillRect(-25,-65,50*pr,5);
       }
-      // 名称牌
+      // 名称牌：宝箱只显图，悬停/探索中才显名字（上浮动画）
+      var _hovSite=this.hovered(state,s.x,s.y,70)||(state.exploring&&state.exploring.site===s);
+      if(!_hovSite){ctx.restore();continue;}
       ctx.globalAlpha = s.done ? 0.55 : 1;
       var label = cfg.name;
       ctx.font = '700 12px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
@@ -2711,10 +2731,11 @@ DL.Map = {
       if (!this.isRevealed(state, lm.x, lm.y)) continue;
       ctx.save(); ctx.translate(lm.x, lm.y); DL.Iso.upright(ctx);
       ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0,16,52,15,0,0,6.29); ctx.fill();
+      if(lm.id==='northwall'&&this.drawWorldSprite(ctx,'wall',0,0,300)){ctx.restore();ctx.save();ctx.translate(lm.x,lm.y);DL.Iso.upright(ctx);}
       ctx.fillStyle='#4a3f30'; ctx.strokeStyle='#17110b'; ctx.lineWidth=3.4;
-      ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle='#f0c973'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText(lm.icon,0,-6);
-      ctx.font='bold 13px serif'; var tw=ctx.measureText(lm.name).width+18;
+      if(lm.id!=='northwall'){ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle='#f0c973'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText(lm.icon,0,-6);}
+      if(!this.hovered(state,lm.x,lm.y,150)){ctx.restore();continue;} ctx.font='bold 13px serif'; var tw=ctx.measureText(lm.name).width+18;
       ctx.fillStyle='rgba(43,32,20,0.92)'; ctx.fillRect(-tw/2,20,tw,20);
       ctx.strokeStyle='rgba(214,174,92,0.55)'; ctx.strokeRect(-tw/2,20,tw,20);
       ctx.fillStyle='#e7eef2'; ctx.fillText(lm.name,0,34);
@@ -2797,7 +2818,12 @@ DL.Map = {
       DL.Paper.rotateAround(ctx, n.x, n.y + 12,
         DL.Paper.sway(state.time, n.x * 0.011 + n.y * 0.017, n.type === 'tree' ? 0.032 : 0.012));
 
-      if (n.type === 'tree') {
+      var _hovN=this.hovered(state,n.x,n.y,62)||state.gatherNode===n||(state.moveTarget&&state.moveTarget.node===n);
+      var _bob=_hovN?Math.sin((state.time||0)*6)*2.2-2:0;
+      if (n.type==='tree'&&this.drawWorldSprite(ctx,'tree',n.x,n.y+_bob,86)) {
+      } else if (n.type==='stone'&&this.drawWorldSprite(ctx,'stone',n.x,n.y+_bob,92)) {
+      } else if (n.type==='crate'&&this.drawWorldSprite(ctx,'crate',n.x,n.y+_bob,84)) {
+      } else if (n.type === 'tree') {
         // 雪松：粗树干树皮纹+根 + 三层针叶簇（笔触）+ 积雪
         ctx.fillStyle = 'rgba(210,220,230,0.16)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 9, 17, 5, 0, 0, Math.PI * 2); ctx.fill();
@@ -3039,10 +3065,10 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 26 + (0.3 - n.pulse) * 20, 9 + (0.3 - n.pulse) * 7, 0, 0, Math.PI * 2); ctx.stroke();
       }
 
-      if ((!nearP && !n.rich && n.type !== 'crate') || (distP > 760 && n.type !== 'crate')) { ctx.restore(); continue; } // 超远景隐藏小标签
+      if (!_hovN) { ctx.restore(); continue; } // v28 只显图，悬停/选中才显名字
       // 物资名称 + 剩余量标签（收集，循环后顶层错开绘制；远景缩小淡化）
-      var label = n.type === 'crate' ? ((n.rarity === 'epic' ? '史诗·' : n.rarity === 'rare' ? '稀有·' : '') + '前人遗箱 · 剩' + n.remain + '开') : ((n.rich ? '富集·' : '') + C.NODES[n.type].name + ' ×' + n.remain);
-      _labels.push({ x: n.x, y: n.y + 22, text: label, col: col, far: distP > 430 });
+      var label = n.type === 'crate' ? ((n.rarity === 'epic' ? '史诗·' : n.rarity === 'rare' ? '稀有·' : '') + '前人遗箱 · 剩' + n.remain + '开') : (C.NODES[n.type].name + ' ×' + n.remain);
+      _labels.push({ x: n.x, y: n.y + 22 + Math.sin((state.time||0)*6)*1.6, text: label, col: col, far: distP > 430 });
       ctx.restore();
     }
     // 标签顶层：相邻标签纵向错开防重叠截断
@@ -3054,10 +3080,10 @@ DL.Map = {
       }
       ctx.save(); DL.Iso.anchor(ctx, lb.x, lb.y);
       ctx.globalAlpha = lb.far ? 0.55 : 1;
-      ctx.font = '600 ' + (lb.far ? 9 : 10) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.font = '700 12px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
       var tw = ctx.measureText ? ctx.measureText(lb.text).width : 44;
-      ctx.fillStyle = 'rgba(43,32,20,0.88)';
+      ctx.fillStyle = 'rgba(20,14,8,0.94)';
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(lb.x - tw / 2 - 6, lb.y, tw + 12, 16, 8);
       else ctx.rect(lb.x - tw / 2 - 6, lb.y, tw + 12, 16);

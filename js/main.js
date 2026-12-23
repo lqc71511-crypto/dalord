@@ -976,6 +976,9 @@ DL.Game = {
       }
     });
     this.canvas.addEventListener('pointermove', function (ev) {
+      if (ev.pointerType==='mouse' && !ev.buttons && active() && self.state) {
+        var hp=localPos(ev); self.state.hoverWorld=self.screenToWorld(hp.x,hp.y);
+      }
       if (!pointers[ev.pointerId] || !gesture) return;
       var pos = localPos(ev);
       pointers[ev.pointerId] = pos;
@@ -1018,6 +1021,7 @@ DL.Game = {
     }
     this.canvas.addEventListener('pointerup', function (ev) { endPointer(ev, false); });
     this.canvas.addEventListener('pointercancel', function (ev) { endPointer(ev, true); });
+    this.canvas.addEventListener('pointerleave', function(){ if(self.state) self.state.hoverWorld=null; });
     this.canvas.addEventListener('wheel', function (ev) {
       if (!active()) return;
       ev.preventDefault();

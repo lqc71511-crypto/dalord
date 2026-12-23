@@ -1,0 +1,11 @@
+const fs=require('fs'),assert=require('assert');
+const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8'),map=fs.readFileSync('js/map.js','utf8'),main=fs.readFileSync('js/main.js','utf8');
+assert.ok(sw.includes("VERSION = '28.0'"));assert.ok(html.includes('world-sprites.js?v=28.0'));
+assert.ok(!map.includes('富集·'),'无富集前缀');
+assert.ok(map.includes("drawWorldSprite(ctx,'caravan'")&&map.includes("drawWorldSprite(ctx,'wall'"));
+assert.ok(map.includes("drawWorldSprite(ctx,'tree'")&&map.includes("drawWorldSprite(ctx,'chest'"));
+assert.ok(map.includes('只显图，悬停/选中才显名字'));
+assert.ok(main.includes('hoverWorld=self.screenToWorld'));
+const ws=fs.readFileSync('js/world-sprites.js','utf8');
+['caravan','wall','chest','crate','tree','stone','ruin','lair'].forEach(k=>assert.ok(ws.includes(k+":'data:image/webp"),k));
+console.log('check_v280 ok');

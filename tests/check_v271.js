@@ -1,8 +1,8 @@
 // v27.1 评审REJECT小修 + 地图等比放大 k=1.25
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
-assert.ok(sw.includes("VERSION = '27.1'"),'sw 27.1');
-assert.ok(html.includes('v27.1')&&(html.match(/\?v=27\.1/g)||[]).length>=20,'index 27.1');
+assert.ok(sw.includes("VERSION = '28.0'"),'sw 27.1');
+assert.ok(html.includes('v28.0')&&(html.match(/\?v=28\.0/g)||[]).length>=20,'index 27.1');
 const css=fs.readFileSync('css/style.css','utf8');
 assert.ok(!/^=======$/m.test(css),'CSS 无残留合并标记（曾吞 mm-collapsed 尺寸规则）');
 assert.ok(css.includes('#minimap-wrap.mm-collapsed{width:40px!important;height:40px!important}'),'小地图收起 40×40');
