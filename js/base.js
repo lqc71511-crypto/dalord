@@ -509,7 +509,7 @@ DL.Base = {
     for (var j = 0; j < state.buildings.length; j++) {
       var b = state.buildings[j];
       if (!b.constructing) continue;
-      ctx.save();
+      ctx.save(); DL.Iso.anchor(ctx, b.x, b.y);
       ctx.strokeStyle = 'rgba(194,164,114,0.85)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(b.x - 20, b.y + 12); ctx.lineTo(b.x - 20, b.y - 26);
@@ -625,7 +625,7 @@ DL.Base = {
   _drawSimpleBuilding: function (ctx, b, lv, nb, t) {
     var C = DL.CONFIG, x = b.x, y = b.y;
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x, y); DL.Iso.upright(ctx);
     // 通用石/木基座
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(3, 12, 20, 6, 0.06, 0, Math.PI * 2); ctx.fill();
@@ -831,17 +831,19 @@ DL.Base = {
         ctx.restore();
       }
     }
+    ctx.save(); DL.Iso.anchor(ctx, C.CORE_X - R*0.72, C.CORE_Y - R*0.72);
     { // 护罩标签常显带底板
       var label = broken ? '庇护罩 已破' : '庇护罩 ' + Math.ceil(state.shieldHp) + '/' + shieldMax;
       ctx.font = '700 13px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
       var lw = ctx.measureText ? ctx.measureText(label).width + 18 : 110;
-      ctx.fillStyle = 'rgba(17,26,31,0.88)'; ctx.fillRect(C.CORE_X - lw / 2, C.CORE_Y - R * 0.94 - 24, lw, 20);
-      ctx.strokeStyle = 'rgba(255,72,58,0.8)'; ctx.lineWidth = 1.2; ctx.strokeRect(C.CORE_X - lw / 2, C.CORE_Y - R * 0.94 - 24, lw, 20);
-      var ly = C.CORE_Y - R * 0.94 - 10; ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillText(label, C.CORE_X + 1, ly + 1);
+      ctx.fillStyle = 'rgba(17,26,31,0.88)'; ctx.fillRect(C.CORE_X - R*0.72 - lw / 2, C.CORE_Y - R*0.72 - 10, lw, 20);
+      ctx.strokeStyle = 'rgba(255,72,58,0.8)'; ctx.lineWidth = 1.2; ctx.strokeRect(C.CORE_X - R*0.72 - lw / 2, C.CORE_Y - R*0.72 - 10, lw, 20);
+      var ly = C.CORE_Y - R*0.72; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillText(label, C.CORE_X - R*0.72 + 1, ly + 1);
       ctx.fillStyle = broken ? '#ff9a80' : (hpRatio < 0.3 ? '#ffb09e' : '#ffd9c9');
-      ctx.fillText(label, C.CORE_X, ly);
+      ctx.fillText(label, C.CORE_X - R*0.72, ly);
     }
+    ctx.restore();
     if (broken && nb > 0.05) {
       ctx.save(); ctx.strokeStyle = 'rgba(' + rgb + ',0.28)'; ctx.lineWidth = 2.4;
       ctx.setLineDash([26, 34]); ctx.lineDashOffset = t * 18;
@@ -991,11 +993,12 @@ DL.Base = {
     }
 
     // ---- 建筑（厚涂材质 + 体积阴影 + 等级外观）----
-    for (i = 0; i < state.buildings.length; i++) {
-      var b = state.buildings[i], lv = b.level || 1;
+    var _bs = state.buildings.slice().sort(function(a,b){return (a.x+a.y)-(b.x+b.y);});
+    for (i = 0; i < _bs.length; i++) {
+      var b = _bs[i], lv = b.level || 1; ctx.save(); DL.Iso.anchor(ctx, b.x, b.y);
       // v10 建筑 3D 翻新：立体分面光照模型（离屏烘焙缓存）优先接管；
       // 关闭开关或烘焙失败时自动回退到下方 v9 矢量绘制，玩法/存档零影响。
-      if (DL.Build3D && DL.Build3D.draw(ctx, b, lv, nb, t)) continue;
+      if (DL.Build3D && DL.Build3D.draw(ctx, b, lv, nb, t)) { ctx.restore(); continue; }
       // 落地阴影（右下偏移，月光方向）
       ctx.fillStyle = 'rgba(0,0,0,0.42)';
       ctx.beginPath(); ctx.ellipse(b.x + 5, b.y + 11, 21, 7, 0.08, 0, Math.PI * 2); ctx.fill();
@@ -1027,13 +1030,13 @@ DL.Base = {
           }
         }
         ctx.restore();
-        continue;   // 已用 sprite，跳过下方整段矢量绘制
+        ctx.restore(); continue;   // 已用 sprite
       }
 
       // v9 设定集前期建筑（捕兽夹/农田/居民房/地刺/哨塔/祭塔）走统一程序绘制
       if (['trap', 'farm', 'hut', 'spike', 'watch', 'altar'].indexOf(b.type) >= 0) {
         this._drawSimpleBuilding(ctx, b, lv, nb, t);
-        continue;
+        ctx.restore(); continue;
       }
 
       if (b.type === 'tower') {
@@ -1444,8 +1447,10 @@ DL.Base = {
       }
       DL.drawBar(ctx, b.x - 16, b.y - 27, 32, 3.5, b.hp / b.maxHp, '#a8c686',
         b.hp < b.maxHp ? Math.ceil(b.hp) + '/' + b.maxHp : null);
+      ctx.restore();
     }
 
+    ctx.save(); DL.Iso.anchor(ctx, C.CORE_X, C.CORE_Y); // v23 祭坛直立
     // ---- 诡火祭坛：石圈（逐块明暗+苔藓+雪）+ 灰烬余烬床 + 多舌火焰（蓝芯金焰）----
     var coreRatio = state.coreHp / state.coreMax;
     // 焦土灰烬圈
@@ -1624,5 +1629,6 @@ DL.Base = {
       ctx.beginPath(); ctx.ellipse(C.CORE_X, C.CORE_Y + 3, 52, 36, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
     }
+    ctx.restore();
   }
 };

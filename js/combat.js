@@ -266,7 +266,7 @@ DL.Combat = {
     if (!state.drops) return;
     var t = state.time || 0;
     for (var i = 0; i < state.drops.length; i++) {
-      var d = state.drops[i];
+      var d = state.drops[i]; ctx.save(); DL.Iso.anchor(ctx, d.x, d.y);
       var bob = Math.sin(t * 4.2 + i * 1.7) * 2.4;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       var g = ctx.createRadialGradient(d.x, d.y + bob, 0, d.x, d.y + bob, 17);
@@ -282,7 +282,7 @@ DL.Combat = {
         ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center';
         ctx.fillStyle = '#ffe9bd';
         ctx.fillText('装备', d.x, d.y + bob - 15);
-        continue;
+        ctx.restore(); continue;
       }
       ctx.fillStyle = '#c22a2e';
       ctx.beginPath();
@@ -298,6 +298,7 @@ DL.Combat = {
         ctx.fillStyle = '#ffd9d2';
         ctx.fillText('×' + d.amount, d.x, d.y + bob - 12);
       }
+      ctx.restore();
     }
   },
 
@@ -2103,8 +2104,8 @@ DL.Combat = {
       ctx.globalAlpha = Math.max(0, 1 - p * 1.15);
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.ellipse(cp.x + 3, cp.y + cp.r * 0.75, cp.r * (1.05 + p * 0.3), cp.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.translate(cp.x, cp.y + p * cp.r * 0.35);
-      ctx.rotate(cp.angle + p * 0.85);
+      ctx.translate(cp.x, cp.y + p * cp.r * 0.35); DL.Iso.upright(ctx);
+      ctx.rotate(DL.Iso.angle(cp.angle) + p * 0.85);
       ctx.scale(1 + p * 0.12, 1 - p * 0.3);
       if (cp.type === 'brute') this._drawBrute(ctx, cp, true);
       else if (cp.type === 'boss') this._drawBoss(ctx, cp, true);
@@ -2128,8 +2129,9 @@ DL.Combat = {
       ctx.restore();
     }
 
-    for (i = 0; i < state.enemies.length; i++) {
-      var e = state.enemies[i];
+    var _es = state.enemies.slice().sort(function(a,b){return (a.x+a.y)-(b.x+b.y);});
+    for (i = 0; i < _es.length; i++) {
+      var e = _es[i];
       var r = e.r;
       var bob = Math.sin(e.bob) * 1.5;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -2155,8 +2157,8 @@ DL.Combat = {
       var lungeOff = e.lunge > 0 ? Math.sin((0.18 - e.lunge) / 0.18 * Math.PI) * 8 : 0;
       var recoil = e.hit > 0 ? -e.hit * 26 : 0; // 受击后仰
       ctx.translate(e.x + Math.cos(e.angle) * (lungeOff + recoil),
-        e.y + bob + Math.sin(e.angle) * (lungeOff + recoil));
-      ctx.rotate(e.angle + (e.hit > 0 ? Math.sin(e.hit * 40) * 0.06 : 0));
+        e.y + bob + Math.sin(e.angle) * (lungeOff + recoil)); DL.Iso.upright(ctx);
+      ctx.rotate(DL.Iso.angle(e.angle) + (e.hit > 0 ? Math.sin(e.hit * 40) * 0.06 : 0));
       if (e.hit > 0) ctx.scale(1 - e.hit * 0.55, 1 + e.hit * 0.4); // 受击挤压
       if (e.type === 'brute') this._drawBrute(ctx, e, false);
       else if (e.type === 'boss') this._drawBoss(ctx, e, false);

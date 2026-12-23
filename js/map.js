@@ -165,7 +165,7 @@ DL.Map = {
   drawScout: function (ctx, state) {
     var sc = state.scout;
     if (!sc || !sc.active) return;
-    ctx.save();
+    ctx.save(); DL.Iso.anchor(ctx, sc.x, sc.y);
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath(); ctx.ellipse(sc.x, sc.y + 8, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2c3e46'; ctx.strokeStyle = '#3ad6c3'; ctx.lineWidth = 1.6;
@@ -283,9 +283,10 @@ DL.Map = {
   drawDecor: function (ctx, state) {
     if (!state.decor) return;
     var nb = state.nightBlend || 0;
-    for (var i = 0; i < state.decor.length; i++) {
-      var d = state.decor[i];
-      ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.s, d.s * 0.82); // 装饰压扁贴地
+    var _decor = state.decor.slice().sort(function(a,b){return (a.x+a.y)-(b.x+b.y);});
+    for (var i = 0; i < _decor.length; i++) {
+      var d = _decor[i];
+      ctx.save(); ctx.translate(d.x, d.y); DL.Iso.upright(ctx); ctx.scale(d.s, d.s); // v23等距直立
       ctx.globalAlpha = 0.92; // v18 装饰实体化无环，与可采集分开
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.ellipse(3, 7, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
@@ -1120,7 +1121,7 @@ DL.Map = {
       ctx.beginPath(); ctx.moveTo(620, r.y1); ctx.lineTo(4220, r.y1); ctx.stroke();
       ctx.font = '700 34px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(231,238,242,' + (0.34 - nb * 0.14) + ')';
-      ctx.fillText(r.name, r.labelX, r.labelY);
+      ctx.save(); DL.Iso.anchor(ctx, r.labelX, r.labelY); ctx.fillText(r.name, r.labelX, r.labelY); ctx.restore();
     });
     // 江西山脉（西）/大陆腹地（东）竖带
     ctx.save(); ctx.translate(310, 2200); ctx.rotate(-Math.PI / 2);
@@ -1131,7 +1132,7 @@ DL.Map = {
     [[300,'江北防线 170km'],[4180,'7号防线 97km']].forEach(function (L) {
       ctx.strokeStyle = 'rgba(255,72,58,0.78)'; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(620, L[0]); ctx.lineTo(4220, L[0]); ctx.stroke();
-      ctx.font = '700 20px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,150,130,0.75)'; ctx.fillText(L[1], 1500, L[0] - 24);
+      ctx.font = '700 20px serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,150,130,0.75)'; ctx.save(); DL.Iso.anchor(ctx, 1500, L[0]-24); ctx.fillText(L[1], 1500, L[0] - 24); ctx.restore();
     });
     ctx.strokeStyle = 'rgba(180,160,130,0.65)'; ctx.lineWidth = 10;
     ctx.beginPath(); ctx.moveTo(620, 3415); ctx.lineTo(2320, 3415); ctx.moveTo(2480, 3415); ctx.lineTo(4220, 3415); ctx.stroke();
@@ -1564,7 +1565,7 @@ DL.Map = {
     }
     function hut(x, y, s, rot) {
       shadow(x, y, 30 * s, 11 * s);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
+      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(rot); ctx.scale(s, s);
       // 石基座（错缝石块+雪沿）
       for (var sb = 0; sb < 6; sb++) {
         ctx.fillStyle = sb % 2 ? '#565d66' : '#454b54';
@@ -1714,24 +1715,10 @@ DL.Map = {
       ctx.lineCap = 'butt';
       shadow(x, y + 6 * s, 12 * s, 4 * s);
     }
-    // ---- 罩外荒原：枯树/雪丘/残垣 ----
-    var outside = [[90, 90, 1.15], [250, 60, 0.9], [1040, 76, 1.2], [1180, 190, 0.95], [80, 560, 1.05], [210, 650, 0.85], [1110, 620, 1.1], [1210, 470, 0.9], [440, 56, 0.75], [850, 660, 0.8], [70, 300, 0.9], [1220, 300, 0.85]];
-    for (var oi = 0; oi < outside.length; oi++) deadTree(outside[oi][0], outside[oi][1], outside[oi][2]);
-    ctx.fillStyle = 'rgba(210,220,230,' + (0.13 - nb * 0.05) + ')';
-    [[160, 230, 52], [1100, 320, 60], [330, 630, 46], [950, 120, 50], [120, 430, 42], [1150, 540, 46]].forEach(function (m) {
-      ctx.beginPath(); ctx.ellipse(m[0], m[1], m[2], m[2] * 0.34, 0.2, 0, Math.PI * 2); ctx.fill();
-    });
-    // 残垣断墙（左上/右下）
-    ctx.fillStyle = 'rgba(84,90,100,' + (0.85 - nb * 0.3) + ')';
-    [[280, 120, 0.4], [990, 600, -0.5]].forEach(function (w) {
-      ctx.save(); ctx.translate(w[0], w[1]); ctx.rotate(w[2]);
-      for (var bi = 0; bi < 5; bi++) ctx.fillRect(-34 + bi * 14, -7 - (bi % 3) * 4, 12, 14 + (bi % 3) * 4);
-      ctx.restore();
-    });
     // ---- v9 营地观感精简：只留诡火（火堆由 base.draw 绘制）与一座居民房 ----
     // 按设定集「袖珍小屋 / 木屋」：夜里非战斗人员（流民）躲进去，屋外不再有人影。
     var hutX = cx - 118, hutY = cy + 26;
-    hut(hutX, hutY, 1.12, 0.18);
+    hut(hutX, hutY, 1.12, 0);
     if (nb > 0.30) {
       // 窗内暖光 + 屋内人影剪影（躲避永夜）
       ctx.save();
@@ -1756,7 +1743,7 @@ DL.Map = {
       // 三类剪影（2D 不显示名字，靠体型辨认）：瘦窄匠人 / 矮小孩童 / 披肩守夜人
       var arch = (v % 3 === 2) ? 'child' : (v % 3 === 0 ? 'watch' : 'artisan');
       shadow(x, y + 5, arch === 'child' ? 7.5 : (arch === 'watch' ? 11 : 8.6), 3.4);
-      ctx.save(); ctx.translate(x, y);
+      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx);
       var flipP = Math.cos(faceA || 0) < -0.2 ? -1 : 1;
       if (arch === 'artisan') ctx.scale(flipP * 0.84, 1.07);       // 瘦窄高挑
       else if (arch === 'child') ctx.scale(flipP * 0.9, 0.74);     // 矮小（头另放大）
@@ -2089,7 +2076,7 @@ DL.Map = {
     ctx.beginPath(); ctx.ellipse(z.x, z.y + 13, 16, 5.6, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(z.x + 3, z.y + 13, 13, 4.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.translate(z.x, z.y + bob);
+    ctx.save(); ctx.translate(z.x, z.y + bob); DL.Iso.upright(ctx);
     var flip = (z.faceX || 1) < 0 ? -1 : 1;
     ctx.scale(flip * 1.3, 1.3);
     var hipY = seated ? 3.4 : 5.6;
@@ -2392,6 +2379,7 @@ DL.Map = {
     var v = state.visitor;
     if (!v || state.phase !== 'day') return;
     var C = DL.CONFIG, t = state.time;
+    ctx.save(); DL.Iso.anchor(ctx, v.x, v.y);
     var dx = v.x - C.CORE_X, dy = v.y - C.CORE_Y;
     var d = Math.hypot(dx, dy) || 1;
     var ux = dx / d, uy = dy / d;
@@ -2470,6 +2458,7 @@ DL.Map = {
       ctx.fillStyle = '#e8dcc0';
       ctx.fillText(bubbleText, bubbleCx, v.y - 30.5);
     }
+    ctx.restore();
   },
 
   // 资源点绘制：世界物件 + 采集进度环
@@ -2480,7 +2469,7 @@ DL.Map = {
     var C = DL.CONFIG, t = state.time || 0;
     for (var i = 0; i < state.sites.length; i++) {
       var s = state.sites[i], cfg = C.SITES[s.type];
-      ctx.save(); ctx.translate(s.x, s.y); ctx.scale(1.35, 1.35); // 探索点放大
+      ctx.save(); ctx.translate(s.x, s.y); DL.Iso.upright(ctx); ctx.scale(1.35, 1.35);
       if (s.done) ctx.globalAlpha = 0.38; // 已探索留灰迹，不凭空消失
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.beginPath(); ctx.ellipse(2, 12, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
@@ -2571,7 +2560,7 @@ DL.Map = {
     for (var i = 0; i < list.length; i++) {
       var lm = list[i];
       if (!this.isRevealed(state, lm.x, lm.y)) continue;
-      ctx.save(); ctx.translate(lm.x, lm.y);
+      ctx.save(); ctx.translate(lm.x, lm.y); DL.Iso.upright(ctx);
       ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0,16,52,15,0,0,6.29); ctx.fill();
       ctx.fillStyle='#2a3440'; ctx.strokeStyle='rgba(214,174,92,0.8)'; ctx.lineWidth=1.5;
       ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -2592,7 +2581,7 @@ DL.Map = {
       if (st.home) continue; // 71号站诡火本体即标识，不画火盆/名称牌
       var isLit = !!lit[st.id];
       ctx.save();
-      ctx.translate(st.x, st.y);
+      ctx.translate(st.x, st.y); DL.Iso.upright(ctx);
       ctx.scale(1.25, 1.25);
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.beginPath(); ctx.ellipse(3, 14, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
@@ -2659,8 +2648,9 @@ DL.Map = {
   },
   drawNodes: function (ctx, state) {
     var C = DL.CONFIG;
-    for (var i = 0; i < state.nodes.length; i++) {
-      var n = state.nodes[i];
+    var _nodes = state.nodes.slice().sort(function(a,b){return (a.x+a.y)-(b.x+b.y);});
+    for (var i = 0; i < _nodes.length; i++) {
+      var n = _nodes[i]; ctx.save(); DL.Iso.anchor(ctx, n.x, n.y);
       var col = C.NODES[n.type].color;
       // 阴影
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -2894,7 +2884,7 @@ DL.Map = {
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 13, 26 + (0.3 - n.pulse) * 20, 9 + (0.3 - n.pulse) * 7, 0, 0, Math.PI * 2); ctx.stroke();
       }
 
-      if (!nearP && !n.rich && n.type !== 'crate') continue; // 远处不挂标签，画面干净
+      if (!nearP && !n.rich && n.type !== 'crate') { ctx.restore(); continue; }
       // 物资名称 + 剩余量标签
       ctx.font = '600 10px "PingFang SC","Microsoft YaHei",sans-serif';
       ctx.textAlign = 'center';
@@ -2907,6 +2897,7 @@ DL.Map = {
       ctx.fill();
       ctx.fillStyle = col;
       ctx.fillText(label, n.x, n.y + 34);
+      ctx.restore();
     }
   },
 

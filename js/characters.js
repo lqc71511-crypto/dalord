@@ -201,7 +201,7 @@ DL.drawPlayer = function (ctx, p, state) {
   }
 
   ctx.save();
-  ctx.translate(p.x, p.y - bob);
+  ctx.translate(p.x, p.y - bob); DL.Iso.upright(ctx);
   ctx.scale(flip * 1.8, 1.8); //v19 big head // v18 Q版放大粗描边风
 
   // ---- 斗篷：身后飘动，破损下摆锯齿 + 暗红破边 ----

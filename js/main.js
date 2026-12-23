@@ -177,7 +177,8 @@ DL.Game = {
       if (!DL.Map.isRevealed(self.state, wx, wy)) { DL.UI.toast(self.state, '那片荒原还在迷雾里 · 点燃站点或派斥候探索'); return; }
       var v = self.view, sc = v.baseCssScale * self.camZoom;
       // v10.6 平滑滑过去，不瞬移、不乱滑动；停留 6 秒再回跟随
-      self._camTween = { ox: v.w / 2 - wx * sc, oy: v.h / 2 - wy * sc };
+      var _mp = DL.Iso.project(wx, wy);
+      self._camTween = { ox: v.w / 2 - _mp.x * sc, oy: v.h / 2 - _mp.y * sc };
       self.camFollowPause = 6;
       DL.Audio.click();
     });
@@ -257,8 +258,9 @@ DL.Game = {
     if (!this.camFollow) return;
     if (this.camFollowPause > 0) { this.camFollowPause -= dt; return; }
     var sc = v.baseCssScale * this.camZoom;
-    var targetOx = v.w / 2 - s.player.x * sc;
-    var targetOy = v.h / 2 - s.player.y * sc;
+    var _ip = DL.Iso.project(s.player.x, s.player.y);
+    var targetOx = v.w / 2 - _ip.x * sc;
+    var targetOy = v.h / 2 - _ip.y * sc;
     var k = Math.min(1, dt * 5.5);   // 平滑系数：跟得上又不生硬
     this.camOx += (targetOx - this.camOx) * k;
     this.camOy += (targetOy - this.camOy) * k;
@@ -279,8 +281,9 @@ DL.Game = {
     var sc = v.baseCssScale * this.camZoom;
     this.camFollow = true;
     this.camFollowPause = 999;   // 选卡期间锁定营地镜头（cancelBuild 后由 resumeFollow 恢复）
-    this.camOx = v.w / 2 - C.CORE_X * sc;
-    this.camOy = v.h / 2 - C.CORE_Y * sc;
+    var _cp = DL.Iso.project(C.CORE_X, C.CORE_Y);
+    this.camOx = v.w / 2 - _cp.x * sc;
+    this.camOy = v.h / 2 - _cp.y * sc;
     this._clampCamera();
   },
 
@@ -289,8 +292,9 @@ DL.Game = {
     var s = this.state, v = this.view;
     if (!s || !v || !v.baseCssScale) return;
     var sc = v.baseCssScale * this.camZoom;
-    this.camOx = v.w / 2 - s.player.x * sc;
-    this.camOy = v.h / 2 - s.player.y * sc;
+    var _sp = DL.Iso.project(s.player.x, s.player.y);
+    this.camOx = v.w / 2 - _sp.x * sc;
+    this.camOy = v.h / 2 - _sp.y * sc;
     this._clampCamera();
   },
 
@@ -298,10 +302,10 @@ DL.Game = {
     var v = this.view, C = DL.CONFIG;
     if (!v || !v.w) return;
     var s = v.baseCssScale * this.camZoom;
-    var ww = C.WORLD_W * s, wh = C.WORLD_H * s;
-    // 世界比舞台小的一轴居中；大的一轴钳制不露大片黑边
-    this.camOx = ww <= v.w ? (v.w - ww) / 2 : Math.max(v.w - ww, Math.min(0, this.camOx));
-    this.camOy = wh <= v.h ? (v.h - wh) / 2 : Math.max(v.h - wh, Math.min(0, this.camOy));
+    var bd = DL.Iso.bounds(C.WORLD_W, C.WORLD_H);
+    var ww = (bd.maxX - bd.minX) * s, wh = (bd.maxY - bd.minY) * s;
+    this.camOx = ww <= v.w ? (v.w - ww) / 2 - bd.minX * s : Math.max(v.w - bd.maxX * s, Math.min(-bd.minX * s, this.camOx));
+    this.camOy = wh <= v.h ? (v.h - wh) / 2 - bd.minY * s : Math.max(v.h - bd.maxY * s, Math.min(-bd.minY * s, this.camOy));
     v.cssScale = s; v.cssOx = this.camOx; v.cssOy = this.camOy;
     v.scale = s * v.dpr; v.ox = this.camOx * v.dpr; v.oy = this.camOy * v.dpr;
     var zb = document.getElementById('btn-zoom-reset');
@@ -314,12 +318,12 @@ DL.Game = {
     if (!v || !v.baseCssScale) return this.camZoom;
     zoom = Math.max(this.CAM_MIN_ZOOM, Math.min(this.CAM_MAX_ZOOM, zoom));
     var a = anchor || { x: v.w / 2, y: v.h / 2 };
-    var wx = (a.x - v.cssOx) / v.cssScale;
-    var wy = (a.y - v.cssOy) / v.cssScale;
+    var _w = this.screenToWorld(a.x, a.y);
+    var _ip2 = DL.Iso.project(_w.x, _w.y);
     this.camZoom = zoom;
     var s = v.baseCssScale * zoom;
-    this.camOx = a.x - wx * s;
-    this.camOy = a.y - wy * s;
+    this.camOx = a.x - _ip2.x * s;
+    this.camOy = a.y - _ip2.y * s;
     this.camFollowPause = 3.2;   // 手动缩放后暂停跟随
     this._clampCamera();
     return this.camZoom;
@@ -337,8 +341,9 @@ DL.Game = {
     this.resumeFollow();   // v8 回到玩家并恢复跟随
     if (this.view && this.view.baseCssScale && this.state) {
       var sc = this.view.baseCssScale;
-      this.camOx = this.view.w / 2 - this.state.player.x * sc;
-      this.camOy = this.view.h / 2 - this.state.player.y * sc;
+      var _rp = DL.Iso.project(this.state.player.x, this.state.player.y);
+      this.camOx = this.view.w / 2 - _rp.x * sc;
+      this.camOy = this.view.h / 2 - _rp.y * sc;
       this._clampCamera();
     }
   },
@@ -346,7 +351,7 @@ DL.Game = {
   // 舞台本地坐标 → 世界坐标（点击/测试共用）
   screenToWorld: function (x, y) {
     var v = this.view;
-    return { x: (x - v.cssOx) / v.cssScale, y: (y - v.cssOy) / v.cssScale };
+    return DL.Iso.inverse((x - v.cssOx) / v.cssScale, (y - v.cssOy) / v.cssScale);
   },
 
   // ---------- 画布适配：横版铺满全屏（cover 裁上下），竖版完整显示（contain） ----------
@@ -378,8 +383,9 @@ DL.Game = {
     };
     if (center) {
       var s = scale * this.camZoom;
-      this.camOx = w / 2 - center.x * s;
-      this.camOy = h / 2 - center.y * s;
+      var _cip = DL.Iso.project(center.x, center.y);
+      this.camOx = w / 2 - _cip.x * s;
+      this.camOy = h / 2 - _cip.y * s;
     } else {
       this.camOx = baseOx; this.camOy = baseOy;
     }
@@ -2250,10 +2256,11 @@ DL.Game = {
     }
     // 铺满变换：先清屏，再把 960x540 世界坐标映射到全屏画布
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#06090f';
+    ctx.fillStyle = '#1c140e'; // v23 菱形外暗土非黑洞
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.view.scale, 0, 0, this.view.scale, this.view.ox, this.view.oy);
     ctx.save();
+    DL.Iso.apply(ctx); // v23 等距斜45，取消俯视
     if (s.shake > 0) {
       ctx.translate((Math.random() - 0.5) * s.shake * 16, (Math.random() - 0.5) * s.shake * 16);
     }

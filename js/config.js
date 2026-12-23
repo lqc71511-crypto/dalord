@@ -512,3 +512,16 @@ DL.Daylight = {
   rgb: function (c) { return Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]); },
   hex: function (c) { return (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]); }
 };
+
+// v23 等距斜45视角：取消俯视。世界(x,y)->等距(ix,iy)，地面菱形，实体反变换直立。
+DL.Iso = {
+  A: Math.SQRT1_2, B: Math.SQRT1_2 / 2,
+  project: function (x, y) { return { x: (x - y) * this.A, y: (x + y) * this.B }; },
+  inverse: function (ix, iy) { var d = ix / this.A, s = iy / this.B; return { x: (s + d) / 2, y: (s - d) / 2 }; },
+  apply: function (ctx) { ctx.transform(this.A, this.B, -this.A, this.B, 0, 0); },
+  upright: function (ctx) { ctx.transform(this.A, -this.A, 1 / this.A, 1 / this.A, 0, 0); },
+  // 在锚点(x,y)处把后续绝对坐标绘制恢复直立（实体/文字）
+  anchor: function (ctx, x, y) { ctx.translate(x, y); this.upright(ctx); ctx.translate(-x, -y); },
+  angle: function (a) { var c = Math.cos(a), s = Math.sin(a); return Math.atan2(this.B * (c + s), this.A * (c - s)); },
+  bounds: function (W, H) { return { minX: -H * this.A, maxX: W * this.A, minY: 0, maxY: (W + H) * this.B }; }
+};

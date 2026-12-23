@@ -469,18 +469,19 @@ try {
   G.setCameraZoom(0.01); assert.strictEqual(G.camZoom, G.CAM_MIN_ZOOM, '缩放下限钳制');
   G.setCameraZoom(2.2, { x: 422, y: 195 });
   G.panCamera(-100000, -100000);
-  var br = G.screenToWorld(844, 390);
-  assert.ok(Math.abs(br.x - DL.CONFIG.WORLD_W) < 0.01 && Math.abs(br.y - DL.CONFIG.WORLD_H) < 0.01,
-    '平移钳制右下应贴世界边: ' + JSON.stringify(br));
+  var brP = DL.Iso.project(G.screenToWorld(844, 390).x, G.screenToWorld(844, 390).y);
+  var bd23 = DL.Iso.bounds(DL.CONFIG.WORLD_W, DL.CONFIG.WORLD_H);
+  assert.ok(Math.abs(brP.x - bd23.maxX) < 0.01 && Math.abs(brP.y - bd23.maxY) < 0.01,
+    '等距平移钳制右下应贴菱形边: ' + JSON.stringify(brP));
   G.panCamera(100000, 100000);
-  var tl = G.screenToWorld(0, 0);
-  assert.ok(Math.abs(tl.x) < 0.01 && Math.abs(tl.y) < 0.01, '平移钳制左上应贴世界边: ' + JSON.stringify(tl));
+  var tlP = DL.Iso.project(G.screenToWorld(0, 0).x, G.screenToWorld(0, 0).y);
+  assert.ok(Math.abs(tlP.x - bd23.minX) < 0.01 && Math.abs(tlP.y - bd23.minY) < 0.01, '等距平移钳制左上应贴菱形边: ' + JSON.stringify(tlP));
   // 缩放下点击换算：屏幕点 -> 世界点 -> 点击建筑打开面板
   var st7 = G.state; st7.phase = 'day'; st7.buildings = []; st7.wood = 300; st7.stone = 300; st7.scrap = 100;
   DL.Base.build(st7, 'tower', 0);
   var tw7 = st7.buildings[0]; tw7.constructing = false; // v16.3 施工完成后再点选
   G.resetCamera(); G.setCameraZoom(1.9, { x: 422, y: 195 });
-  var scr = { x: tw7.x * G.view.cssScale + G.view.cssOx, y: tw7.y * G.view.cssScale + G.view.cssOy };
+  var _twp = DL.Iso.project(tw7.x, tw7.y); var scr = { x: _twp.x * G.view.cssScale + G.view.cssOx, y: _twp.y * G.view.cssScale + G.view.cssOy };
   var back = G.screenToWorld(scr.x, scr.y);
   assert.ok(Math.hypot(back.x - tw7.x, back.y - tw7.y) < 0.01, '缩放坐标换算应可逆');
   st7.buildSel = null; st7.selBuilding = null;
