@@ -191,7 +191,7 @@ DL.UI = {
       prog = 1 - state.dayTimer / C.DAY_DURATION;
     } else if (state.wave) {
       var remain = Math.max(0, state.wave.total - state.wave.spawned) + state.enemies.length;
-      this._set('timer', e.timer, '👹 ' + remain + '/' + state.wave.total);
+      this._set('timer', e.timer, '夜袭诡物 ' + remain + '/' + state.wave.total);
       if (e.timer && e.timer.classList) e.timer.classList.remove('hidden');
       prog = state.wave.total ? 1 - remain / state.wave.total : 0;
     } else { prog = 0; }

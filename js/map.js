@@ -2896,7 +2896,8 @@ DL.Map = {
       }
       ctx.restore();
       }
-      // 名称牌（青石底 + 阴刻金边）
+      // 名称牌：悬停/靠近才显（渐进披露，防贴边裁切压HUD）
+      if (!(this.hovered && this.hovered(state, st.x, st.y, 110)) && Math.hypot(state.player.x-st.x,state.player.y-st.y)>220) { ctx.restore(); continue; }
       var label = st.name + (isLit ? ' · 已点燃' : ' · 点燃耗' + (st.igniteCost || 3) + '诡石');
       ctx.font = '600 11px "PingFang SC","Microsoft YaHei",sans-serif';
       var tw = ctx.measureText ? ctx.measureText(label).width + 16 : 110;

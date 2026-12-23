@@ -201,7 +201,7 @@ DL.V30 = {
     }
     if (s.day >= 5 && !s.li.joined && !f.liRefused) {
       var lack = s.food < 12 || s.scrap < 6;
-      return show({ img: '', banner: 'refugees', name: '李青明', role: '修行者 · 青衣剑客',
+      return show({ img: (DL.V30Sprites||{}).liqingming || '', banner: 'refugees', name: '李青明', role: '修行者 · 青衣剑客',
         bg: '雨幕未至，青衣先到。李青明站在罩外，剑上还滴着黑雾凝的水：「71号站的火，我守。条件只有一个——雨季来了，别让我一个人站在雨里。」',
         quote: '「火小不要紧。剑在，雨就进不了站。」' }, '剧情 · 配角入队', '入队：领主伤害+6 · 全塔伤害+10% · 夜里亲自守夜', [
         { label: '迎李青明入站', lack: lack, sub: '粮12 / 诡石6（现有 粮' + (s.food || 0) + ' 诡石' + s.scrap + '）',
@@ -258,9 +258,9 @@ DL.V30 = {
     }).join(' ');
     var power = this.power(s);
     s.eventOpen = true;
-    DL.UI.showEvent({ img: '', banner: fid === 'capital' ? 'auction' : 'explore', name: f.name, role: f.kind + ' · 关系 ' + st.rel + (st.allied ? ' · 已结盟' : st.defeated ? ' · 已攻下' : ''),
+    DL.UI.showEvent({ img: fid === 'capital' ? ((DL.V30Sprites||{}).capital || '') : '', banner: fid === 'capital' ? 'auction' : 'explore', name: f.name, role: f.kind + ' · 关系 ' + st.rel + (st.allied ? ' · 已结盟' : st.defeated ? ' · 已攻下' : ''),
       bg: f.desc + '（我方战力 ' + power + ' / 对方战力 ' + f.power + '）',
-      quote: '「' + f.reward + '」' }, '势力城池 · 交涉', st.allied ? '同盟每3日贡给' : '关系≥30可结盟', [
+      quote: '「' + f.reward + '」' }, '势力城池 · 交涉', st.allied ? '同盟每3日贡给' : '赠礼涨关系 · 结盟有贡给', [
       { label: '赠礼交好', lack: !canGift, sub: giftText + ' → 关系+18',
         onClick: function () {
           if (!canGift) { DL.Audio.deny(); DL.UI.toast(s, '赠礼物资不足'); return; }
@@ -282,7 +282,7 @@ DL.V30 = {
           DL.UI.banner('结盟 · ' + f.name, f.reward, 'good');
           if (DL.Game && DL.Game._updateChapter) DL.Game._updateChapter();
         } },
-      { label: '攻打据点', sub: '战力 ' + power + ' vs ' + f.power + ' · 胜得粮仓图卷，败则夜里报复',
+      { label: '攻打' + f.name, sub: '战力 ' + power + ' vs ' + f.power + ' · 胜得粮仓图卷，败则夜里报复',
         onClick: function () {
           close();
           if (power >= f.power) {

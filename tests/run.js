@@ -313,7 +313,7 @@ try {
   assert.strictEqual(st6.phase, 'night', '18:00 应自动入夜');
   // 夜晚 HUD 显示剩余诡物
   DL.UI.update(st6);
-  assert.ok(els['hud-timer'].textContent.includes('👹'), '夜晚HUD应显示剩余计数: ' + els['hud-timer'].textContent);
+  assert.ok(els['hud-timer'].textContent.includes('夜袭诡物'), '夜晚HUD应显示剩余计数: ' + els['hud-timer'].textContent);
   // 夜里点建造卡有反馈，不静默
   G.selectBuild('tower');
   assert.ok(els['toast'].textContent.includes('夜里不能建造'), '夜里建造应有提示');

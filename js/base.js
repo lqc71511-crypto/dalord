@@ -1021,7 +1021,7 @@ DL.Base = {
       // 关闭开关或烘焙失败时自动回退到下方 v9 矢量绘制，玩法/存档零影响。
       // v29 城防/营地建筑全 AI 精灵（黑暗地牢纸片风），未加载时回退 Build3D/矢量
       var _AI_B = { tower:['b_tower',98], cannon:['b_cannon',102], frost:['b_frost',90], watch:['b_watch',94],
-        xiulian:['xiulian',118], forge:['forge',116], tiandao:['tiandao',132],
+        xiulian:['xiulian',118], forge:['forge',116], tiandao:['tiandao',112],
         spike:['b_spike',98], trap:['b_trap',90], altar:['b_altar',94], wall:['b_wall',108],
         farm:['b_farm',112], hut:['b_hut',102], warehouse:['b_warehouse',110], medic:['b_medic',102], gen:['b_gen',90] };
       var _aiB = _AI_B[b.type], _aiDrawn = false;

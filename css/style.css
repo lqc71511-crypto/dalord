@@ -3171,3 +3171,11 @@ body.css-landscape #toast{bottom:128px}
   .opt-btn b { font-size: 13.5px; }
   .opt-btn span { font-size: 11px; }
 }
+
+/* v30.1 评审修复：HUD安全区/提示上移/小地图避让 */
+@media (max-height: 520px) {
+  #team-row { top: 118px; left: calc(12px + env(safe-area-inset-left)); }
+  #toast { bottom: 92px; max-width: calc(100% - 240px); }
+  #action-hint { bottom: 92px; left: calc(12px + env(safe-area-inset-left)); max-width: 46vw; }
+  #minimap-wrap { transform: scale(0.82); transform-origin: top right; }
+}
