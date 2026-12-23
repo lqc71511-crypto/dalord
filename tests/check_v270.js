@@ -1,10 +1,10 @@
-// v27.0 林夜去披风+NPC精灵+事件背景横幅+地图杂物成簇瘦身
+// v27.1 林夜去披风+NPC精灵+事件背景横幅+地图杂物成簇瘦身
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
-assert.ok(sw.includes("VERSION = '27.0'"),'sw 27.0');
-assert.ok(html.includes('v27.0')&&(html.match(/\?v=27\.0/g)||[]).length>=20,'index 27.0');
+assert.ok(sw.includes("VERSION = '27.1'"),'sw 27.1');
+assert.ok(html.includes('v27.1')&&(html.match(/\?v=27\.1/g)||[]).length>=20,'index 27.1');
 for(const f of ['hero-sprite','npc-sprites','event-art']){
-  assert.ok(html.includes('js/'+f+'.js?v=27.0'),f+' 脚本加载');
+  assert.ok(html.includes('js/'+f+'.js?v=27.1'),f+' 脚本加载');
   assert.ok(sw.includes("'./js/"+f+".js'"),f+' 预缓存');
 }
 // 林夜新精灵 + fallback 无披风
@@ -57,4 +57,4 @@ assert.ok(st.nodes.length>0,'可采集资源点不受影响');
 st.day=5;st.eventOpen=false;st.dawnEvent={title:'流民馈赠',text:'木+12',banner:'dawn',_fresh:true};
 DL.Game.showDawnEvent();
 assert.ok(st.eventOpen,'黎明事件弹窗应打开');
-console.log('check_v270 ok | 去披风/NPC精灵/事件横幅/杂物成簇('+st.decor.length+'件)/版本27.0');
+console.log('check_v270 ok | 去披风/NPC精灵/事件横幅/杂物成簇('+st.decor.length+'件)/版本27.1');

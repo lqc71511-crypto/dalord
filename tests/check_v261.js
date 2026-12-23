@@ -1,11 +1,11 @@
-// v27.0 合并版：v24.1评审小修 + v25站立精灵 + v26图鉴，版本统一27.0
+// v27.1 合并版：v24.1评审小修 + v25站立精灵 + v26图鉴，版本统一27.1
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
 const css=fs.readFileSync('css/style.css','utf8'),monsters=fs.readFileSync('js/monsters.js','utf8');
 const combat=fs.readFileSync('js/combat.js','utf8'),map=fs.readFileSync('js/map.js','utf8');
-assert.ok(sw.includes("VERSION = '27.0'"),'sw 27.0');
-assert.ok(html.includes('v27.0')&&(html.match(/\?v=27\.0/g)||[]).length>=20,'index 27.0');
-assert.ok(html.includes('js/monster-sprites.js?v=27.0'),'精灵脚本加载');
+assert.ok(sw.includes("VERSION = '27.1'"),'sw 27.1');
+assert.ok(html.includes('v27.1')&&(html.match(/\?v=27\.1/g)||[]).length>=20,'index 27.1');
+assert.ok(html.includes('js/monster-sprites.js?v=27.1'),'精灵脚本加载');
 assert.ok(sw.includes("'./js/monster-sprites.js'"),'精灵预缓存');
 // v24.1 小修在
 assert.ok(html.includes('id="minimap-wrap" class="mm-collapsed"'),'小地图默认收起');
@@ -23,8 +23,8 @@ assert.strictEqual(global.DL.CODEX.length,12,'图鉴12种');
 // 铁律
 assert.ok(css.includes('.core-bars{width:164px!important}'),'资源HUD铁律');
 assert.ok(!html.includes('btn-night'),'无入夜按钮');
-console.log('check_v261 ok | 合并v24.1+v25+v26/版本27.0/精灵直立适配');
-// v27.0 高级掉落功能：掷骰/入账真跑
+console.log('check_v261 ok | 合并v24.1+v25+v26/版本27.1/精灵直立适配');
+// v27.1 高级掉落功能：掷骰/入账真跑
 eval(fs.readFileSync('js/combat.js','utf8'));
 const DLg=global.DL;
 DLg.Map={addFloat(){},addSparks(){}}; DLg.UI={toast(){}};

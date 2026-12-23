@@ -9,7 +9,7 @@ DL.CONFIG = {
   WORLD_H: 4400, // v15 小说南北骨架：北江北→江南→关西→镇诡关→南关东
   CORE_X: 2050,              // v15 71号站：江北荒原北部（游戏扩写，借原著37号站北部深处方位）
   CORE_Y: 860,
-  VIEW_SPAN_W: 1560,         // 一屏可见的世界宽度（世界单位）；越小角色越大、探索感越强
+  VIEW_SPAN_W: 1248,         // v27.1 地图等比放大 k=1.25（1560/1.25）：只改渲染视野常量，格子坐标/存档不动；越小角色越大
   RESOURCE_MAX_D: 1950,      // 资源点最大分布半径
   SITE_MAX_D: 2180,          // 探索点最大分布半径
   ENEMY_SPAWN_R: 940,        // 诡物出生半径（相对核心固定，保证夜战时长可控且更短）
@@ -143,7 +143,7 @@ DL.CONFIG = {
   // 北海岸江北防线、西江西山脉、东大陆腹地占位。细微改动：71号站/极寒窟/拍卖周期为游戏扩写。
   REGIONS: [
     { id:'northsea', name:'北海 · 海底诡潮', y0:0, y1:300, color:'rgba(20,58,84,0.72)', labelX:2400, labelY:150 },
-    { id:'jiangbei', name:'江 北 荒 原', y0:300, y1:1650, color:'rgba(92,72,42,0.10)', labelX:2050, labelY:430 },
+    { id:'jiangbei', name:'江 北 荒 原', y0:300, y1:1650, color:'rgba(92,72,42,0.10)', labelX:1400, labelY:620 }, // v27.1 标签西移，避开江北防线地标图标压字,
     { id:'river', name:'大 江', y0:1650, y1:1780, color:'rgba(24,78,98,0.78)', labelX:2400, labelY:1715 },
     { id:'jiangnan', name:'江 南', y0:1780, y1:2550, color:'rgba(42,92,52,0.30)', labelX:2400, labelY:1920 },
     { id:'guanxi', name:'关 西 平 原', y0:2550, y1:3350, color:'rgba(96,84,44,0.13)', labelX:2400, labelY:2700 },

@@ -1,8 +1,8 @@
-// v26 怪物图鉴：12种全收录+精灵卡面+来历/习性/打法+版本27.0
+// v26 怪物图鉴：12种全收录+精灵卡面+来历/习性/打法+版本27.1
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
-assert.ok(sw.includes("VERSION = '27.0'"),'sw 27.0');
-assert.ok(html.includes('v27.0')&&(html.match(/\?v=27\.0/g)||[]).length>=20,'index 27.0');
+assert.ok(sw.includes("VERSION = '27.1'"),'sw 27.1');
+assert.ok(html.includes('v27.1')&&(html.match(/\?v=27\.1/g)||[]).length>=20,'index 27.1');
 global.window=global;
 eval(fs.readFileSync('js/config.js','utf8'));
 const D=global.DL;
@@ -23,4 +23,4 @@ const css=fs.readFileSync('css/style.css','utf8');
 assert.ok(css.includes('v26 怪物图鉴')&&css.includes('brightness(0)'),'未解锁剪影');
 assert.ok(css.includes('.core-bars{width:164px!important}'),'资源HUD铁律');
 assert.ok(!html.includes('btn-night'),'无入夜按钮');
-console.log('check_v260 ok | 图鉴12种/精灵卡面/来历习性打法/27.0');
+console.log('check_v260 ok | 图鉴12种/精灵卡面/来历习性打法/27.1');

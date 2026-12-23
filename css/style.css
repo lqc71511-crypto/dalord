@@ -3092,7 +3092,6 @@ button{border:2.5px solid #171008!important;box-shadow:2px 3px 0 rgba(0,0,0,.6)}
 .codex-detail{font-size:10.5px!important}
 .cd-meta{font-size:10px}
 .cd-body p{line-height:1.35;margin-bottom:3px}
-=======
 /* ============================================================
    v24.1 评审 must-fix：HUD 渐进披露 + 手机横屏缩小无框
    - 地区小地图默认收小图标，点击展开（再点右上角 × 收起）
@@ -3144,3 +3143,16 @@ body:has(#build-panel:not(.hidden)) .btn-zoom-reset{visibility:hidden}
 /* v26.1 评审：图鉴缩略图/详情图放大 */
 .codex-card .ci-img{width:48px;height:48px}
 .codex-panel:has(.codex-grid:not(.hidden)) .cd-img{width:92px;height:92px;flex-basis:92px}
+
+/* v27.1 评审小修：右上避让 + toast 错开底部节点标签
+   - mm-collapsed 尺寸规则曾被残留 ======= 吞掉（小地图收起仍 96×88，
+     图鉴/全景按收起位排布压面板文字）；标记已删，此处再兜底双状态 */
+#minimap-wrap.mm-collapsed{width:40px!important;height:40px!important}
+body:has(#minimap-wrap:not(.mm-collapsed)) .btn-codex{right:calc(116px + env(safe-area-inset-right))}
+body.css-landscape:has(#minimap-wrap:not(.mm-collapsed)) .btn-codex{right:116px}
+body:has(#minimap-wrap:not(.mm-collapsed)) .btn-zoom-reset{top:calc(104px + env(safe-area-inset-top))}
+body.css-landscape:has(#minimap-wrap:not(.mm-collapsed)) .btn-zoom-reset{top:104px}
+/* toast 胶囊上移，避开画面底部资源节点标签（如「富集·木材×2」） */
+#toast{bottom:calc(132px + env(safe-area-inset-bottom))}
+body.css-landscape #toast{bottom:128px}
+@media (orientation:portrait) and (max-width:820px){#toast{bottom:calc(150px + env(safe-area-inset-bottom))}}

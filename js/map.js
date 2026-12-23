@@ -1232,12 +1232,12 @@ DL.Map = {
     var _tex = (DL.Assets && DL.Assets.img && DL.Assets.img.ground);
     if (_tex && _tex.naturalWidth > 0 && ctx.drawImage) {
       ctx.save();
-      // v8 大地图：底图改成平铺（约 1600×900 一个 tile），避免拉伸整张导致糊；
+      // v8 大地图：底图改成平铺（约 2000×1125 一个 tile，v27.1 随 k 放大），避免拉伸整张导致糊；
       // 平铺后纹理密度与原 2240 世界接近，滚动探索时质感稳定。
       ctx.globalAlpha = 0.16 - nb * 0.06; // v24 纸面主导，照片贴图只留肌理
       // 用循环 drawImage 平铺（比 createPattern 更可靠，兼容各种 canvas 实现）。
       // 只画覆盖当前视野的 tile，避免大地图全量绘制开销。
-      var tileW = 1600, tileH = 900;
+      var tileW = 2000, tileH = 1125; // v27.1 与地图放大 k=1.25 同步（1600×900×1.25），纹理密度不变
       var vx0 = 0, vy0 = 0, vx1 = C.WORLD_W, vy1 = C.WORLD_H;
       if (DL.Game && DL.Game.view && DL.Game.view.cssScale && DL.Game.state) {
         var vv = DL.Game.view;
@@ -1766,8 +1766,8 @@ DL.Map = {
       ctx.moveTo(-24, 1.1); ctx.quadraticCurveTo(2, 2, 24, 0.9);
       ctx.stroke();
       // 屋顶积雪顺坡：脊上最厚，雪舌沿坡面下滑向檐口收细，檐口挂冰凌
-      ctx.fillStyle = 'rgba(232,240,248,0.66)';
-      ctx.beginPath(); ctx.ellipse(0, -2.2, 24, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(232,240,248,0.42)';
+      ctx.beginPath(); ctx.ellipse(0, -2.2, 19, 2.4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(232,240,248,0.4)'; ctx.lineCap = 'round';
       for (var sn2 = -4; sn2 <= 4; sn2++) {
         if (sn2 === 1 || sn2 === -3) continue;       // 留化雪露草处，雪不是整片贴图
@@ -1778,10 +1778,11 @@ DL.Map = {
         ctx.stroke();
       }
       ctx.lineCap = 'butt';
-      ctx.fillStyle = 'rgba(205,228,244,0.85)';
+      // v27.1 冰凌挂前檐口下贴墙面（原 y17.6 在墙基以下悬空，像抠图蓝白残边）
+      ctx.fillStyle = 'rgba(205,228,244,0.55)';
       for (var ic2 = 0; ic2 < 6; ic2++) {
-        var icx = -24 + ic2 * 9.6;
-        ctx.beginPath(); ctx.moveTo(icx, 17.6); ctx.lineTo(icx + 1.7, 17.6); ctx.lineTo(icx + 0.85, 21.5 + (ic2 % 3)); ctx.closePath(); ctx.fill();
+        var icx = -22 + ic2 * 8.8;
+        ctx.beginPath(); ctx.moveTo(icx, 5.2); ctx.lineTo(icx + 1.5, 5.2); ctx.lineTo(icx + 0.75, 8.4 + (ic2 % 3) * 0.9); ctx.closePath(); ctx.fill();
       }
       // 暖窗（十字窗棂）+ 木门
       ctx.fillStyle = '#ffc06a'; ctx.fillRect(9, 11, 8, 6);
@@ -1836,8 +1837,13 @@ DL.Map = {
     // ---- v9 营地观感精简：只留诡火（火堆由 base.draw 绘制）与一座居民房 ----
     // 按设定集「袖珍小屋 / 木屋」：夜里非战斗人员（流民）躲进去，屋外不再有人影。
     var hutX = cx - 118, hutY = cy + 26;
-    hut(hutX, hutY, 1.12, 0);
-    if (nb > 0.30) {
+    // v27.1 木屋与流民按 (x+y) 深度排序绘制：屋后的人被屋挡，不再像站屋顶
+    var _hutDrawn = false;
+    function drawHutOnce() {
+      if (_hutDrawn) return; _hutDrawn = true;
+      hut(hutX, hutY, 1.12, 0);
+    }
+    if (nb > 0.30) { drawHutOnce();
       // 窗内暖光 + 屋内人影剪影（躲避永夜）
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -1860,11 +1866,13 @@ DL.Map = {
       var walkPh = Math.sin(t * 7 + v * 2.1);
       // 三类剪影（2D 不显示名字，靠体型辨认）：瘦窄匠人 / 矮小孩童 / 披肩守夜人
       var arch = (v % 3 === 2) ? 'child' : (v % 3 === 0 ? 'watch' : 'artisan');
-      shadow(x, y + 5, arch === 'child' ? 7.5 : (arch === 'watch' ? 11 : 8.6), 3.4);
+      DL.Paper.contact(ctx, x, y + 12, arch === 'child' ? 10 : 14.5, 0.46); // v27.1 接触影贴脚加大，不再悬空无影
       // v27 流民AI精灵：按 variant 固定分配变体（不闪烁），婆婆/老翁/孩童/女猎户/农夫轮换
       var npcKeys = ['granny', 'elder', 'child', 'huntress', 'farmer', 'huntress', 'granny', 'elder'];
       var npcKey = npcKeys[v % npcKeys.length];
-      var npcH = npcKey === 'child' ? 44 : (seated ? 58 : 64);
+      // v27.1 比例统一：成人站 60 / 围火 54 / 孩童 42，婆婆佝偻略矮、老翁次之
+      var npcH = (npcKey === 'child' ? 42 : (seated ? 54 : 60)) *
+        (npcKey === 'granny' ? 0.92 : (npcKey === 'elder' ? 0.96 : 1));
       var npcBob = seated ? Math.sin(t * 1.6 + v * 1.3) * 0.8 : Math.abs(Math.sin(t * 5 + v * 2)) * -1.4;
       if (DL.Map._drawNpcSprite(ctx, npcKey, x, y + 12 + npcBob, npcH,
           Math.cos(faceA || 0) < -0.2 ? -1 : 1, t, v * 1.7)) return;
@@ -2168,19 +2176,26 @@ DL.Map = {
     // 流民：第1天没有，守住第一夜后逐日被火光引来
     var pop = DL.campPopulation(state.day).d2;
     if (nb > 0.30) pop = 0;   // v9 入夜：非战斗人员躲进居民房
-    var shown = 0;
+    // v27.1 站位拉开：围火环 44→80、环营走动 72/98→112/144，相位错开不叠压切身
+    var jobs = [], shown = 0;
     for (var si = 0; si < 4 && shown < pop; si++, shown++) {
-      var sa = si / 4 * Math.PI * 2 + 0.55;
-      person(cx + Math.cos(sa) * 44, cy + Math.sin(sa) * 41 + Math.sin(t * 1.6 + si) * 0.8,
-        robeCols[si], true, sa, si);
+      var sa = si / 4 * Math.PI * 2 + 1.35;
+      jobs.push({ x: cx + Math.cos(sa) * 80, y: cy + Math.sin(sa) * 72 + Math.sin(t * 1.6 + si) * 0.8,
+        col: robeCols[si], seated: true, faceA: sa, v: si });
     }
     for (var wi = 0; wi < 4 && shown < pop; wi++, shown++) {
       var dir = wi % 2 ? -1 : 1;
-      var wr = wi < 2 ? 72 : 98;
-      var wa = t * 0.045 * dir * (wi < 2 ? 1.5 : 1) + wi * 1.7;
-      person(cx + Math.cos(wa) * wr, cy + Math.sin(wa) * wr * 0.94 + Math.abs(Math.sin(t * 5 + wi * 2)) * -1.6,
-        robeCols[4 + wi], false, wa, 4 + wi);
+      var wr = wi < 2 ? 112 : 144;
+      var wa = t * 0.04 * dir * (wi < 2 ? 1.4 : 1) + wi * 1.85 + 0.6;
+      jobs.push({ x: cx + Math.cos(wa) * wr, y: cy + Math.sin(wa) * wr * 0.94 + Math.abs(Math.sin(t * 5 + wi * 2)) * -1.6,
+        col: robeCols[4 + wi], seated: false, faceA: wa, v: 4 + wi });
     }
+    jobs.sort(function (a, b) { return (a.x + a.y) - (b.x + b.y); });
+    for (var ji = 0; ji < jobs.length; ji++) {
+      if (!_hutDrawn && jobs[ji].x + jobs[ji].y > hutX + hutY) drawHutOnce();
+      person(jobs[ji].x, jobs[ji].y, jobs[ji].col, jobs[ji].seated, jobs[ji].faceA, jobs[ji].v);
+    }
+    drawHutOnce();
   },
 
   // 副手张西号专属模型（2D 不显示名字）：高髻散发短须、宽肩厚灰黑交领战袍、

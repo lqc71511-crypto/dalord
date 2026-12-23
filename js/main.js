@@ -812,7 +812,7 @@ DL.Game = {
       // v9：蓝图（后期建筑解锁）、已发现站点、当前所在站点
       blueprints: {}, stations: { s71: 1 }, currentStation: 's71', scout: null, mount: 'walk', seeds: {},
       buildings: [], enemies: [], tracers: [], drops: [],
-      zhang: { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
+      zhang: { x: C.CORE_X + 92, y: C.CORE_Y + 30, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false },
       floaters: [], particles: [],
       wave: null,
       heroes: [], lost: [], dmgBonus: 0, towerDmgBonus: 0, materials: {}, equipment: [], visitor: null,
@@ -2212,11 +2212,11 @@ DL.Game = {
   // 副手张西号：养伤（第1-2天火边）→ 跟随（白天）→ 守夜（夜里迎敌射击）
   updateZhang: function (dt) {
     var s = this.state, C = DL.CONFIG;
-    if (!s.zhang) s.zhang = { x: C.CORE_X + 62, y: C.CORE_Y + 44, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false };
+    if (!s.zhang) s.zhang = { x: C.CORE_X + 92, y: C.CORE_Y + 30, mode: 'rest', atkCd: 0, faceX: -0.7, faceY: -0.7, moving: false };
     var z = s.zhang, p = s.player;
     var tx, ty;
     if (s.day <= 2 && s.phase === 'day') {
-      z.mode = 'rest'; tx = C.CORE_X + 62; ty = C.CORE_Y + 44;
+      z.mode = 'rest'; tx = C.CORE_X + 92; ty = C.CORE_Y + 30;
     } else if (s.phase === 'night') {
       z.mode = 'guard';
       var foe = null, best = 1e9;

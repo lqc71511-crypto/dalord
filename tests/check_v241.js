@@ -10,8 +10,8 @@ const paper = fs.readFileSync('js/paper.js', 'utf8');
 const main = fs.readFileSync('js/main.js', 'utf8');
 const css = fs.readFileSync('css/style.css', 'utf8');
 
-assert.ok(sw.includes("VERSION = '27.0'"), 'sw VERSION 应为 27.0');
-assert.ok(html.includes('v27.0') && (html.match(/\?v=27\.0/g) || []).length >= 20, 'index 版本/查询串应全 27.0');
+assert.ok(sw.includes("VERSION = '27.1'"), 'sw VERSION 应为 27.1');
+assert.ok(html.includes('v27.1') && (html.match(/\?v=27\.1/g) || []).length >= 20, 'index 版本/查询串应全 27.1');
 
 // 1 怪物永远直立：不再按朝向角旋转 sprite，只翻转；体型封顶；名牌 anchor 水平
 assert.ok(!combat.includes('ctx.rotate(DL.Iso.angle(e.angle)'), '怪物不得随朝向旋转躺倒');
@@ -50,4 +50,4 @@ assert.ok(map.includes('不规则石块簇') && base.includes('降饱和灰绿')
 assert.ok(!base.includes("ctx.fillStyle = '#7ba85f'"), '作物亮绿应删除');
 assert.ok(base.includes('血条缩窄贴合、满血不显') && base.includes('b.x - 13, b.y - 27, 26, 3'), '建筑血条缩窄');
 assert.ok(!/createLinearGradient\(b\.x - 11/.test(base), '灯塔身渐变应改平面色');
-console.log('check_v241 ok | 评审must-fix五条/版本27.0/铁律');
+console.log('check_v241 ok | 评审must-fix五条/版本27.1/铁律');
