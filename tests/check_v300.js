@@ -27,7 +27,11 @@ sandbox._s = s;
 DL.V30.ensure(s);
 ok(DL.V30.rainInfo(8).warn && DL.V30.rainInfo(9).active && DL.V30.rainInfo(11).stage === 3 && !DL.V30.rainInfo(12).active, '雨季第9-11夜+提前预警');
 ok(DL.V30.rainInfo(23).active, '雨季每14天复现');
-ok(DL.V30.recruitLi(s, false) && s.li.joined && DL.Heroes.has(s, 'liqingming'), '李青明招募入队');
+const _f=s.food,_sc=s.scrap;
+ok(DL.V30.recruitLi(s) && s.li.joined && DL.Heroes.has(s, 'liqingming') && s.food===_f && s.scrap===_sc, '李青明无条件入队不耗资源');
+// 零资源也能入队
+const s2={day:5,phase:'day',food:0,scrap:0,heroes:[],buildings:[],player:{x:0,y:0}};
+DL.V30.ensure(s2); ok(DL.V30.recruitLi(s2)&&s2.li.joined&&s2.food===0&&s2.scrap===0,'零粮零诡石李青明照样入队');
 s.buildings.push({ type: 'xiulian', level: 1, hp: 105, maxHp: 105, x: 0, y: 0 });
 ok(DL.V30.cultivatorCap(s) === 3, '问道台+李青明修行者上限3');
 const foodBefore = s.food;

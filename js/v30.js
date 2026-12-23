@@ -169,11 +169,10 @@ DL.V30 = {
     return true;
   },
 
-  recruitLi: function (s, free) {
+  recruitLi: function (s) {
     this.ensure(s);
     if (s.li.joined) return true;
-    if (!free && (s.food < 12 || s.scrap < 6)) return false;
-    if (!free) { s.food -= 12; s.scrap -= 6; }
+    // 李青明无条件入队：不耗粮、不耗诡石（Evan 2026-12-23 定）
     s.li.joined = true;
     if (!DL.Heroes.has(s, 'liqingming')) s.heroes.push({ id: 'liqingming', strengthened: false });
     s.storyFlags.liJoined = s.day;
@@ -196,21 +195,17 @@ DL.V30 = {
       return show({ img: '', banner: 'refugees', name: '荒原传闻', role: '青衣剑客',
         bg: '逃难的猎户说，雨季将至，有个背剑的青衣修行者在荒原上斩诡救人，名叫李青明。他问的第一句话是：哪座站的火最弱？',
         quote: '「火弱的地方，才更需要剑。」' }, '剧情 · 李青明', '第5日他将抵达71号站', [
-        { label: '备好粮与诡石迎他', sub: '第5日招募需 粮12 / 诡石6', onClick: function () { DL.Audio.click(); close(); } }
+        { label: '等他来', sub: '第5日他自会入站，不取分文', onClick: function () { DL.Audio.click(); close(); } }
       ]);
     }
-    if (s.day >= 5 && !s.li.joined && !f.liRefused) {
-      var lack = s.food < 12 || s.scrap < 6;
+    if (s.day >= 5 && !s.li.joined) {
       return show({ img: (DL.V30Sprites||{}).liqingming || '', banner: 'refugees', name: '李青明', role: '修行者 · 青衣剑客',
-        bg: '雨幕未至，青衣先到。李青明站在罩外，剑上还滴着黑雾凝的水：「71号站的火，我守。条件只有一个——雨季来了，别让我一个人站在雨里。」',
+        bg: '雨幕未至，青衣先到。李青明站在罩外，剑上还滴着黑雾凝的水：「71号站的火，我守。不收粮，不收诡石——雨季来了，别让我一个人站在雨里，就够了。」',
         quote: '「火小不要紧。剑在，雨就进不了站。」' }, '剧情 · 配角入队', '入队：领主伤害+6 · 全塔伤害+10% · 夜里亲自守夜', [
-        { label: '迎李青明入站', lack: lack, sub: '粮12 / 诡石6（现有 粮' + (s.food || 0) + ' 诡石' + s.scrap + '）',
+        { label: '迎李青明入站', sub: '无条件入队 · 不耗粮 · 不耗诡石',
           onClick: function () {
-            if (self.recruitLi(s, false)) { DL.Audio.build(); close(); DL.UI.banner('李青明入站', '青衣剑客守夜 · 修行者上限+1', 'good'); }
-            else { DL.Audio.deny(); DL.UI.toast(s, '粮或诡石不足，李青明在罩外等你备齐'); }
-          } },
-        { label: '暂且婉拒', sub: '他会在荒原等到雨季前', cls: 'ghost',
-          onClick: function () { f.liRefused = s.day; DL.Audio.click(); close(); } }
+            self.recruitLi(s); DL.Audio.build(); close(); DL.UI.banner('李青明入站', '青衣剑客守夜 · 修行者上限+1', 'good');
+          } }
       ]);
     }
     if (s.day >= 8 && !f.rainWarned) {
