@@ -2077,7 +2077,7 @@ DL.Combat = {
   },
 
   // 箭矢 + 诡物（剪影 + 眼睛优先：雾里先看到轮廓和眼睛）
-  draw: function (ctx, state) { /*v19 ink monsters: silhouette+red eyes, grade via canvas*/
+  draw: function (ctx, state) { /* v24 纸片诡物：粗描边+排线+红眼+立牌摇摆 */
     var i;
     if (state.tracers.length) {
       ctx.save();
@@ -2141,7 +2141,7 @@ DL.Combat = {
       // 脚下黑雾
       ctx.fillStyle = 'rgba(10,14,22,0.4)';
       ctx.beginPath(); ctx.ellipse(e.x, e.y + r * 0.62, r * 1.35, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-      var eyeRgb = e.type === 'mist' ? '150,212,255' : (e.type === 'brute' ? '255,90,60' : '255,60,45');
+      var eyeRgb = e.type === 'brute' ? '255,90,60' : '255,60,45'; // v24 红眼统一
       var glowA = e.type === 'boss' ? 0.34 : (e.type === 'dogking' ? 0.3 :
         (e.type === 'brute' ? 0.26 : (e.type === 'mist' ? 0.2 : 0.16)));
       ctx.save();
@@ -2158,7 +2158,9 @@ DL.Combat = {
       var recoil = e.hit > 0 ? -e.hit * 26 : 0; // 受击后仰
       ctx.translate(e.x + Math.cos(e.angle) * (lungeOff + recoil),
         e.y + bob + Math.sin(e.angle) * (lungeOff + recoil)); DL.Iso.upright(ctx);
-      ctx.rotate(DL.Iso.angle(e.angle) + (e.hit > 0 ? Math.sin(e.hit * 40) * 0.06 : 0));
+      ctx.rotate(DL.Iso.angle(e.angle) + (e.hit > 0 ? Math.sin(e.hit * 40) * 0.06 : 0)
+        + (DL.Paper ? DL.Paper.sway(state.time, (e.seed || e.x * 0.01), 0.02) : 0)); // v24 纸片摇摆
+      var _br = 1 + Math.sin(state.time * 3.4 + (e.seed || 0) * 3) * 0.015; ctx.scale(_br, 1 / _br); // 纸片呼吸
       if (e.hit > 0) ctx.scale(1 - e.hit * 0.55, 1 + e.hit * 0.4); // 受击挤压
       if (e.type === 'brute') this._drawBrute(ctx, e, false);
       else if (e.type === 'boss') this._drawBoss(ctx, e, false);

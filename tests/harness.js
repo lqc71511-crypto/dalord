@@ -49,7 +49,7 @@ sandbox.document = {
   createElement: () => mkEl('canvas')
 };
 vm.createContext(sandbox);
-['config', 'assets', 'audio', 'fuel', 'upgrade', 'characters', 'map', 'build3d', 'base', 'combat', 'ui', 'camp3d', 'main'].forEach(n =>
+['config', 'paper', 'assets', 'audio', 'fuel', 'upgrade', 'characters', 'map', 'build3d', 'base', 'combat', 'ui', 'camp3d', 'main'].forEach(n =>
   vm.runInContext(fs.readFileSync('js/' + n + '.js', 'utf8'), sandbox, { filename: n + '.js' }));
 
 module.exports = { sandbox, els, rafQ };

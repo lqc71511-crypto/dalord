@@ -1,12 +1,12 @@
-/* 《大领主》诡物 v20 —— 黑暗地牢风（老板选 A）
-   重墨哥特：粗黑描边 #120e0c / 尸灰 / 血朱 / 烛火暖边 / 尸白骨
+/* 《大领主》诡物 v24 —— 纸片立牌风（饥荒式剪纸，保留诡异感）
+   粗黑手绘描边（线宽放大）/ 平面色块 / 干墨排线 / 红眼 / 烛火暖边
    以黑为骨，赤为魂。全部 11 种诡物逐个重绘，剪影可辨。
    坐标系：面朝 +x（draw 已 rotate 到 e.angle），r = e.r。 */
 (function () {
   'use strict';
   if (!window.DL || !DL.Combat) return;
-  var INK = '#120e0c', INK2 = '#241a14', CORPSE = '#5a5348', CORPSE_D = '#37312a',
-      CORPSE_L = '#8a7f6d', BONE = '#d8c9a3', BONE_D = '#a08c66',
+  var INK = '#17110b', INK2 = '#241a14', CORPSE = '#6e6455', CORPSE_D = '#453d33',
+      CORPSE_L = '#9a8c74', BONE = '#d8c9a3', BONE_D = '#a08c66',
       BLOOD = '#8b1e1e', BLOOD_L = '#c92a2a', FLESH = '#4e2c28', FLESH_L = '#6e4438',
       CANDLE = 'rgba(255,170,80,0.55)', EYE = '#ff3b30';
 
@@ -16,12 +16,12 @@
     for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.4; ctx.lineJoin = 'round'; ctx.stroke(); // v24 粗描边
   }
   function E(ctx, x, y, rx, ry, rot, fill, lw) {
     ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (lw) { ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke(); }
+    if (lw) { ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.4; ctx.stroke(); }
   }
   function L(ctx, x1, y1, x2, y2, col, lw) {
     ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round';

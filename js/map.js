@@ -287,15 +287,15 @@ DL.Map = {
     for (var i = 0; i < _decor.length; i++) {
       var d = _decor[i];
       ctx.save(); ctx.translate(d.x, d.y); DL.Iso.upright(ctx); ctx.scale(d.s, d.s); // v23等距直立
-      ctx.globalAlpha = 0.92; // v18 装饰实体化无环，与可采集分开
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath(); ctx.ellipse(3, 7, 17, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(DL.Paper.sway(state.time, d.seed, d.kind === 'deadtree' ? 0.03 : 0.01)); // v24 纸片摇摆
+      ctx.globalAlpha = 0.96;
+      DL.Paper.contact(ctx, 0, 8, 18, 0.4);
       if (d.kind === 'deadtree') {
-        ctx.strokeStyle = 'rgba(38,30,24,' + (0.95 - nb * 0.25) + ')';
+        ctx.strokeStyle = '#241a12';
         ctx.lineCap = 'round';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 6.5; // v24 扭曲枯树粗描边
         ctx.beginPath(); ctx.moveTo(0, 8); ctx.quadraticCurveTo(-2, -14, 2, -30); ctx.stroke();
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 3.6;
         ctx.beginPath();
         ctx.moveTo(0, -16); ctx.quadraticCurveTo(-13, -24, -19, -36);
         ctx.moveTo(1, -22); ctx.quadraticCurveTo(12, -30, 17, -42);
@@ -306,13 +306,11 @@ DL.Map = {
         ctx.fillStyle = 'rgba(226,234,240,' + (0.22 - nb * 0.2) + ')';
         ctx.beginPath(); ctx.ellipse(-2, 7, 15, 4.2, 0, 0, Math.PI * 2); ctx.fill();
       } else if (d.kind === 'rock') {
-        var rg = ctx.createLinearGradient(-18, -16, 18, 10);
-        rg.addColorStop(0, '#8a7a62'); rg.addColorStop(0.55, '#5d5142'); rg.addColorStop(1, '#38302a'); // v18 暖灰岩
-        ctx.fillStyle = rg;
+        ctx.fillStyle = '#7d7060'; // v24 平面色块石
         ctx.beginPath();
         ctx.moveTo(-19, 8); ctx.lineTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14);
         ctx.lineTo(19, 2); ctx.lineTo(12, 9); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(18,22,28,0.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+        DL.Paper.ink(ctx, 3.2); ctx.stroke(); DL.Paper.hatch(ctx, -6, -8, 16, 12, 5, 'rgba(23,17,11,0.5)', 2);
         ctx.strokeStyle = 'rgba(215,228,240,0.4)';
         ctx.beginPath(); ctx.moveTo(-14, -9); ctx.lineTo(-3, -19); ctx.lineTo(11, -14); ctx.stroke();
         ctx.fillStyle = 'rgba(232,242,250,' + (0.8 - nb * 0.25) + ')';
@@ -324,8 +322,8 @@ DL.Map = {
         ctx.beginPath(); ctx.moveTo(-16, 7); ctx.lineTo(-7, 5.4); ctx.lineTo(1, 7.2); ctx.lineTo(10, 8.4);
         ctx.moveTo(-7, 5.4); ctx.lineTo(-4.6, 1.6); ctx.stroke();
       } else if (d.kind === 'ruin') {
-        ctx.fillStyle = '#4c4438';
-        ctx.fillRect(-20, -6, 40, 14);
+        ctx.fillStyle = '#6e6050';
+        ctx.fillRect(-20, -6, 40, 14); DL.Paper.ink(ctx, 3); ctx.strokeRect(-20, -6, 40, 14);
         ctx.fillStyle = '#5d5342';
         ctx.fillRect(-20, -16, 13, 12); ctx.fillRect(8, -22, 12, 18);
         ctx.strokeStyle = 'rgba(24,20,14,0.75)'; ctx.lineWidth = 1.1;
@@ -347,8 +345,8 @@ DL.Map = {
         ctx.moveTo(-11, 6.2); ctx.lineTo(-9, 2.4); ctx.moveTo(2, 6.4); ctx.lineTo(4.4, 2.8);
         ctx.stroke();
       } else if (d.kind === 'bones') {
-        ctx.strokeStyle = 'rgba(222,212,188,' + (0.92 - nb * 0.2) + ')';
-        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.strokeStyle = '#e2d4b8';
+        ctx.lineWidth = 4.2; ctx.lineCap = 'round';
         for (var rib2 = 0; rib2 < 4; rib2++) {
           ctx.beginPath();
           ctx.arc(-10 + rib2 * 7, 6, 13 - rib2 * 1.4, Math.PI * 1.05, Math.PI * 1.95);
@@ -908,21 +906,21 @@ DL.Map = {
       x.lineTo(4800, y1); x.lineTo(0, y1); x.closePath(); x.fill();
     }
     // —— 基底分区（自北向南小说骨架）——
-    band(0, 4400, '#3d342a', 0); //v19 ink earth // v18 暗蓝灰地面(参考图)                       // 荒原底
-    band(1780, 4400, '#2e4030', 46);                   // 江南以南绿意
-    band(2550, 4400, '#4c4630', 40);                   // 关西/关东平原
-    band(3480, 4400, '#4e5638', 36);                   // 关东草原
+    band(0, 4400, '#7e6f52', 0); // v24 灰黄纸面 //v19 ink earth // v18 暗蓝灰地面(参考图)                       // 荒原底
+    band(1780, 4400, '#5d6c47', 46);                   // 江南以南绿意
+    band(2550, 4400, '#8a7a54', 40);                   // 关西/关东平原
+    band(3480, 4400, '#77804f', 36);                   // 关东草原
     // 大色斑驳（土丘/草甸明暗）
     for (var i = 0; i < 300; i++) {
       var bx = rr(560, 4300), by = rr(280, 4380);
-      var tone = by < 1650 ? (rnd() < 0.5 ? 'rgba(122,96,58,0.16)' : 'rgba(52,46,36,0.18)')
-        : by < 2550 ? (rnd() < 0.5 ? 'rgba(70,110,66,0.20)' : 'rgba(28,48,34,0.22)')
-        : (rnd() < 0.5 ? 'rgba(140,128,72,0.15)' : 'rgba(66,72,42,0.18)');
+      var tone = by < 1650 ? (rnd() < 0.5 ? 'rgba(168,146,102,0.34)' : 'rgba(96,80,56,0.34)')
+        : by < 2550 ? (rnd() < 0.5 ? 'rgba(110,132,82,0.36)' : 'rgba(62,82,52,0.36)')
+        : (rnd() < 0.5 ? 'rgba(178,160,102,0.32)' : 'rgba(104,104,64,0.32)');
       x.globalAlpha=0.45; ell(bx, by, rr(20, 64), rr(9, 24), tone); x.globalAlpha=1;
     }
     // —— 北海：深水渐变+浪纹+泡沫海岸线+沙滩 ——
     var sea = x.createLinearGradient(0, 0, 0, 330);
-    sea.addColorStop(0, '#0d2c44'); sea.addColorStop(0.75, '#17455e'); sea.addColorStop(1, '#2a6472');
+    sea.addColorStop(0, '#274b5c'); sea.addColorStop(0.75, '#35606e'); sea.addColorStop(1, '#4a7a7c');
     x.fillStyle = sea; x.beginPath(); x.moveTo(0, 0); x.lineTo(4800, 0);
     for (var cx2 = 4800; cx2 >= 0; cx2 -= 120) x.lineTo(cx2, 292 + Math.sin(cx2 * 0.005) * 26 + Math.sin(cx2 * 0.017) * 9);
     x.closePath(); x.fill();
@@ -965,7 +963,7 @@ DL.Map = {
     x.lineCap = 'round';
     x.strokeStyle = 'rgba(188,164,118,0.75)'; x.lineWidth = 168; riverPath(0); x.stroke();
     var rg = x.createLinearGradient(0, 1620, 0, 1810);
-    rg.addColorStop(0, '#2c6a7c'); rg.addColorStop(0.5, '#1d4f66'); rg.addColorStop(1, '#2a6274');
+    rg.addColorStop(0, '#4a7a7c'); rg.addColorStop(0.5, '#35606e'); rg.addColorStop(1, '#4a7a7c');
     x.strokeStyle = rg; x.lineWidth = 132; riverPath(0); x.stroke();
     x.strokeStyle = 'rgba(190,220,228,0.28)'; x.lineWidth = 3;
     [-38, -14, 16, 40].forEach(function (o) { riverPath(o); x.stroke(); });
@@ -1078,9 +1076,37 @@ DL.Map = {
     for(i=0;i<11000;i++){var hx2=rr(0,4780),hy2=rr(320,4380),hl=rr(10,30);x.beginPath();x.moveTo(hx2,hy2);x.lineTo(hx2+hl,hy2+hl*0.28);x.stroke();}
     x.strokeStyle='rgba(216,201,163,0.10)';
     for(i=0;i<1600;i++){var hx3=rr(0,4780),hy3=rr(320,4380);x.beginPath();x.moveTo(hx3,hy3);x.lineTo(hx3+rr(8,20),hy3+4);x.stroke();}
-    // 营地空地（夯土，不被地貌盖住建筑）
-    ell(C.CORE_X, C.CORE_Y, 330, 305, 'rgba(92,78,56,0.5)');
-    ell(C.CORE_X, C.CORE_Y, 290, 268, 'rgba(104,88,62,0.45)');
+    // v24 纸片地面：旋涡草纹 + 排线簇 + 手绘抖动色块 + 干笔触（烘焙零运行时成本）
+    if (DL.Paper) {
+      for (i = 0; i < 2000; i++) { // 旋涡草纹（避开海面）
+        var swx = rr(40, 4760), swy = rr(340, 4360);
+        DL.Paper.swirl(x, swx, swy, rr(18, 48), i, 'rgba(38,30,18,' + rr(0.34, 0.58) + ')', rr(2.4, 3.8));
+      }
+      for (i = 0; i < 1100; i++) { // 干墨排线簇
+        DL.Paper.hatch(x, rr(40, 4720), rr(340, 4340), rr(22, 52), rr(9, 18), 5,
+          'rgba(38,30,18,' + rr(0.25, 0.45) + ')', 2.2);
+      }
+      for (i = 0; i < 260; i++) { // 抖动色块边缘（剪纸色块）
+        var blx = rr(60, 4740), bly = rr(350, 4350);
+        x.fillStyle = i % 2 ? 'rgba(190,168,120,0.20)' : 'rgba(84,70,48,0.20)';
+        DL.Paper.blob(x, blx, bly, rr(36, 96), rr(16, 40), i); x.fill();
+        x.strokeStyle = 'rgba(38,30,18,0.30)'; x.lineWidth = 2.4; x.stroke();
+      }
+      x.lineCap = 'round';
+      for (i = 0; i < 2400; i++) { // 干笔触短擦
+        var dbx = rr(20, 4780), dby = rr(330, 4380), dbl = rr(14, 44);
+        x.strokeStyle = rnd() < 0.5 ? 'rgba(226,208,168,0.16)' : 'rgba(52,42,28,0.18)';
+        x.lineWidth = rr(2.5, 5);
+        x.beginPath(); x.moveTo(dbx, dby);
+        x.quadraticCurveTo(dbx + dbl * 0.5, dby - rr(1, 5), dbx + dbl, dby + rr(-2, 4)); x.stroke();
+      }
+      x.lineCap = 'butt';
+    }
+    // 营地空地（夯土纸面 + 墨圈，不被地貌盖住建筑）
+    ell(C.CORE_X, C.CORE_Y, 330, 305, 'rgba(150,128,92,0.34)');
+    ell(C.CORE_X, C.CORE_Y, 290, 268, 'rgba(166,142,102,0.30)');
+    x.strokeStyle = 'rgba(38,30,18,0.4)'; x.lineWidth = 3;
+    x.beginPath(); x.ellipse(C.CORE_X, C.CORE_Y, 318, 294, 0, 0, 6.29); x.stroke();
     this._terrainCanvas = cv;
     return cv;
   },
@@ -1113,6 +1139,10 @@ DL.Map = {
       }
     }
     ctx.restore();
+    if (nb > 0.02) { // v24 夜：纸面转深蓝黑，暖光只剩诡火圈（drawLighting 叠加）
+      ctx.fillStyle = 'rgba(10,14,30,' + (nb * 0.52) + ')';
+      ctx.fillRect(vx, vy, vw, vh);
+    }
   },
   drawRegions: function (ctx, state) {
     var C = DL.CONFIG, nb = state.nightBlend || 0;
@@ -1141,9 +1171,9 @@ DL.Map = {
     var C = DL.CONFIG, nb = state.nightBlend || 0, i, j;
     // 基底：土黄灰褐 → 墨夜蓝
     var g = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, 60, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.72);
-    g.addColorStop(0, nb > 0.5 ? '#171a24' : '#454b58');
-    g.addColorStop(0.55, nb > 0.5 ? '#10121c' : '#363c48');
-    g.addColorStop(1, nb > 0.5 ? '#080a12' : '#262b36');
+    g.addColorStop(0, nb > 0.5 ? '#171a24' : '#9a8a68');
+    g.addColorStop(0.55, nb > 0.5 ? '#10121c' : '#857556');
+    g.addColorStop(1, nb > 0.5 ? '#080a12' : '#6d5f47');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
 
@@ -1154,7 +1184,7 @@ DL.Map = {
       ctx.save();
       // v8 大地图：底图改成平铺（约 1600×900 一个 tile），避免拉伸整张导致糊；
       // 平铺后纹理密度与原 2240 世界接近，滚动探索时质感稳定。
-      ctx.globalAlpha = 0.55 - nb * 0.2; // v18 贴图降权程序色主导
+      ctx.globalAlpha = 0.16 - nb * 0.06; // v24 纸面主导，照片贴图只留肌理
       // 用循环 drawImage 平铺（比 createPattern 更可靠，兼容各种 canvas 实现）。
       // 只画覆盖当前视野的 tile，避免大地图全量绘制开销。
       var tileW = 1600, tileH = 900;
@@ -1182,7 +1212,7 @@ DL.Map = {
       }
       ctx.restore();
       // 贴图偏冷，叠一层土黄调让它融入荒原基调（夜里转冷蓝）
-      ctx.fillStyle = nb > 0.5 ? 'rgba(26,18,44,0.22)' : 'rgba(52,58,52,0.14)'; // v18 环境冷罩
+      ctx.fillStyle = nb > 0.5 ? 'rgba(16,20,38,0.3)' : 'rgba(150,130,92,0.18)'; // v24 纸面罩
       ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
     }
 
@@ -1544,11 +1574,30 @@ DL.Map = {
       }
       ctx.stroke(); ctx.restore(); ctx.lineCap = 'butt';
     }
+    // v24 夜里光圈外压暗：诡火暖光圈是唯一暖源，圈外沉入深蓝黑
+    if (nb > 0.02) {
+      var og = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, fr * 0.9, C.CORE_X, C.CORE_Y, fr * 3.4);
+      og.addColorStop(0, 'rgba(8,10,24,0)');
+      og.addColorStop(0.55, 'rgba(8,10,24,' + (nb * 0.34) + ')');
+      og.addColorStop(1, 'rgba(5,6,16,' + (nb * 0.62) + ')');
+      ctx.fillStyle = og;
+      ctx.fillRect(C.CORE_X - fr * 3.4, C.CORE_Y - fr * 3.4, fr * 6.8, fr * 6.8);
+      // 护罩红光晕（贴地红圈呼吸）
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var shR = (DL.Base && DL.Base.shieldRadius) ? DL.Base.shieldRadius(state) : 260;
+      var sg2 = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, shR * 0.82, C.CORE_X, C.CORE_Y, shR * 1.12);
+      sg2.addColorStop(0, 'rgba(255,59,48,0)');
+      sg2.addColorStop(0.72, 'rgba(255,59,48,' + (0.10 + nb * 0.16) * flick + ')');
+      sg2.addColorStop(1, 'rgba(255,59,48,0)');
+      ctx.fillStyle = sg2;
+      ctx.fillRect(C.CORE_X - shR * 1.12, C.CORE_Y - shR * 1.12, shR * 2.24, shR * 2.24);
+      ctx.restore();
+    }
     // 暗角：四角压暗，视线收束到营地（夜里更重）
     var vg = ctx.createRadialGradient(C.CORE_X, C.CORE_Y, C.WORLD_H * 0.40, C.CORE_X, C.CORE_Y, C.WORLD_W * 0.64);
     vg.addColorStop(0, 'rgba(4,10,26,0)');
     vg.addColorStop(0.6, 'rgba(6,14,34,' + (0.10 + nb * 0.12) + ')');
-    vg.addColorStop(1, 'rgba(3,8,24,' + (0.44 + nb * 0.26) + ')');
+    vg.addColorStop(1, 'rgba(3,8,24,' + (0.58 + nb * 0.28) + ')');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, C.WORLD_W, C.WORLD_H);
   },
@@ -1565,7 +1614,7 @@ DL.Map = {
     }
     function hut(x, y, s, rot) {
       shadow(x, y, 30 * s, 11 * s);
-      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(rot); ctx.scale(s, s);
+      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(rot + DL.Paper.sway(t, x * 0.01, 0.006)); ctx.scale(s, s);
       // 石基座（错缝石块+雪沿）
       for (var sb = 0; sb < 6; sb++) {
         ctx.fillStyle = sb % 2 ? '#565d66' : '#454b54';
@@ -1579,6 +1628,8 @@ DL.Map = {
         ctx.fillStyle = plankCols[pi2];
         ctx.fillRect(-26 + pi2 * 7.45, -14, 7.45, 30);
       }
+      DL.Paper.ink(ctx, 3); ctx.strokeRect(-26, -14, 52, 30); // v24 立牌描边
+      DL.Paper.hatch(ctx, 8, -10, 15, 22, 6, 'rgba(23,17,11,0.4)', 2);
       var wallG = ctx.createLinearGradient(-26, 0, 26, 0);
       wallG.addColorStop(0, 'rgba(255,210,150,0.13)'); wallG.addColorStop(0.55, 'rgba(0,0,0,0)');
       wallG.addColorStop(1, 'rgba(0,0,0,0.34)');
@@ -1603,11 +1654,12 @@ DL.Map = {
       var roofG = ctx.createLinearGradient(0, -16, 0, 0);
       roofG.addColorStop(0, '#a07c46'); roofG.addColorStop(1, '#7d5f33');
       ctx.fillStyle = roofG;
-      ctx.beginPath(); ctx.moveTo(-31, -16); ctx.lineTo(31, -16); ctx.lineTo(24, 0); ctx.lineTo(-24, 0); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-31, -16); ctx.lineTo(31, -16); ctx.lineTo(24, 0); ctx.lineTo(-24, 0); ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 3.2); ctx.stroke();
       var roofG2 = ctx.createLinearGradient(0, 0, 0, 17);
       roofG2.addColorStop(0, '#86683a'); roofG2.addColorStop(1, '#5f4826');
       ctx.fillStyle = roofG2;
-      ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(24, 0); ctx.lineTo(31, 17); ctx.lineTo(-31, 17); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(24, 0); ctx.lineTo(32, 5); ctx.lineTo(-32, 5); ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 3.2); ctx.stroke(); // v24 立牌正面檐口（墙面窗门露出）
+      DL.Paper.hatch(ctx, -24, -13, 48, 11, 12, 'rgba(52,38,18,0.55)', 2); // 屋顶排线
       ctx.strokeStyle = 'rgba(60,44,20,0.55)'; ctx.lineWidth = 1;
       for (var j = -4; j <= 4; j++) {
         ctx.beginPath(); ctx.moveTo(j * 7, -15); ctx.lineTo(j * 5.4, 0); ctx.lineTo(j * 7, 16); ctx.stroke();
@@ -1743,7 +1795,7 @@ DL.Map = {
       // 三类剪影（2D 不显示名字，靠体型辨认）：瘦窄匠人 / 矮小孩童 / 披肩守夜人
       var arch = (v % 3 === 2) ? 'child' : (v % 3 === 0 ? 'watch' : 'artisan');
       shadow(x, y + 5, arch === 'child' ? 7.5 : (arch === 'watch' ? 11 : 8.6), 3.4);
-      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx);
+      ctx.save(); ctx.translate(x, y); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, v * 1.7, seated ? 0.012 : 0.02)); // v24 纸片小人摇摆
       var flipP = Math.cos(faceA || 0) < -0.2 ? -1 : 1;
       if (arch === 'artisan') ctx.scale(flipP * 0.84, 1.07);       // 瘦窄高挑
       else if (arch === 'child') ctx.scale(flipP * 0.9, 0.74);     // 矮小（头另放大）
@@ -2076,7 +2128,7 @@ DL.Map = {
     ctx.beginPath(); ctx.ellipse(z.x, z.y + 13, 16, 5.6, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(z.x + 3, z.y + 13, 13, 4.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.translate(z.x, z.y + bob); DL.Iso.upright(ctx);
+    ctx.save(); ctx.translate(z.x, z.y + bob); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, 7, moving ? 0.008 : 0.018));
     var flip = (z.faceX || 1) < 0 ? -1 : 1;
     ctx.scale(flip * 1.3, 1.3);
     var hipY = seated ? 3.4 : 5.6;
@@ -2185,7 +2237,8 @@ DL.Map = {
     ctx.lineTo(-3.6, 10.2); ctx.lineTo(-6, 8.4); ctx.lineTo(-8.8, 9.8);  // 毛边下摆
     ctx.quadraticCurveTo(-8.2, hipY + 1, -8.6, shoulderY + 1.2);
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+    DL.Paper.ink(ctx, 2.6); ctx.stroke();
+    DL.Paper.hatch(ctx, 2, shoulderY + 8, 6, 10, 4, 'rgba(23,17,11,0.45)', 1.8);
     // 衣层：内衬交领（双层领口）+ 袍面竖纹 + 肩头雪
     ctx.strokeStyle = 'rgba(235,225,200,0.85)'; ctx.lineWidth = 1.7;
     ctx.beginPath();
@@ -2404,7 +2457,7 @@ DL.Map = {
     ctx.fillStyle = '#e8dcc0';
     ctx.fillText('访客·' + v.name, v.x, v.y + 26);
     // 身体：蹲坐流民（灰袍、包袱）
-    ctx.save(); ctx.translate(v.x, v.y);
+    ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(DL.Paper.sway(t, v.seed || 3, 0.02));
     var robeG = ctx.createLinearGradient(0, -16, 0, 12);
     robeG.addColorStop(0, '#6a6258'); robeG.addColorStop(0.55, '#4e4840'); robeG.addColorStop(1, '#332e28');
     ctx.fillStyle = robeG;
@@ -2413,7 +2466,7 @@ DL.Map = {
     ctx.quadraticCurveTo(10, -8, 11, 8);
     ctx.quadraticCurveTo(0, 13, -11, 8);
     ctx.quadraticCurveTo(-10, -8, 0, -13);
-    ctx.fill();
+    ctx.fill(); DL.Paper.ink(ctx, 2.8); ctx.stroke();
     ctx.strokeStyle = 'rgba(30,26,20,0.7)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(-6, 8); ctx.moveTo(4.5, -8); ctx.lineTo(6.5, 8); ctx.stroke();
     ctx.fillStyle = '#7a6a52';
@@ -2469,10 +2522,9 @@ DL.Map = {
     var C = DL.CONFIG, t = state.time || 0;
     for (var i = 0; i < state.sites.length; i++) {
       var s = state.sites[i], cfg = C.SITES[s.type];
-      ctx.save(); ctx.translate(s.x, s.y); DL.Iso.upright(ctx); ctx.scale(1.35, 1.35);
+      ctx.save(); ctx.translate(s.x, s.y); DL.Iso.upright(ctx); ctx.rotate(DL.Paper.sway(t, s.x * 0.01, 0.008)); ctx.scale(1.35, 1.35);
       if (s.done) ctx.globalAlpha = 0.38; // 已探索留灰迹，不凭空消失
-      ctx.fillStyle = 'rgba(0,0,0,0.4)';
-      ctx.beginPath(); ctx.ellipse(2, 12, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+      DL.Paper.contact(ctx, 0, 12, 32, 0.42);
       if (!s.done) { // 脚下光环（探索点专属，装饰物没有）
         var pulse = 0.55 + 0.45 * Math.sin(t * 2 + s.pulse);
         ctx.strokeStyle = cfg.color; ctx.globalAlpha = 0.20 + pulse * 0.28; ctx.lineWidth = 2;
@@ -2480,13 +2532,13 @@ DL.Map = {
         ctx.globalAlpha = 1;
       }
       if (s.type === 'ruin') { // 残柱+断梁+碎砖
-        ctx.fillStyle = '#6a6258'; ctx.fillRect(-24, -34, 9, 44); ctx.fillRect(14, -24, 9, 34);
+        ctx.fillStyle = '#8a7d68'; ctx.fillRect(-24, -34, 9, 44); ctx.fillRect(14, -24, 9, 34); DL.Paper.ink(ctx,2.8); ctx.strokeRect(-24,-34,9,44); ctx.strokeRect(14,-24,9,34); DL.Paper.hatch(ctx,-22,-6,6,14,3,'rgba(23,17,11,0.5)',1.8);
         ctx.fillStyle = '#7d7466'; ctx.fillRect(-27, -39, 15, 6); ctx.fillRect(11, -29, 15, 6);
         ctx.save(); ctx.translate(-2, -30); ctx.rotate(0.5); ctx.fillRect(-16, -3, 32, 6); ctx.restore();
         ctx.fillStyle = '#575046';
         [[-16,8],[2,10],[18,7],[-4,4]].forEach(function(b){ctx.fillRect(b[0],b[1],9,5);});
       } else if (s.type === 'abandoned') { // 残墙+冷火盆+破旗
-        ctx.fillStyle = '#5d5648'; ctx.fillRect(-30, -18, 34, 26); ctx.fillRect(10, -10, 20, 18);
+        ctx.fillStyle = '#7d7060'; ctx.fillRect(-30, -18, 34, 26); ctx.fillRect(10, -10, 20, 18); DL.Paper.ink(ctx,2.8); ctx.strokeRect(-30,-18,34,26); ctx.strokeRect(10,-10,20,18);
         ctx.strokeStyle = 'rgba(20,16,12,0.7)'; ctx.lineWidth = 1;
         for (var rb=0;rb<3;rb++){ctx.beginPath();ctx.moveTo(-30,-10+rb*8);ctx.lineTo(4,-10+rb*8);ctx.stroke();}
         ctx.fillStyle = '#39424a'; ctx.beginPath(); ctx.ellipse(16, 2, 11, 4.5, 0, 0, Math.PI*2); ctx.fill();
@@ -2500,7 +2552,7 @@ DL.Map = {
         var cg=ctx.createRadialGradient(0,-6,0,0,-6,40);
         cg.addColorStop(0,'rgba(255,208,88,0.35)'); cg.addColorStop(1,'rgba(255,208,88,0)');
         ctx.fillStyle=cg; ctx.fillRect(-40,-46,80,80); ctx.restore();
-        ctx.fillStyle = '#5a3d22'; ctx.fillRect(-18, -12, 36, 22);
+        ctx.fillStyle = '#7a5230'; ctx.fillRect(-18, -12, 36, 22); DL.Paper.ink(ctx,3); ctx.strokeRect(-18,-12,36,22);
         ctx.fillStyle = '#6e4c2a'; ctx.beginPath(); ctx.ellipse(0, -12, 18, 8, 0, Math.PI, 0); ctx.fill();
         ctx.fillStyle = '#333943'; ctx.fillRect(-13,-19,4,29); ctx.fillRect(9,-19,4,29); ctx.fillRect(-18,-13,36,3.4);
         ctx.fillStyle = '#e8b45a'; ctx.fillRect(-3.4,-14,6.8,9);
@@ -2548,7 +2600,7 @@ DL.Map = {
       var label = cfg.name;
       ctx.font = '700 12px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       var tw = ctx.measureText ? ctx.measureText(label).width + 16 : 90;
-      ctx.fillStyle = 'rgba(17,26,31,0.92)'; ctx.fillRect(-tw/2, 18, tw, 18);
+      ctx.fillStyle = 'rgba(43,32,20,0.94)'; // 羊皮纸牌 ctx.fillRect(-tw/2, 18, tw, 18);
       ctx.strokeStyle = cfg.color; ctx.lineWidth = 1; ctx.strokeRect(-tw/2, 18, tw, 18);
       ctx.fillStyle = '#e7eef2'; ctx.fillText(label, 0, 27);
       ctx.restore();
@@ -2562,11 +2614,11 @@ DL.Map = {
       if (!this.isRevealed(state, lm.x, lm.y)) continue;
       ctx.save(); ctx.translate(lm.x, lm.y); DL.Iso.upright(ctx);
       ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0,16,52,15,0,0,6.29); ctx.fill();
-      ctx.fillStyle='#2a3440'; ctx.strokeStyle='rgba(214,174,92,0.8)'; ctx.lineWidth=1.5;
+      ctx.fillStyle='#4a3f30'; ctx.strokeStyle='#17110b'; ctx.lineWidth=3.4;
       ctx.beginPath(); ctx.moveTo(-34,14); ctx.lineTo(-22,-26); ctx.lineTo(0,-44); ctx.lineTo(22,-26); ctx.lineTo(34,14); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle='#f0c973'; ctx.font='bold 20px serif'; ctx.textAlign='center'; ctx.fillText(lm.icon,0,-6);
       ctx.font='bold 13px serif'; var tw=ctx.measureText(lm.name).width+18;
-      ctx.fillStyle='rgba(10,14,20,0.78)'; ctx.fillRect(-tw/2,20,tw,20);
+      ctx.fillStyle='rgba(43,32,20,0.92)'; ctx.fillRect(-tw/2,20,tw,20);
       ctx.strokeStyle='rgba(214,174,92,0.55)'; ctx.strokeRect(-tw/2,20,tw,20);
       ctx.fillStyle='#e7eef2'; ctx.fillText(lm.name,0,34);
       ctx.restore();
@@ -2595,15 +2647,14 @@ DL.Map = {
         ctx.fillStyle = grd;
         ctx.beginPath(); ctx.arc(0, -6, 58, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
-        ctx.strokeStyle = 'rgba(56,232,209,0.35)'; ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(255,80,60,0.5)'; // v24 护罩红 ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.ellipse(0, 4, 44, 23, 0, 0, Math.PI * 2); ctx.stroke();
       }
       // 石火盆：三足石台 + 盆口
       ctx.fillStyle = isLit ? '#4a545e' : '#39424a';
       ctx.beginPath();
       ctx.moveTo(-20, 2); ctx.lineTo(20, 2); ctx.lineTo(13, 12); ctx.lineTo(-13, 12);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(194,164,114,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 3); ctx.stroke();
       ctx.fillStyle = '#232b31';
       ctx.beginPath(); ctx.ellipse(0, 2, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(194,164,114,0.65)'; ctx.stroke();
@@ -2613,15 +2664,7 @@ DL.Map = {
       }
       if (isLit) {
         // 诡火苗（双层）
-        var sway = Math.sin(t * 5 + i * 2) * 2;
-        ctx.fillStyle = 'rgba(255,122,26,0.92)';
-        ctx.beginPath();
-        ctx.moveTo(-8, 0); ctx.quadraticCurveTo(-6 + sway, -16, sway, -26);
-        ctx.quadraticCurveTo(6 + sway, -16, 8, 0); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(255,207,112,0.95)';
-        ctx.beginPath();
-        ctx.moveTo(-4, 0); ctx.quadraticCurveTo(-3 + sway, -10, sway, -17);
-        ctx.quadraticCurveTo(3 + sway, -10, 4, 0); ctx.closePath(); ctx.fill();
+        DL.Paper.flame(ctx, 0, 1, 9, 27, t, i * 2.1); // v24 手绘纸片火
       } else {
         // 冷灰烬 + 微弱青烟
         ctx.fillStyle = 'rgba(150,160,168,0.5)';
@@ -2652,19 +2695,22 @@ DL.Map = {
     for (var i = 0; i < _nodes.length; i++) {
       var n = _nodes[i]; ctx.save(); DL.Iso.anchor(ctx, n.x, n.y);
       var col = C.NODES[n.type].color;
-      // 阴影
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath(); ctx.ellipse(n.x + 3, n.y + 8, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+      DL.Paper.contact(ctx, n.x, n.y + 11, 19, 0.42); // v24 立牌接触影
+      DL.Paper.rotateAround(ctx, n.x, n.y + 12,
+        DL.Paper.sway(state.time, n.x * 0.011 + n.y * 0.017, n.type === 'tree' ? 0.032 : 0.012));
 
       if (n.type === 'tree') {
         // 雪松：粗树干树皮纹+根 + 三层针叶簇（笔触）+ 积雪
         ctx.fillStyle = 'rgba(210,220,230,0.16)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 9, 17, 5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#3b2c1e';
+        ctx.fillStyle = '#4a3421'; // v24 扭曲弯干
         ctx.beginPath();
-        ctx.moveTo(n.x - 3.6, n.y + 11); ctx.lineTo(n.x - 1.8, n.y - 8);
-        ctx.lineTo(n.x + 1.8, n.y - 8); ctx.lineTo(n.x + 3.6, n.y + 11);
-        ctx.closePath(); ctx.fill();
+        ctx.moveTo(n.x - 4.4, n.y + 12);
+        ctx.quadraticCurveTo(n.x - 5.4, n.y + 1, n.x - 1.6, n.y - 9);
+        ctx.lineTo(n.x + 2.4, n.y - 9);
+        ctx.quadraticCurveTo(n.x + 1.2, n.y + 2, n.x + 4.6, n.y + 12);
+        ctx.quadraticCurveTo(n.x, n.y + 9.4, n.x - 4.4, n.y + 12);
+        ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 2.8); ctx.stroke();
         ctx.strokeStyle = 'rgba(18,12,7,0.8)'; ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(n.x - 1.4, n.y + 10); ctx.quadraticCurveTo(n.x - 0.6, n.y, n.x - 1, n.y - 7);
@@ -2675,16 +2721,24 @@ DL.Map = {
         var tiers = [[0, -34, 14], [0, -22, 19], [0, -10, 23]];
         for (var tr = 0; tr < tiers.length; tr++) {
           var tcx = n.x + tiers[tr][0], tcy = n.y + tiers[tr][1], twd = tiers[tr][2];
-          var tg = ctx.createLinearGradient(tcx - twd, tcy, tcx + twd, tcy);
-          tg.addColorStop(0, '#1c2a20'); tg.addColorStop(0.45, '#314434'); tg.addColorStop(0.75, '#243528'); tg.addColorStop(1, '#121c14'); //v19 tree
-          ctx.fillStyle = tg;
-          ctx.beginPath();
-          ctx.moveTo(tcx, tcy - 10);
-          ctx.quadraticCurveTo(tcx + twd * 0.7, tcy - 2, tcx + twd, tcy + 6);
-          ctx.quadraticCurveTo(tcx + twd * 0.4, tcy + 3, tcx, tcy + 7);
-          ctx.quadraticCurveTo(tcx - twd * 0.4, tcy + 3, tcx - twd, tcy + 6);
-          ctx.quadraticCurveTo(tcx - twd * 0.7, tcy - 2, tcx, tcy - 10);
-          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = ['#3d5c3a', '#33502f', '#2a4429'][tr]; // v24 平面色块
+          ctx.beginPath(); // 锯齿树冠（饥荒式层叠尖角）
+          ctx.moveTo(tcx, tcy - 13);
+          var _teeth = 6;
+          for (var _tj = 1; _tj <= _teeth; _tj++) {
+            var _tt = _tj / _teeth;
+            ctx.lineTo(tcx + twd * _tt, tcy - 13 + _tt * 15 + (_tj % 2 ? 3.4 : 0));
+            if (_tj < _teeth) ctx.lineTo(tcx + twd * (_tt + 0.5 / _teeth), tcy - 13 + (_tt + 0.5 / _teeth) * 15 - 2.6);
+          }
+          ctx.lineTo(tcx + twd * 0.55, tcy + 8.6); ctx.lineTo(tcx + twd * 0.2, tcy + 5.4);
+          ctx.lineTo(tcx, tcy + 9); ctx.lineTo(tcx - twd * 0.2, tcy + 5.4); ctx.lineTo(tcx - twd * 0.55, tcy + 8.6);
+          for (_tj = _teeth; _tj >= 1; _tj--) {
+            var _tt2 = _tj / _teeth;
+            ctx.lineTo(tcx - twd * _tt2, tcy - 13 + _tt2 * 15 + (_tj % 2 ? 3.4 : 0));
+            if (_tj > 1) ctx.lineTo(tcx - twd * (_tt2 - 0.5 / _teeth), tcy - 13 + (_tt2 - 0.5 / _teeth) * 15 - 2.6);
+          }
+          ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 3.2); ctx.stroke();
+          DL.Paper.hatch(ctx, tcx + twd * 0.18, tcy - 4, twd * 0.62, 9, 6, 'rgba(16,26,18,0.55)', 2);
           // 针叶笔触（成批）
           ctx.strokeStyle = 'rgba(24,40,30,0.65)'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
           ctx.beginPath();
@@ -2709,15 +2763,14 @@ DL.Map = {
         var rocks = [[-13, 6, 14], [12, 7, 11], [0, -4, 19]];
         for (var rk = 0; rk < rocks.length; rk++) {
           var rx = n.x + rocks[rk][0], ry = n.y + rocks[rk][1], rr = rocks[rk][2];
-          var rg2 = ctx.createLinearGradient(rx - rr, ry - rr, rx + rr, ry + rr);
-          rg2.addColorStop(0, '#8a7f6e'); rg2.addColorStop(0.45, '#5c5348'); rg2.addColorStop(1, '#2e2822'); //v19 rock
-          ctx.fillStyle = rg2;
+          ctx.fillStyle = ['#8a7d68', '#7d7060', '#94866e'][rk]; // v24 切面平面色
           ctx.beginPath();
           ctx.moveTo(rx - rr, ry + rr * 0.55); ctx.lineTo(rx - rr * 0.72, ry - rr * 0.4);
           ctx.lineTo(rx - rr * 0.12, ry - rr * 0.92); ctx.lineTo(rx + rr * 0.62, ry - rr * 0.55);
           ctx.lineTo(rx + rr, ry + rr * 0.2); ctx.lineTo(rx + rr * 0.52, ry + rr * 0.72);
           ctx.lineTo(rx - rr * 0.5, ry + rr * 0.78);
-          ctx.closePath(); ctx.fill();
+          ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 3.2); ctx.stroke();
+          DL.Paper.hatch(ctx, rx + rr * 0.1, ry - rr * 0.1, rr * 0.7, rr * 0.62, 5, 'rgba(23,17,11,0.5)', 2);
           ctx.fillStyle = 'rgba(196,210,226,0.5)';
           ctx.beginPath();
           ctx.moveTo(rx - rr * 0.72, ry - rr * 0.4); ctx.lineTo(rx - rr * 0.12, ry - rr * 0.92);
@@ -2766,7 +2819,7 @@ DL.Map = {
           ctx.fillStyle = cg2;
           ctx.beginPath();
           ctx.moveTo(-5, 0); ctx.lineTo(0, -sh[2]); ctx.lineTo(5, 0); ctx.lineTo(0, 3.4);
-          ctx.closePath(); ctx.fill();
+          ctx.closePath(); ctx.fill(); DL.Paper.ink(ctx, 2.4); ctx.stroke();
           ctx.fillStyle = 'rgba(255,170,140,0.9)';
           ctx.beginPath();
           ctx.moveTo(0, -sh[2]); ctx.lineTo(2, -sh[2] * 0.42); ctx.lineTo(0, -sh[2] * 0.28);
@@ -2819,8 +2872,8 @@ DL.Map = {
           ctx.quadraticCurveTo(n.x, n.y - 4.4 + wg * 2.6, n.x + 12, n.y - 3.2 + wg * 2.6);
         }
         ctx.stroke();
-        ctx.strokeStyle = '#33241a'; ctx.lineWidth = 1.6;
-        ctx.strokeRect(n.x - 15, n.y - 6, 29, 17);
+        DL.Paper.ink(ctx, 3); ctx.strokeRect(n.x - 15, n.y - 6, 29, 17);
+        DL.Paper.hatch(ctx, n.x + 2, n.y - 4, 10, 13, 4, 'rgba(23,17,11,0.45)', 1.8);
         // 铁箍 + 铆钉
         ctx.fillStyle = '#333943';
         ctx.fillRect(n.x - 11, n.y - 6, 3.6, 17);
@@ -2890,7 +2943,7 @@ DL.Map = {
       ctx.textAlign = 'center';
       var label = n.type === 'crate' ? ((n.rarity === 'epic' ? '史诗·' : n.rarity === 'rare' ? '稀有·' : '') + '前人遗箱 · 剩' + n.remain + '开') : ((n.rich ? '富集·' : '') + C.NODES[n.type].name + ' ×' + n.remain);
       var tw = ctx.measureText ? ctx.measureText(label).width : 44;
-      ctx.fillStyle = 'rgba(5,8,14,0.62)';
+      ctx.fillStyle = 'rgba(43,32,20,0.88)'; // v24 羊皮纸签
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(n.x - tw / 2 - 6, n.y + 22, tw + 12, 16, 8);
       else ctx.rect(n.x - tw / 2 - 6, n.y + 22, tw + 12, 16);

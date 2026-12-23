@@ -568,7 +568,7 @@
   }
 
   // ---- 对外 API ----
-  var on = true;
+  var on = false; // v24 纸片立牌为默认建筑风，3D 建模降为设置里可选旧风
   var B = {
     enabled: function (state) {
       if (!on) return false;

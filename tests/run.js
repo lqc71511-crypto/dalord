@@ -524,7 +524,7 @@ try {
     assert.ok(mapSrc.includes(k), '地面材质缺 ' + k));
   ['石基座', '茅草层叠', '屋脊瓦', '针叶笔触', '诡石矿簇', '立体木箱'].forEach(k =>
     assert.ok(mapSrc.includes(k), '营地/资源材质缺 ' + k));
-  ['多舌贝塞尔', '蓝芯', '余烬床', '石砌城墙：石砖', '诡火灯塔：石砌', '菲涅尔边缘光', '72 段呼吸环', '12 符文'].forEach(k =>
+  ['多舌纸片形', '奶白纸片芯', '余烬床', '石砌城墙：石砖', '诡火灯塔：石砌', '菲涅尔边缘光', '72 段呼吸环', '12 符文'].forEach(k =>
     assert.ok(baseSrc.includes(k), '建筑/火焰/护罩材质缺 ' + k));
   // 张西号/掉落/布局/资源平衡
   assert.strictEqual(typeof DL.Map.drawZhang, 'function', '缺张西号2D模型');
@@ -761,7 +761,7 @@ try {
   var baseSrc10 = fsx.readFileSync(__dirname + '/../js/base.js', 'utf8');
   var campSrc10 = fsx.readFileSync(__dirname + '/../js/camp3d.js', 'utf8');
   var swSrc10 = fsx.readFileSync(__dirname + '/../sw.js', 'utf8');
-  assert.ok(B3 && typeof B3.draw === 'function' && B3.isEnabled(), 'v10 应存在默认开启的 3D 建筑渲染层');
+  assert.ok(B3 && typeof B3.draw === 'function' && !B3.isEnabled(), 'v24 纸片立牌为默认，旧版 3D 建筑层默认关但可开');
   var t10 = B3.types();
   assert.strictEqual(t10.length, 13, 'v10 应覆盖 13 类建筑模型');
   ['tower','wall','trap','farm','hut','spike','watch','altar','cannon','gen','frost','medic','warehouse']
@@ -783,7 +783,7 @@ try {
     'v10.3 箭塔应有清晰的弩机金属件与识别装饰');
   assert.ok(baseSrc10.includes('DL.Build3D.draw(ctx, b, lv, nb, t)') && html10.includes('js/build3d.js'),
     'v10 主视角应接入 3D 渲染层且脚本应被加载');
-  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v16.3'),
+  assert.ok(html10.includes('id="settings-build3d"') && html10.includes('v24.0'),
     'v10 应有 3D 建筑开关与版本号');
   assert.ok(html10.includes('name="viewport"') && html10.includes('width=device-width'),
     'v10.3 应保留移动端 viewport 配置');

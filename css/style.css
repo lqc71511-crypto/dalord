@@ -2997,3 +2997,16 @@ button{border:2.5px solid #171008!important;box-shadow:2px 3px 0 rgba(0,0,0,.6)}
 .res-chip{width:38px!important;flex:0 0 38px!important}
 .hud-right{gap:3px!important}
 .core-bars{width:164px!important}
+
+/* v24 纸片立牌 UI：羊皮纸面板 + 粗黑描边 + 硬阴影（资源 HUD 铁律不变：紧凑无框不扩大） */
+.build-panel,.codex-panel,.settings-panel,.modal-card{
+  background:linear-gradient(165deg,#e9dab6,#d3ba8c 70%,#c3a878)!important;
+  color:#2a1e12!important;border:3px solid #17110b!important;border-radius:8px!important;
+  box-shadow:5px 7px 0 rgba(10,6,3,.55)!important;backdrop-filter:none!important}
+.build-panel *, .codex-panel *, .settings-panel *, .modal-card *{color:#2a1e12!important}
+.build-panel .bp-row span,.settings-note,.settings-info{color:#5c4630!important}
+.codex-card{background:rgba(255,248,228,.5)!important;border:2.5px solid #17110b!important;border-radius:6px!important}
+.codex-card.sel{box-shadow:3px 4px 0 rgba(10,6,3,.5)!important}
+.codex-detail{background:rgba(255,248,228,.45)!important;border:2px solid #17110b!important}
+.settings-info{background:rgba(255,248,228,.45)!important;border:2px solid #17110b!important}
+.btn-line,.bp-close,.btn-settings{background:#e6d7b4!important;color:#2a1e12!important}

@@ -151,7 +151,7 @@ DL.Heroes = {
 // 通用血条（敌方 / 建筑复用）：带描边，低血自动转红，可带数字标签
 DL.drawBar = function (ctx, x, y, w, h, ratio, color, label) {
   ratio = Math.max(0, Math.min(1, ratio));
-  ctx.fillStyle = 'rgba(6,10,16,0.82)';
+  ctx.fillStyle = 'rgba(23,17,11,0.92)'; // v24 墨边血条
   ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
   ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.fillRect(x, y, w, h);
@@ -180,8 +180,7 @@ DL.drawPlayer = function (ctx, p, state) {
   var flip = p.faceX < -0.15 ? -1 : 1;   // 朝左时镜像，火把手不穿模
 
   // 影子 + 脚下金环（领主标记，收细不抢戏）
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 13, 14, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+  if (DL.Paper) DL.Paper.contact(ctx, p.x, p.y + 14, 15, 0.45); // v24 立牌接触影
   ctx.strokeStyle = 'rgba(232,179,75,0.55)';
   ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.ellipse(p.x, p.y + 12, 13, 5, 0, 0, Math.PI * 2); ctx.stroke();
@@ -202,7 +201,8 @@ DL.drawPlayer = function (ctx, p, state) {
 
   ctx.save();
   ctx.translate(p.x, p.y - bob); DL.Iso.upright(ctx);
-  ctx.scale(flip * 1.8, 1.8); //v19 big head // v18 Q版放大粗描边风
+  ctx.rotate(DL.Paper ? DL.Paper.sway(t, 1, moving ? 0.01 : 0.024) : 0); // v24 纸片呼吸摇摆
+  ctx.scale(flip * 1.8, 1.8); // 纸片小人：头略大
 
   // ---- 斗篷：身后飘动，破损下摆锯齿 + 暗红破边 ----
   var flutter = Math.sin(t * (moving ? 9 : 3.4)) * 2.2;
@@ -214,6 +214,7 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.lineTo(-9, 14); ctx.lineTo(-4, 10); ctx.lineTo(-2, 13);
   ctx.quadraticCurveTo(1, 4, 0, -6);
   ctx.closePath(); ctx.fill();
+  if (DL.Paper) { DL.Paper.ink(ctx, 2.2); ctx.stroke(); DL.Paper.hatch(ctx, -13, -2, 7, 10, 4, 'rgba(0,0,0,0.55)', 1.4); }
   ctx.strokeStyle = 'rgba(165,48,42,0.9)'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(-16 - (moving ? 4 : 0), 4 + flutter);
@@ -249,7 +250,8 @@ DL.drawPlayer = function (ctx, p, state) {
   ctx.lineTo(6, 5);
   ctx.quadraticCurveTo(0, 8.5, -6, 5);
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#120e0c'; ctx.lineWidth = 2.6; ctx.stroke(); //v19 ink
+  ctx.strokeStyle = '#17110b'; ctx.lineWidth = 2.8; ctx.stroke(); // v24 粗描边
+  if (DL.Paper) DL.Paper.hatch(ctx, 1, -8, 5, 12, 4, 'rgba(23,17,11,0.5)', 1.3);
   // 胸前交叉束带
   ctx.strokeStyle = '#1d130b'; ctx.lineWidth = 2.6;
   ctx.beginPath();
@@ -333,7 +335,8 @@ DL.drawPlayer = function (ctx, p, state) {
 
   // ---- 头：脸 + 黑金挑染碎发 + 耳环 + 鼻钉 ----
   ctx.fillStyle = '#e9bd8f';
-  ctx.beginPath(); ctx.ellipse(0.6, -19, 6.2, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0.6, -19, 6.6, 7.4, 0, 0, Math.PI * 2); ctx.fill();
+  if (DL.Paper) { DL.Paper.ink(ctx, 2); ctx.stroke(); }
   // 下颌阴影
   ctx.fillStyle = 'rgba(160,105,65,0.35)';
   ctx.beginPath(); ctx.ellipse(1.4, -14.6, 4.4, 2.4, 0, 0, Math.PI); ctx.fill();
@@ -407,9 +410,9 @@ DL.drawPlayer = function (ctx, p, state) {
   var tglow = ctx.createRadialGradient(tx, ty - 13, 0, tx, ty - 13, 26);
   tglow.addColorStop(0, 'rgba(255,190,100,0.8)'); tglow.addColorStop(1, 'rgba(255,140,60,0)');
   ctx.fillStyle = tglow; ctx.fillRect(tx - 26, ty - 39, 52, 52);
-  var flameLayers = [
-    ['rgba(255,110,40,0.85)', 4.6, 9.5], ['rgba(255,170,60,0.9)', 3.2, 7.2],
-    ['rgba(255,228,165,0.95)', 1.9, 4.8], ['rgba(140,210,255,0.85)', 1.1, 2.6]
+  var flameLayers = [ // v24 手绘纸片焰：红橙金奶白，无蓝芯
+    ['#c93a1e', 4.8, 10.5], ['#e86a24', 3.5, 8.2],
+    ['#f6a83c', 2.3, 5.8], ['#ffe3a1', 1.3, 3.6]
   ];
   for (var fi = 0; fi < flameLayers.length; fi++) {
     var L = flameLayers[fi], sway = Math.sin(t * 7 + fi) * 0.9;
@@ -420,6 +423,7 @@ DL.drawPlayer = function (ctx, p, state) {
     ctx.quadraticCurveTo(tx + L[1] * 0.7, ty - 8 - L[2] * 0.55 * fl, tx + L[1], ty - 8);
     ctx.quadraticCurveTo(tx, ty - 5.6, tx - L[1], ty - 8);
     ctx.closePath(); ctx.fill();
+    if (fi === 0 && DL.Paper) { DL.Paper.ink(ctx, 1.6); ctx.stroke(); }
   }
   ctx.fillStyle = 'rgba(255,190,100,0.95)';
   for (var ei = 0; ei < 3; ei++) {

@@ -2256,7 +2256,7 @@ DL.Game = {
     }
     // 铺满变换：先清屏，再把 960x540 世界坐标映射到全屏画布
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#1c140e'; // v23 菱形外暗土非黑洞
+    ctx.fillStyle = s.nightBlend > 0.5 ? '#0d1020' : '#4a3f2e'; // v24 菱形外纸边暗土
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.view.scale, 0, 0, this.view.scale, this.view.ox, this.view.oy);
     ctx.save();
@@ -2287,6 +2287,7 @@ DL.Game = {
     DL.Map.drawStations(ctx, s); if (DL.Map.drawLandmarks) DL.Map.drawLandmarks(ctx, s);   // 站点画在迷雾之上（已揭图才露）
     DL.Map.drawScout(ctx, s);
     ctx.restore();
+    if (DL.Paper) DL.Paper.overlay(ctx, this.canvas.width, this.canvas.height, s.nightBlend || 0); // v24 纸纹+暗角
     // v8 小地图：降频绘制（每 6 帧一次），点击地图可跳转镜头
     this._mmTick = (this._mmTick || 0) + 1;
     if (this._mmTick % 6 === 0) DL.Map.drawMinimap(s);

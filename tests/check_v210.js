@@ -17,7 +17,7 @@ ok(camp.includes('this._updateMonsters3D(t, dt)'), 'wander tick in update');
 // v20 2D 诡物保留
 ok(fs.existsSync('js/monsters.js'), 'v20 2D monsters.js kept');
 ok(fs.readFileSync('index.html', 'utf8').includes('js/monsters.js'), 'index loads 2D monsters');
-ok(fs.readFileSync('index.html', 'utf8').includes('v22.0'), 'index v22.0');
-ok(fs.readFileSync('sw.js', 'utf8').includes("VERSION = '22.0'"), 'sw 21.0');
+ok(fs.readFileSync('index.html', 'utf8').includes('v24.0'), 'index v24.0');
+ok(fs.readFileSync('sw.js', 'utf8').includes("VERSION = '24.0'"), 'sw 24.0');
 console.log(fail ? fail + ' FAIL' : 'check_v210 ok');
 process.exit(fail ? 1 : 0);

@@ -128,7 +128,7 @@ DL.UI = {
     if (this.els.settingsBuild3d && DL.Build3D) {
       try {
         var b3 = localStorage.getItem('dalingzhu-build3d');
-        if (b3 === '0') DL.Build3D.setEnabled(false);
+        if (b3 === '1') DL.Build3D.setEnabled(true); // v24 默认纸片立牌，旧存档的开不沿用
       } catch (e3) {}
       this.els.settingsBuild3d.addEventListener('click', function () {
         DL.UI.unlockAudio();
@@ -136,7 +136,7 @@ DL.UI = {
         DL.Build3D.setEnabled(nv);
         try { localStorage.setItem('dalingzhu-build3d', nv ? '1' : '0'); } catch (e4) {}
         DL.UI.refreshSettings();
-        DL.UI.toast(null, nv ? '建筑已切换为 3D 立体建模' : '建筑已切回旧版扁平绘制');
+        DL.UI.toast(null, nv ? '建筑已切换为旧版 3D 立体建模' : '建筑已切回纸片立牌风');
       });
     }
     var sUpd = document.getElementById('settings-update');
@@ -748,7 +748,7 @@ DL.UI = {
     if (e.btnMute) e.btnMute.textContent = v.muted ? '× 静音' : '♪ 声音';
     if (e.settingsQuality && DL.Quality) e.settingsQuality.textContent = '画质：' + DL.QUALITY[DL.Quality.level()].name;
     if (e.settingsFps && DL.Perf) e.settingsFps.textContent = '帧率显示：' + (DL.Perf.hud() ? '开' : '关');
-    if (e.settingsBuild3d && DL.Build3D) e.settingsBuild3d.textContent = '3D 建筑：' + (DL.Build3D.isEnabled() ? '开' : '关');
+    if (e.settingsBuild3d && DL.Build3D) e.settingsBuild3d.textContent = '旧版3D建筑：' + (DL.Build3D.isEnabled() ? '开' : '关（纸片风）');
     var d = (DL.Game && DL.Game.readSave) ? DL.Game.readSave() : null;
     if (e.settingsInfo) {
       e.settingsInfo.textContent = d
