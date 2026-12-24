@@ -448,6 +448,32 @@ body{background:#14100b;color:#e9dcbc}
 .shopCard.summonSlot{border-color:#9a5fd0;box-shadow:0 0 12px rgba(154,95,208,.45)}
 .shopCard .slotTag{font-size:9px;font-weight:1000;color:#e0c9ff;letter-spacing:.14em}
 @media(max-height:430px){.hexCard .hexHead{margin:-11px -15px 3px;padding:5px 6px 4px;font-size:14px}.hexCard .ic{height:66px}.hexCard .hexBadge{width:70px;height:70px}}
+/* v1.4.1 大厅局外：备战养成移出游戏流程 */
+.homeBtns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center;max-width:96vw}
+.homeBtn{min-width:158px;padding:13px 16px;font-size:17px;margin-top:0}
+.homeBtn small{display:block;font-size:11px;opacity:.88;font-weight:700;margin-top:3px;letter-spacing:.02em}
+.homeBtn.primary{background:linear-gradient(180deg,#ffb84d,#ff7a3c);border-color:#ffe28a;color:#fff}
+.backBtn{position:absolute;top:10px;left:12px;cursor:pointer;border:1.5px solid rgba(255,226,138,.6);background:rgba(20,14,8,.75);color:#f3d894;border-radius:999px;padding:6px 16px;font-weight:900;font-size:13px;z-index:3}
+.prepTabs{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap;justify-content:center}
+.prepTabs button{cursor:pointer;border:1.5px solid rgba(255,226,138,.55);background:rgba(255,226,138,.1);color:#ffe28a;border-radius:999px;padding:5px 16px;font-weight:900;font-size:13px}
+.prepTabs button.on{background:linear-gradient(180deg,#ffb84d,#ff7a3c);color:#fff}
+#racePick .diffRow{width:min(420px,90vw)}
+/* 备战局外页 844x390 一屏放下 */
+#prep{padding-top:2px}#prep h1{font-size:20px!important}
+#prep .resLine{font-size:12px;margin:1px 0}
+.prepTabs{margin-top:3px}.prepTabs button{padding:3px 13px;font-size:12px}
+#prepBody{margin-top:5px}
+#prepCards{gap:5px}.pcard{padding:3px 4px}
+#prepCards .ava img{width:27px;height:27px}
+.pcard .nm{font-size:11.5px}.pcard .meta{font-size:9.5px;line-height:1.25}
+.pcard button{padding:2px 9px;font-size:10.5px;margin-top:2px}
+#prepSide{font-size:10.5px;line-height:1.38;padding:6px 9px}
+#prepSide h3{font-size:12.5px}
+#prepSide .btn{padding:5px 4px;font-size:12.5px;margin-top:4px}
+#prepSide #prepCodexBtn,#prepSide #drawBtn,#prepSide #prepStartBtn,#prepSide #prepPvpBtn{width:49%;display:inline-block;vertical-align:top}
+#prepCards{grid-template-rows:repeat(3,86px)}
+.pcard{overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pcard .ava{line-height:0}.pcard .nm{line-height:1.15}.pcard .meta{line-height:1.2}
 </style></head><body>
 <div id="wrap"><canvas id="cv"></canvas>
 <div id="waveTop" style="display:none"><span id="modePill">第 0/10 波</span></div>
@@ -460,15 +486,27 @@ body{background:#14100b;color:#e9dcbc}
   <div class="statLine"><span data-icon="gold"></span><b id="gold">0</b><span data-icon="food"></span><b id="food">0/0</b><span data-icon="crystal"></span><b id="crystal">0</b><span id="raceName"></span><span class="bond" id="bond"></span></div>
   <div class="statLine"><span data-icon="swords" data-size="8"></span>召唤物 <b id="units">0</b> · 怪潮 <b id="left">0</b> · 击杀 <b id="kills">0</b><span id="mergeInfo"></span></div>
  </div>
- <div id="bottomBtns"><button id="idleBtn">挂机：关</button><button id="summon" style="display:none">召唤技能</button><div class="miniBtns"><button id="hudCodex">图鉴</button><button id="quitBtn">撤退</button></div></div>
+ <div id="bottomBtns"><button id="idleBtn">挂机：关</button><button id="summon" style="display:none">召唤技能</button><div class="miniBtns"><button id="quitBtn">撤退</button></div></div>
 </div>
 
 <div class="screen on" id="title"><h1>四族军团</h1>
 <p>选种族 → 选初始领主 → 走位打怪潮（吸血鬼幸存者式）→ 海克斯 + 商店（土豆兄弟式）</p>
 <p class="sub">左摇杆/WASD走位 · 全场只有你一个玩家单位 · 第4波后进化三分支，特殊召唤分支才解锁召唤技能 · 海克斯同档三选一（开局/Boss）</p>
 <div class="resLine" id="metaLine"></div>
-<button class="bigBtn" id="codexBtn">召唤图鉴（36）</button>
-<div id="races"></div></div>
+<div class="homeBtns">
+<button class="bigBtn homeBtn primary" id="startBtn">▶ 开始游戏<small>PvE 肉鸽怪潮 · 10波</small></button>
+<button class="bigBtn homeBtn" id="prepBtn">🛡️ 备战养成<small>升星 · 羁绊 · 水晶 · 段位（局外）</small></button>
+<button class="bigBtn homeBtn" id="pvpHomeBtn">🏟️ PvP 人机<small>竞技场对战 · 对称成长</small></button>
+<button class="bigBtn homeBtn" id="codexBtn">📖 召唤图鉴（36）<small>36 种模型收集</small></button>
+</div>
+<p class="sub" style="margin-top:11px">备战养成在游戏外进行，进局自动生效；局内只打怪、选海克斯、逛商店、进化分支</p></div>
+
+<div class="screen" id="racePick"><button class="backBtn" id="raceBack">← 返回首页</button>
+<h1 style="font-size:26px" id="racePickTitle">选择种族</h1>
+<p class="sub" id="racePickSub"></p>
+<div id="races"></div>
+<div id="diffWrap" style="margin-top:9px;display:none"><div class="sub">PvP 难度（局前设置）</div><div class="diffRow" id="diffRow">
+<button data-diff="easy">简单</button><button data-diff="normal" class="on">普通</button><button data-diff="hard">困难</button></div></div></div>
 
 <div class="screen" id="develop">
 <h1 style="font-size:26px">资源发展</h1>
@@ -480,9 +518,10 @@ body{background:#14100b;color:#e9dcbc}
 <p id="starterInfo"></p><p class="sub">全场只有一个玩家单位：你选的领主。开局纯单体战斗，第4波后进化选分支，特殊召唤分支才有召唤技能</p>
 <div class="choices" id="starterChoices"></div></div>
 
-<div class="screen" id="prep">
-<h1 style="font-size:25px">备战 · 领主养成</h1>
+<div class="screen" id="prep"><button class="backBtn" id="prepBack">← 返回首页</button>
+<h1 style="font-size:25px">备战养成 · 局外</h1>
 <div class="resLine" id="prepRes"></div>
+<div class="prepTabs" id="prepTabs"></div>
 <div id="prepBody"><div id="prepCards"></div>
 <div id="prepSide"></div></div></div>
 
@@ -509,9 +548,9 @@ body{background:#14100b;color:#e9dcbc}
 <div class="overlay" id="branchOv"><h1 id="branchTitle">进化分支</h1><p class="sub" id="branchSub"></p><div class="choices" id="branchChoices"></div></div>
 <div class="overlay" id="over"><h1 id="overT"></h1><p class="sub" id="overS"></p>
 <div class="resLine" id="overRes"></div>
-<div><button class="btn" onclick="location.reload()">回选种族</button>
-<button class="btn alt" id="againBtn">同族再发展一局</button></div></div>
-<div class="ver">原型 v1.4 · 单玩家单位 · 进化特殊召唤分支 · 脉冲怪潮 · 四族军团（暂名）· PvP 为人机模拟</div></div>
+<div><button class="btn" id="homeBtn">回首页</button>
+<button class="btn alt" id="againBtn">同族再来一局</button></div></div>
+<div class="ver">原型 v1.4.1 · 备战养成在局外 · 单玩家单位 · 进化特殊召唤分支 · 脉冲怪潮 · 四族军团（暂名）· PvP 为人机模拟</div></div>
 <script>
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 let W,H,DPR;function rs(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);rs();
@@ -684,14 +723,16 @@ function bondInfo(){
  const lv=S.race?bondLvOf(S.race):0,tier=S.evo.stage;
  return{main:1,count:1+S.buff.bondBonus,tier,lv,rateMul:(1-tier*.06)*(1-lv*.005),dmgMul:(1+tier*.1)*(1+lv*.008)}; // v1.4羁绊满级+8%伤害/+5%攻速
 }
-function showScreen(id){['title','develop','prep','starter'].forEach(x=>$(x).classList.toggle('on',x===id));if(!id)['title','develop','prep'].forEach(x=>$(x).classList.remove('on'))}
+function showScreen(id){['title','racePick','develop','prep','starter'].forEach(x=>$(x).classList.toggle('on',x===id));if(!id)['title','racePick','develop','prep','starter'].forEach(x=>$(x).classList.remove('on'))}
 function resText(){return `🪙 金币 ${Math.floor(S.gold)}　🧬 ${evoPreview()}　💎 水晶 ${META.crystal}　⛏️ 收入 ${S.income}/波`}
 
 // ===== 选种族 =====
 function seenCount(){return ALL_TROOPS.filter(t=>META.seen[t.id]).length}
 function renderTitle(){
  $('metaLine').innerHTML=`${ic('crystal',18)} 水晶 ${META.crystal} · 图鉴 ${seenCount()}/36 · 竞技场段位分 ${META.rating} · PvP胜 ${META.pvpWins}/${META.pvpRuns}`;
- $('codexBtn').textContent=`召唤图鉴（${seenCount()}/36）`;
+ $('codexBtn').innerHTML=`📖 召唤图鉴（${seenCount()}/36）<small>36 种模型收集</small>`;
+}
+function renderRacePick(){
  const box=$('races');box.innerHTML='';
  Object.entries(RACES).forEach(([k,r])=>{
   const list=ALL_TROOPS.filter(t=>t.race===k),got=list.filter(t=>META.seen[t.id]).length;
@@ -702,8 +743,26 @@ function renderTitle(){
    `<div class="go">▶ 选${r.nm} · 再选唯一玩家单位</div>`;
   d.onclick=()=>startRun(k);box.appendChild(d);});
 }
+// ===== v1.4.1 大厅局外导航：备战养成只在游戏外打开 =====
+let prepRace='beast';
+function goHome(){
+ ['over','codex'].forEach(id=>$(id).classList.remove('on'));
+ $('waveTop').style.display='none';$('bar').style.display='none';$('joy').style.display='none';
+ document.querySelector('.ver').style.display='';
+ S.phase='title';S.paused=false;showScreen('title');renderTitle();refreshHud();
+}
+function openRacePick(mode){
+ S.pendingMode=mode;
+ $('racePickTitle').textContent=mode==='pvp'?'PvP 人机 · 选择种族':'开始游戏 · 选择种族';
+ $('racePickSub').textContent=mode==='pvp'?'双方各只有一个玩家单位+各自进化分支，30秒同步进化，成长次数一致（真联网后续）':'选种族 → 选唯一领主 → 开局海克斯 → 发展3回合 → 直接开战';
+ $('diffWrap').style.display=mode==='pvp'?'block':'none';
+ document.querySelectorAll('#diffRow [data-diff]').forEach(b=>b.classList.toggle('on',b.dataset.diff===S.diff));
+ showScreen('racePick');renderRacePick();
+}
+function openPrep(){if(S.race)prepRace=S.race;S.phase='prep';showScreen('prep');renderPrep()}
 function startRun(race){
- newRun();S.race=race;S.phase='starter';
+ const mode=S.pendingMode||'pve',diff=S.diff||'normal';
+ newRun();S.pendingMode=mode;S.diff=diff;S.race=race;S.phase='starter';
  showScreen('starter');renderStarter();
 }
 function renderStarter(){
@@ -720,7 +779,7 @@ function renderStarter(){
 }
 // ===== 资源发展 3 回合 =====
 function renderDevelop(){
- $('devInfo').textContent=`${RACES[S.race].ic} ${RACES[S.race].nm} · 发展第 ${S.devRound+1}/3 回合：选一座建筑/事件，发展完进领主养成`;
+ $('devInfo').textContent=`${RACES[S.race].ic} ${RACES[S.race].nm} · 发展第 ${S.devRound+1}/3 回合：选一座建筑/事件，发展完直接开战（备战养成在首页局外）`;
  $('devRes').textContent=resText();
  const pool=[...BUILDINGS].sort(()=>Math.random()-.5).slice(0,3);
  const box=$('devChoices');box.innerHTML='';
@@ -739,49 +798,50 @@ function applyBuilding(b){
  else if(b.id==='granary'){S.gold+=45;S.fx.moveMul*=1.08}
  else if(b.id==='warhorn'){S.skillCdMul*=.85;S.buff.crit+=.08}
  S.devRound++;S.gold+=S.income;
- if(S.devRound>=3){S.phase='prep';showScreen('prep');renderPrep()}
+ if(S.devRound>=3){startBattle(S.pendingMode||'pve')}
  else renderDevelop();
 }
-// ===== 备战：抽卡/升星/上阵/选模式 =====
+// ===== 备战养成（局外大厅页）：升星/羁绊/图鉴/水晶/段位，进局自动生效；局内流程不经过此页 =====
 function renderPrep(){
- $('prepRes').textContent=`${RACES[S.race].ic} ${RACES[S.race].nm} · ${resText()} · 唯一玩家单位 ${TROOPS[S.leaderId].nm} · 召唤物仅进化特殊分支解锁`;
+ const race=prepRace;
+ $('prepRes').textContent=`💎 水晶 ${META.crystal} · 🏟️ 段位分 ${META.rating} · PvP胜 ${META.pvpWins}/${META.pvpRuns} · 图鉴 ${seenCount()}/36 · 局外养成进局自动生效`;
+ const tabs=$('prepTabs');tabs.innerHTML='';
+ Object.entries(RACES).forEach(([k,r])=>{
+  const b=document.createElement('button');b.dataset.prepRace=k;b.className=k===race?'on':'';
+  b.textContent=`${r.ic} ${r.nm} · 羁绊Lv${bondLvOf(k)}`;
+  b.onclick=()=>{prepRace=k;renderPrep()};tabs.appendChild(b);});
  const box=$('prepCards');box.innerHTML='';
- ALL_TROOPS.filter(t=>t.race===S.race).forEach(t=>{
-  const st=starOf(t.id),isStarter=STARTERS[S.race].includes(t.id),seen=!!META.seen[t.id];
-  const d=document.createElement('div');d.className='pcard rar-'+t.rarity+(t.id===S.leaderId?' inLine':'')+(seen||isStarter?'':' locked');
+ ALL_TROOPS.filter(t=>t.race===race).forEach(t=>{
+  const st=starOf(t.id),isStarter=STARTERS[race].includes(t.id),seen=!!META.seen[t.id];
+  const d=document.createElement('div');d.className='pcard rar-'+t.rarity+(seen||isStarter?'':' locked');
   d.innerHTML=`<div class="ava">${avatarSVG(t,40)}</div><div class="nm">${t.nm}</div>`+
    `<div class="meta"><span class="rarTxt-${t.rarity}">${t.rarity}</span>·${t.role}·${'★'.repeat(st)}${'☆'.repeat(5-st)}</div>`+
-   `<div class="meta">${t.id===S.leaderId?'★ 唯一玩家单位':isStarter?'初始同类召唤模型':'特殊召唤分支解锁'}</div>`;
+   `<div class="meta">${isStarter?'初始领主候选':'特殊召唤分支解锁'} · 攻血+${st*3}%</div>`;
   const b2=document.createElement('button');b2.textContent=st>=5?'满星':`升星💎${starCost(t)}`;b2.dataset.star=t.id;
   b2.disabled=st>=5||META.crystal<starCost(t);
-  b2.onclick=()=>{META.crystal-=starCost(t);META.stars[t.id]=st+1;saveMeta();renderPrep()};
+  b2.onclick=()=>{META.crystal-=starCost(t);META.stars[t.id]=st+1;saveMeta();renderPrep();renderTitle()};
   d.appendChild(b2);box.appendChild(d);});
  const side=$('prepSide');
- side.innerHTML=`<h3>🧬 进化路线</h3>
- <div>开局纯单体：第1-4波靠走位+个人技能。<b>第4波后</b>进化三选一：个人战力 / <b>特殊召唤（才有召唤技能）</b> / 生存机制。第8波后二阶强化。</div>
- <button class="btn" id="prepCodexBtn">召唤图鉴</button>
- <button class="btn alt" id="drawBtn" ${S.gold<30?'disabled':''}>🎴 抽图鉴/进化材料 · 🪙30</button>
- <h3 style="margin-top:10px">⚔️ 进入对战</h3>
- <button class="btn" id="pveBtn">🌊 PvE 肉鸽怪潮（单体走位+进化分支+海克斯·10波）</button>
- <div style="margin-top:8px">🏟️ 竞技场·人机对战（真联网后续）<br><span style="color:#a08c64">双方各只有一个玩家单位+各自进化分支，敌方也可能走召唤流。</span></div>
- <div class="diffRow">
-  <button data-diff="easy" class="${S.diff==='easy'?'on':''}">简单</button>
-  <button data-diff="normal" class="${S.diff==='normal'?'on':''}">普通</button>
-  <button data-diff="hard" class="${S.diff==='hard'?'on':''}">困难</button></div>
- <button class="btn alt" id="pvpBtn">🏟️ PvP 人机对战</button>`;
+ side.innerHTML=`<h3>🛡️ 局外养成</h3>
+ <div>升星每星攻血 +3%（满星 +15%），领主与召唤物进局自动生效。<br>${RACES[race].nm}羁绊 Lv${bondLvOf(race)}/10：伤害 +${(bondLvOf(race)*0.8).toFixed(1)}% · 攻速 +${(bondLvOf(race)*0.5).toFixed(1)}%（打到第5波 / PvP获胜提升）。<br>水晶来自祭坛、集市、结算与重复模型。</div>
+ <button class="btn" id="prepCodexBtn">📖 召唤图鉴（${seenCount()}/36）</button>
+ <button class="btn alt" id="drawBtn" ${META.crystal<6?'disabled':''}>🎴 抽模型图鉴 · 💎6</button>
+ <h3 style="margin-top:8px">🧬 进化路线（局内）</h3>
+ <div>第4波后进化三选一：个人战力 / <b>特殊召唤（才有召唤技能）</b> / 生存机制；第8波二阶。</div>
+ <button class="btn" id="prepStartBtn">▶ 开始游戏</button>
+ <button class="btn alt" id="prepPvpBtn">🏟️ PvP 人机</button>`;
  $('drawBtn').onclick=drawCard;
  $('prepCodexBtn').onclick=openCodex;
- $('pveBtn').onclick=()=>startBattle('pve');
- $('pvpBtn').onclick=()=>startBattle('pvp');
- side.querySelectorAll('[data-diff]').forEach(b=>b.onclick=()=>{S.diff=b.dataset.diff;renderPrep()});
+ $('prepStartBtn').onclick=()=>openRacePick('pve');
+ $('prepPvpBtn').onclick=()=>openRacePick('pvp');
 }
 function drawCard(){
- if(S.gold<30)return;S.gold-=30;
- const pool=ALL_TROOPS.filter(t=>t.race===S.race);
+ if(META.crystal<6)return;META.crystal-=6;
+ const pool=ALL_TROOPS.filter(t=>t.race===prepRace);
  const def=weightedPick(pool),isNew=!META.seen[def.id];
- if(isNew)META.seen[def.id]=true;else{META.crystal+=2;S.evoStone++}
- saveMeta();renderPrep();
- toast(isNew?`图鉴解锁模型 ${def.nm}【${def.rarity}】（特殊召唤分支可召）`:`重复模型 ${def.nm} → 💎+2 · 进化材料+1`);
+ if(isNew)META.seen[def.id]=true;else META.crystal+=2;
+ saveMeta();renderPrep();renderTitle();
+ toast(isNew?`图鉴解锁模型 ${def.nm}【${def.rarity}】（特殊召唤分支可召）`:`重复模型 ${def.nm} → 💎+2 返还`);
 }
 
 let codexFilter='all',codexSel=ALL_TROOPS[0].id,codexWasPlaying=false;
@@ -795,7 +855,12 @@ function closeCodex(){
  if(S.phase==='battle'&&codexWasPlaying)S.paused=false;
  renderTitle();if(S.phase==='prep')renderPrep();refreshHud();
 }
-$('codexBtn').onclick=openCodex;$('hudCodex').onclick=openCodex;$('codexClose').onclick=closeCodex;
+$('codexBtn').onclick=openCodex;$('codexClose').onclick=closeCodex;
+$('startBtn').onclick=()=>openRacePick('pve');
+$('pvpHomeBtn').onclick=()=>openRacePick('pvp');
+$('prepBtn').onclick=openPrep;
+$('raceBack').onclick=goHome;$('prepBack').onclick=goHome;$('homeBtn').onclick=goHome;
+document.querySelectorAll('#diffRow [data-diff]').forEach(b=>b.onclick=()=>{S.diff=b.dataset.diff;document.querySelectorAll('#diffRow [data-diff]').forEach(x=>x.classList.toggle('on',x===b))});
 document.querySelectorAll('.filterBtn').forEach(b=>b.onclick=()=>{
  codexFilter=b.dataset.filter;
  document.querySelectorAll('.filterBtn').forEach(x=>x.classList.toggle('on',x===b));
@@ -1240,7 +1305,7 @@ function summon(){return castSummon()}
 $('summon').onclick=summon;
 $('skipWave').onclick=()=>{if(S.phase==='battle'&&S.mode==='pve'&&!S.waving&&S.preWaveT>0){S.preWaveT=0;startWave()}};
 $('quitBtn').onclick=()=>{if(S.phase==='battle')gameOver(false,'撤退')};
-$('againBtn').onclick=()=>{$('over').classList.remove('on');$('waveTop').style.display='none';$('bar').style.display='none';$('leaderHud').style.display='none';$('joy').style.display='none';startRun(S.race)};
+$('againBtn').onclick=()=>{const m=S.mode,r=S.race;$('over').classList.remove('on');$('waveTop').style.display='none';$('bar').style.display='none';$('leaderHud').style.display='none';$('joy').style.display='none';S.pendingMode=m;startRun(r)};
 let dragU=null;
 // ===== 领主操控：虚拟摇杆 + WASD/方向键 =====
 addEventListener('keydown',e=>{S.keys[e.key.toLowerCase()]=true;
@@ -2548,5 +2613,5 @@ function loop(now){
  draw();requestAnimationFrame(loop);
 }
 renderTitle();refreshHud();requestAnimationFrame(loop);
-window.G={get S(){return S},get META(){return META},TROOPS,ALL_TROOPS,RACES,HEXES,EVO_BRANCHES,rollHexes,addUnit,addSummon,castSummon,summonPool,applyEvolution,showEvolutionChoice,summon,startRun,startBattle,saveMeta,showHexChoice,openShop,gainXp,leader,startWave,setIdle,playerSummons,mainUnits,showAttrChoice,showStage2Choice,rollShop,shopPool,summonShopPool,pickSummonDef,addMinion,enemyApplyEvo,enemyDuelUpgrade,aiSummon,hurt};
+window.G={get S(){return S},get META(){return META},TROOPS,ALL_TROOPS,RACES,HEXES,EVO_BRANCHES,rollHexes,addUnit,addSummon,castSummon,summonPool,applyEvolution,showEvolutionChoice,summon,startRun,startBattle,goHome,openPrep,openRacePick,renderPrep,saveMeta,showHexChoice,openShop,gainXp,leader,startWave,setIdle,playerSummons,mainUnits,showAttrChoice,showStage2Choice,rollShop,shopPool,summonShopPool,pickSummonDef,addMinion,enemyApplyEvo,enemyDuelUpgrade,aiSummon,hurt};
 </script></body></html>
