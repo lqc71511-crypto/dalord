@@ -2,12 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <title>公路求生</title>
 <style>
-html,body,#canvas{margin:0;padding:0;border:0}
+html,body,#canvas{margin:0;padding:0;border:0;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
 body{color:#f0e6d2;background:#14100c;overflow:hidden;touch-action:none;font-family:'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif}
-#canvas{display:block}
+#canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #canvas:focus{outline:none}
 #status,#status-splash,#status-progress{position:absolute;left:0;right:0}
 #status,#status-splash{top:0;bottom:0}
@@ -36,10 +37,15 @@ body{color:#f0e6d2;background:#14100c;overflow:hidden;touch-action:none;font-fam
 <script>
 (function(){
 'use strict';
+// iOS Safari: 防页面滚动/下拉刷新/双指缩放手势抢走游戏触摸
+['touchmove','gesturestart','gesturechange'].forEach(function(ev){
+  document.addEventListener(ev,function(e){e.preventDefault();},{passive:false});
+});
+document.addEventListener('touchstart',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
 var SHARDS=["wasm-0.txt", "wasm-1.txt", "wasm-2.txt", "wasm-3.txt", "wasm-4.txt", "wasm-5.txt", "wasm-6.txt", "wasm-7.txt", "wasm-8.txt", "wasm-9.txt", "wasm-10.txt", "wasm-11.txt", "wasm-12.txt", "wasm-13.txt", "wasm-14.txt", "wasm-15.txt", "wasm-16.txt", "wasm-17.txt", "wasm-18.txt", "wasm-19.txt", "wasm-20.txt", "wasm-21.txt", "wasm-22.txt", "wasm-23.txt"];
-var TOTAL_B64=43136956;
+var TOTAL_B64=43139836;
 var WASM_SIZE=32012415;
-var PCK_SIZE=340300;
+var PCK_SIZE=342460;
 var loadText=document.getElementById('load-text');
 var loadBar=document.getElementById('load-bar');
 var notice=document.getElementById('status-notice');
@@ -122,7 +128,7 @@ Promise.all(jobs).then(function(texts){
 }).catch(fail);
 
 function startEngine(){
-  var GODOT_CONFIG={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": false, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 340300, "index.wasm": 32012415}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+  var GODOT_CONFIG={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": false, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 342460, "index.wasm": 32012415}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
   var GODOT_THREADS_ENABLED=false;
   var engine=new Engine(GODOT_CONFIG);
   var statusOverlay=document.getElementById('status');
