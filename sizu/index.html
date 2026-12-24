@@ -559,7 +559,7 @@ body{background:#14100b;color:#e9dcbc}
 <div class="resLine" id="overRes"></div>
 <div><button class="btn" id="homeBtn">回首页</button>
 <button class="btn alt" id="againBtn">同族再来一局</button></div></div>
-<div class="ver">原型 v1.5 · 新手开局统一形态 · 4波进化职业/形态 · 8波特殊召唤分支 · 备战养成在局外 · 四族军团（暂名）</div></div>
+<div class="ver">原型 v1.5.2 · 新手开局统一形态 · Lv5进化职业/形态 · 6波特殊召唤分支 · PvP双方同海克斯/发展/成长次数 · 备战养成在局外 · 四族军团（暂名）</div></div>
 <script>
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 let W,H,DPR;function rs(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);rs();
@@ -722,14 +722,14 @@ let S;
 function newRun(){S={t:0,phase:'title',paused:false,mode:'pve',diff:'normal',race:null,enemyRace:null,
  gold:70,income:10,shopCut:0,teamDmg:1.25,corpses:[],fxFx:[],batchIdx:0,batchTotal:0,nextBatchIn:0,batchWarn:null,nextEdges:[0],devRound:0,bonusHp:1,skillCdMul:1,evo:{branch:null,stage:0},evoStone:0,summonCd:0,summonCap:4,summonPow:1,summonTier:0,enemyLeaderUid:null,
  wave:0,kills:0,merges:0,summons:0,earnedGold:0,earnedCrystal:0,
- units:[],foes:[],shots:[],parts:[],texts:[],rings:[],bolts:[],trails:[],pillars:[],banner:null,flash:0,slowmo:0,evoFx:null,spawnQ:0,spawnT:0,waving:false,nextWaveT:0,preWaveT:0,
- aiBudget:0,aiT:0,shake:0,uid:1,branchQueue:[],streak:0,streakT:0,
- leaderId:null,leaderUid:null,form:null,gems:[],xp:0,level:1,xpNeed:10,upLv:{},upQi:0,upPierce:0,pendingLv:0,pendingForm:false,pendingBossHex:false,hexKind:null,hex:{},hexQueue:0,afterHex:null,
- waveLeft:0,waveDur:0,spawnInt:1,bossSpawned:false,bossWarn:null,shopOffers:[],shopSummonOffer:null,attrLv:{hp:0,sp:0,dmg:0,cap:0},wavePlan:[],leakPct:0,leakWaves:0,freeSummonPending:false,evoDir:null,survDotT:0,pvpT:0,pvpStage:0,pvpNextEvent:25,enemyEvoStage:0,enemySummonCd:0,enemySummonCap:4,duelCount:0,
- fx:{magnet:235,moveMul:1,thorns:0,split:0,lifesteal:0,revive:0,doubleSummon:0,mergeRefund:0,
+ units:[],foes:[],shots:[],parts:[],texts:[],rings:[],bolts:[],trails:[],pillars:[],banner:null,flash:0,slowmo:0,waving:false,nextWaveT:0,preWaveT:0,
+ aiT:0,shake:0,uid:1,streak:0,streakT:0,
+ leaderId:null,leaderUid:null,form:null,gems:[],xp:0,level:1,xpNeed:10,upLv:{},upQi:0,upPierce:0,pendingLv:0,pendingForm:false,pendingBossHex:false,hexKind:null,hex:{},
+ waveLeft:0,waveDur:0,spawnInt:1,bossSpawned:false,bossWarn:null,shopOffers:[],shopSummonOffer:null,attrLv:{hp:0,sp:0,dmg:0,cap:0},wavePlan:[],leakPct:0,leakWaves:0,freeSummonPending:false,evoDir:null,survDotT:0,pvpT:0,pvpStage:0,pvpNextEvent:25,enemyEvoStage:0,enemySummonCd:0,enemySummonCap:4,duelCount:0,enemyHex:null,enemyBuildings:[],enemyFair:null,playerLvChoices:0,enemyLvDuel:0,timedDuelCount:0,
+ fx:{magnet:235,moveMul:1,thorns:0,split:0,lifesteal:0,revive:0,doubleSummon:0,
      beastRate:1,summonCdMul:1,goldMul:1,xpMul:1,featherT:5,featherLv:0,lightT:6,lightLv:0,shieldT:10,shieldLv:0,regen:0,bleed:0,ghostT:2,tideLv:0,tideT:4,lanceLv:0,lanceT:4,freezeLv:0,freezeT:5,ember:0,chain:0,giant:0,trailLv:0,trailT:0,thornPct:0,survDot:0,critDmg:2,nextHexUp:false,shopDiscount:1,shopExtraSlot:0,tome:0,gemMul:1},
- joyVec:{x:0,y:0},keys:{},idle:false,idleShop:true,idleSummonT:0,idleWander:null,hexAutoTimer:null,shopAutoTimer:null,
- buff:{atkspd:1,dmg:1,hp:1,crit:.05,summonRate:1,minionDmg:1,bondBonus:0,costCut:0,speed:1,heal:1}};}
+ joyVec:{x:0,y:0},keys:{},idle:false,idleWander:null,hexAutoTimer:null,shopAutoTimer:null,
+ buff:{atkspd:1,dmg:1,hp:1,crit:.05,summonRate:1,minionDmg:1,bondBonus:0,speed:1,heal:1}};}
 newRun();
 const mainUnits=()=>S.units.filter(u=>u.isLeader&&!u.dead); // v1.4全场只有一个玩家单位=领主；其余友军全是限时召唤物
 const playerSummons=()=>S.units.filter(u=>u.isMinion&&!u.dead);
@@ -781,15 +781,16 @@ function renderRacePick(){
 // ===== v1.4.1 大厅局外导航：备战养成只在游戏外打开 =====
 let prepRace='beast';
 function goHome(){
- ['over','codex'].forEach(id=>$(id).classList.remove('on'));
- $('waveTop').style.display='none';$('bar').style.display='none';$('joy').style.display='none';
+ if(S._stage2Timer){clearTimeout(S._stage2Timer);S._stage2Timer=null}
+ document.querySelectorAll('.overlay.on').forEach(e=>e.classList.remove('on','waiting'));
+ $('waveTop').style.display='none';$('bar').style.display='none';$('joy').style.display='none';$('leaderHud').style.visibility='hidden';
  document.querySelector('.ver').style.display='';
  S.phase='title';S.paused=false;showScreen('title');renderTitle();refreshHud();
 }
 function openRacePick(mode){
  S.pendingMode=mode;
  $('racePickTitle').textContent=mode==='pvp'?'PvP 人机 · 选择种族':'开始游戏 · 选择种族';
- $('racePickSub').textContent=mode==='pvp'?'双方新手开局，25秒同步进化形态/职业，65秒特殊分支，成长次数一致（真联网后续）':'选种族 → 新手形态开局 → 开局海克斯 → 发展3回合 → 直接开战（4波进化形态/职业，8波特殊分支）';
+ $('racePickSub').textContent=mode==='pvp'?'双方新手开局，25秒同步进化形态/职业，65秒特殊分支，成长次数一致（真联网后续）':'选种族 → 新手形态开局 → 开局海克斯 → 发展3回合 → 直接开战（第3波/Lv5进化形态/职业，第6波特殊分支）';
  $('diffWrap').style.display=mode==='pvp'?'block':'none';
  document.querySelectorAll('#diffRow [data-diff]').forEach(b=>b.classList.toggle('on',b.dataset.diff===S.diff));
  showScreen('racePick');renderRacePick();
@@ -807,7 +808,7 @@ function renderStarter(){
  const d0=document.createElement('div');d0.className='choice';d0.dataset.starter=nov.id;
  d0.innerHTML=`<div class="ic">${avatarSVG(nov,92)}</div><div class="nm">★ ${nov.nm} · 新手期</div>`+
   `<div class="ds">${nov.role} · 血${nov.hp} 攻${nov.dmg} 射程${nov.range}<br>${nov.skill}：${nov.skillDs}<br>无特殊装备，先靠走位活过新手期</div>`;
- d0.onclick=()=>{toast('⭐ 新手开局：'+nov.nm+' · 先选开局海克斯');
+ d0.onclick=()=>{if(d0.dataset.done)return;d0.dataset.done='1';toast('⭐ 新手开局：'+nov.nm+' · 先选开局海克斯');
   showHexChoice(()=>{S.phase='develop';S.paused=false;showScreen('develop');renderDevelop()},'start')};
  box.appendChild(d0);
  FORM_CHOICES[S.race].forEach(id=>{const t=TROOPS[id];
@@ -826,7 +827,7 @@ function renderDevelop(){
  pool.forEach(b=>{
   const d=document.createElement('div');d.className='choice';d.dataset.build=b.id;
   d.innerHTML=`<div class="ic">${ic(b.ic,52)}</div><div class="nm">${b.nm}</div><div class="ds">${b.ds}</div>`;
-  d.onclick=()=>applyBuilding(b);box.appendChild(d);});
+  d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';applyBuilding(b)};box.appendChild(d);});
 }
 function applyBuilding(b){
  if(b.id==='farm')S.bonusHp*=1.18;
@@ -842,7 +843,7 @@ function applyBuilding(b){
  else renderDevelop();
 }
 // ===== 备战养成（局外大厅页）：升星/羁绊/图鉴/水晶/段位，进局自动生效；局内流程不经过此页 =====
-const unlockCond=t=>STARTERS[t.race].includes(t.id)?'🔒 职业/形态进化解锁（Lv5/第3波）或抽模型获得':'🔒 进化特殊召唤分支召出或抽模型获得';
+const unlockCond=t=>(t.race!=='human'&&STARTERS[t.race].includes(t.id))?'🔒 形态进化解锁（Lv5/第3波）或抽模型获得':'🔒 进化特殊召唤分支召出或抽模型获得';
 function renderPrep(){
  const race=prepRace;
  $('prepRes').textContent=`💎 水晶 ${META.crystal} · 🏟️ 段位分 ${META.rating} · PvP胜 ${META.pvpWins}/${META.pvpRuns} · 图鉴 ${seenCount()}/36 · 局外养成进局自动生效`;
@@ -1036,7 +1037,7 @@ function showHexChoice(after,kind,forceTier){
    `<div class="nm">${h.nm}</div>`+
    `<div class="hexMeta">${h.race==='all'?'通用':RACES[h.race].nm} · ${lv?'升至'+(lv+1)+'层':h.stack?'可叠层':'独特'}${h.id==='beastfury'?'<span class="condTag">召唤流条件</span>':''}${SUMMON_HEX.has(h.id)?'<span class="condTag">召唤流专属</span>':''}</div>`+
    `<div class="ds">${h.ds}</div></div>`;
-  d.onclick=()=>{
+  d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';
    if(S.hexAutoTimer){clearTimeout(S.hexAutoTimer);S.hexAutoTimer=null}
    S.hex[h.id]=(S.hex[h.id]||0)+1;h.apply();
    S.flash=.4;S.banner={title:'⬡ '+h.nm,sub:HEX_TIER[h.tier].nm+'档海克斯生效'+(h.upgraded?' · 本档跃升！':'')+(S.hex[h.id]>1?' · '+S.hex[h.id]+'层':''),until:performance.now()+1700,col:h.tier==='prismatic'?'#f3c6ff':h.tier==='gold'?'#ffd98a':'#cfe2f5'};
@@ -1044,7 +1045,7 @@ function showHexChoice(after,kind,forceTier){
    const L0=leader();if(L0){ring(L0.x,L0.y,'#ffd94d',150);burst(L0.x,L0.y,'#ffe28a',44)}
    toast(`⬡ ${HEX_TIER[h.tier].nm}海克斯 · ${h.nm} 生效（${S.hex[h.id]}层）`);
    $('hexOv').classList.remove('on','waiting');
-   if(after)after();else S.paused=false;
+   drainChoice(after);
    refreshHud();
   };
   box.appendChild(d);});
@@ -1102,17 +1103,20 @@ function showLevelChoice(){
  picks.forEach(c=>{const lv=S.upLv[c.id]||0;
   const d=document.createElement('div');d.className='attrCard';d.dataset.upgrade=c.id;
   d.innerHTML=`<div class="attrInner"><span class="tag">升级强化${lv?' · 已叠'+lv+'层':''}</span><div class="ic">${ic(c.ic,54)}</div><div class="nm">${c.nm}</div><div class="ds">${c.ds}</div></div>`;
-  d.onclick=()=>{S.upLv[c.id]=(S.upLv[c.id]||0)+1;c.fn();
+  d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';S.upLv[c.id]=(S.upLv[c.id]||0)+1;c.fn();
    $('choiceOv').classList.remove('on','waiting');
    toast('⬆ 强化：'+c.nm+'（'+S.upLv[c.id]+'层）');
    processChoiceQueue();refreshHud()};
   box.appendChild(d);});
  $('choiceOv').classList.add('on');notifyWaiting('choiceOv');
 }
+function drainChoice(after){ // v1.5.1审计修复：任何选择卡选完先排空pending升级/进化队列，再执行after，防pendingLv卡死
+ if(S.pendingLv>0||(S.pendingForm&&S.evo.stage===0&&S.mode==='pve'&&S.phase==='battle')){S._queueAfter=after||null;processChoiceQueue()}
+ else if(after)after();else S.paused=false;}
 function processChoiceQueue(){
  if(document.querySelector('.overlay.on'))return;
  if(S.pendingLv>0){S.pendingLv--;showLevelChoice();return}
- if(S.pendingForm&&S.evo.stage===0&&S.mode==='pve'){S.pendingForm=false;
+ if(S.pendingForm&&S.evo.stage===0&&S.mode==='pve'&&S.phase==='battle'){S.pendingForm=false;
   showFormChoice(()=>{processChoiceQueue()});return}
  S.paused=false;
  if(S._queueAfter){const f=S._queueAfter;S._queueAfter=null;f()}
@@ -1133,10 +1137,10 @@ function gainXp(v){
     hurt(e,18+S.level*4,L)});
    S.texts.push({x:L.x,y:L.y-72,s:'⬆⬆ Lv'+S.level+' 升级！回血+冲击波 🪙+'+bonus,life:1.6,col:'#4dd8ff',big:true});}
   if(S.level>=5&&S.evo.stage===0&&S.mode==='pve')S.pendingForm=true; // Lv5先到先进化
-  if(S.mode==='pvp')enemyDuelUpgrade(); // PvP对称：玩家升级选强化，敌方同步决斗强化
+  if(S.mode==='pvp')enemyDuelUpgrade('level'); // PvP对称：玩家每次升级三选一，敌方同步1次决斗强化
  }
- if(ups>0){S.pendingLv+=ups;
-  if(S.phase==='battle'&&!document.querySelector('.overlay.on'))processChoiceQueue();}
+ if(ups>0){S.pendingLv+=ups;S.playerLvChoices=(S.playerLvChoices||0)+ups;
+  if(!['title','over','prep'].includes(S.phase)&&!document.querySelector('.overlay.on'))processChoiceQueue();}
  refreshHud();
 }
 const leader=()=>S.units.find(u=>u.uid===S.leaderUid&&!u.dead)||null;
@@ -1188,7 +1192,7 @@ function renderShop(){
   d.dataset.slot=off.summon?'summon':'main';d.dataset.offer=off.id;
   d.innerHTML=`${off.summon?'<div class="slotTag">✦ 召唤专属格</div>':''}<div>${it.img?`<img class="summonImg" src="${SUMMON_SPRITES[it.img.id]||''}" alt="">`:ic(it.ic,38)}</div><div class="nm">${it.nm}</div><div class="meta">${it.ds}</div><div class="st">${off.summon?'特殊召唤分支强化（不占主池）':'个人构筑强化'}</div>`;
   const b=document.createElement('button');b.textContent=`买 🪙${price}`;b.dataset.buy=off.id;b.disabled=S.gold<price;
-  b.onclick=()=>{if(S.gold<price)return;S.gold-=price;it.fn();
+  b.onclick=()=>{if(b.dataset.done||S.gold<price)return;b.dataset.done='1';S.gold-=price;it.fn();
    if(off.summon){const pool=summonShopPool().filter(x=>x.id!==off.id);S.shopSummonOffer=pool.length?pool[Math.floor(Math.random()*pool.length)].id:null;}
    else{const pool=shopPool().filter(x=>!S.shopOffers.includes(x.id));if(pool.length)S.shopOffers[i]=pool[Math.floor(Math.random()*pool.length)].id;}
    toast('强化生效：'+it.nm);renderShop();refreshHud()};
@@ -1202,8 +1206,8 @@ function renderShop(){
  $('shopRefresh').disabled=!S.fx.freeRefresh&&S.gold<5;
 }
 $('shopRefresh').onclick=()=>{if(!S.fx.freeRefresh){if(S.gold<5)return;S.gold-=5}rollShop();renderShop();refreshHud()};
-$('shopNext').onclick=()=>{$('shopOv').classList.remove('on','waiting');S.paused=false;S.preWaveT=6;refreshHud();
- if(S.pendingXp>0){const px=S.pendingXp;S.pendingXp=0;setTimeout(()=>gainXp(px),350)}};
+$('shopNext').onclick=()=>{$('shopOv').classList.remove('on','waiting');
+ drainChoice(()=>{S.paused=false;S.preWaveT=6;refreshHud()})};
 
 // ===== 战斗实体 =====
 function addUnit(id,lv,opts){
@@ -1259,6 +1263,8 @@ function pickSummonDef(race,stage,tier){
  return pool[0];
 }
 function addSummon(id,side,opts){
+ if(side==='player'&&playerSummons().length>=S.summonCap)return null; // 审计修复：召唤入口统一守上限，任何调用路径不得绕过
+ if(side!=='player'&&S.mode==='pvp'&&S.foes.filter(x=>x.isMinion&&!x.dead).length>=(S.enemySummonCap||4))return null;
  opts=opts||{};const owner=side==='player'?leader():S.foes.find(u=>u.uid===S.enemyLeaderUid&&!u.dead);
  const ox=owner?owner.x:W/2,oy=owner?owner.y:H/2;
  const u=addUnit(id,1,{side,quietSeen:true,x:opts.x!==undefined?opts.x:ox+R(-64,64),y:opts.y!==undefined?opts.y:oy+R(-36,42),
@@ -1303,6 +1309,7 @@ function transformUnit(u,newId){
  u.id=newId;u.def=def;u.nm=def.nm;u.ic=def.ic;u.role=tw.role||def.role;
  u.range=(tw.range||def.range)*.8;u.rate=def.rate*mul.rate*(def.pfx==='swift'?.88:1);u.sp=def.sp*(def.pfx==='swift'?1.15:1);
  u.aoe=tw.aoe!==undefined?tw.aoe:(def.aoe||(u.role==='特种'?72:0));u.proj=tw.proj||def.proj||null;
+ if(u.side==='foe'&&S.enemyFair){u.rate*=S.enemyFair.rate;u.sp*=S.enemyFair.sp;u.aoe+=S.enemyFair.aoe} // v1.5.2进化不丢敌方海克斯/建筑/决斗的攻速移速范围
  u.minionDef=null;u.animId=ANIM_IMG[newId]?newId:null;u.skillCd=Math.min(u.skillCd,2.5);
  u.r=Math.max(u.r,((u.role==='坦克'?19:15)+4)*.62);u.mergeFx=1;u.skillT=.4;
  S.slowmo=.6;S.flash=Math.max(S.flash,.32);
@@ -1326,11 +1333,10 @@ function showFormChoice(after){
   d.style.setProperty('--evocol',RACES[S.race].col);d.style.setProperty('--evoglow','rgba(255,205,105,.55)');
   d.innerHTML=`<div class="evoInner"><span class="evoTag">${nov.nm} → 进化</span><div class="nm">${t.nm}</div>`+
    `<div class="evoPreview">${avatarSVG(t,86)}</div><div class="ds">${FORM_DS[id]}<br>血${(FORM_TWEAK[id]&&FORM_TWEAK[id].hp)||t.hp} 攻${(FORM_TWEAK[id]&&FORM_TWEAK[id].dmg)||t.dmg} 射程${t.range} 攻速${(1/t.rate).toFixed(2)}/秒<br>技能·${(FORM_TWEAK[id]&&FORM_TWEAK[id].skill)||t.skill}</div></div>`;
-  d.onclick=()=>{$('branchOv').classList.remove('on','waiting');
+  d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';$('branchOv').classList.remove('on','waiting');
    transformUnit(leader(),id);S.evo.stage=1;
    toast('🧬 进化完成：'+t.nm+' · 第6波后特殊分支三选一');
-   if(S.pendingLv>0){S._queueAfter=after||null;processChoiceQueue()}
-   else if(after)after();else S.paused=false;refreshHud()};
+   drainChoice(after);refreshHud()};
   box.appendChild(d);});
  $('branchOv').classList.add('on');notifyWaiting('branchOv');
 }
@@ -1363,7 +1369,7 @@ function showStage2Choice(after){
  S.banner={title:'🧬 特殊分支 · '+bd.nm,sub:'再选一个分支方向（手动选，挂机不代选）',until:performance.now()+1500,col:bd.col};
  S.flash=.45;playTone(880);setTimeout(()=>playTone(1320),200);
  const L=leader();if(L){ring(L.x,L.y,bd.col,170);burst(L.x,L.y,bd.col,60);spawnFx(9,L.x,L.y-10,150)}
- setTimeout(()=>{
+ S._stage2Timer=setTimeout(()=>{if(S.phase!=='battle'||!S.evo.branch)return; // 审计修复：回首页/结算/重开后演出定时器不得复活弹窗
   $('branchTitle').textContent='🧬 特殊分支 · 方向二选一';
   $('branchSub').textContent=bd.nm+'已生效 · 再选一个方向（手动选，挂机不代选）';
   const box=$('branchChoices');box.innerHTML='';
@@ -1371,8 +1377,8 @@ function showStage2Choice(after){
    const d=document.createElement('div');d.className='evoCard';d.dataset.evodir=dir.id;
    d.style.setProperty('--evocol',bd.col);d.style.setProperty('--evoglow',bd.glow);
    d.innerHTML=`<div class="evoInner"><span class="evoTag">二阶方向</span><div class="nm">${dir.nm}</div><div class="evoPreview">${avatarSVG(TROOPS[S.leaderId],56)}</div><div class="ds">${dir.ds}</div></div>`;
-   d.onclick=()=>{$('branchOv').classList.remove('on','waiting');S.evoDir=dir.id;dir.fn();
-    toast('🧬 分支方向：'+dir.nm);if(after)after();else S.paused=false;refreshHud()};
+   d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';$('branchOv').classList.remove('on','waiting');S.evoDir=dir.id;dir.fn();
+    toast('🧬 分支方向：'+dir.nm);drainChoice(after);refreshHud()};
    box.appendChild(d);});
   $('branchOv').classList.add('on');notifyWaiting('branchOv');
  },1500);
@@ -1392,7 +1398,7 @@ function showEvolutionChoice(after){
    :`<div class="evoPreview">${avatarSVG(TROOPS[S.leaderId],56)}</div>`;
   d.innerHTML=`<div class="evoInner">${b.key==='summon'?'<div class="evoSpecial">✦特殊</div>':''}`+
    `<span class="evoTag">${b.tag}</span><div class="nm">${b.nm}</div>${prev}<div class="ds">${b.ds}</div></div>`;
-  d.onclick=()=>{$('branchOv').classList.remove('on','waiting');applyEvolution(b.key,2);
+  d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';$('branchOv').classList.remove('on','waiting');applyEvolution(b.key,2);
    toast('🧬 特殊分支：'+b.nm+(b.key==='summon'?' · 召唤技能已解锁':' · 本局无召唤物，靠个人构筑'));
    showStage2Choice(after);refreshHud()};
   box.appendChild(d);});
@@ -1423,17 +1429,100 @@ function showAttrChoice(after,duel){
  picks.forEach(c=>{
   const d=document.createElement('div');d.className='attrCard';d.dataset.attr=c.id;
   d.innerHTML=`<div class="attrInner"><span class="tag">${duel?'决斗强化':'属性强化'}</span><div class="ic">${ic(c.ic,54)}</div><div class="nm">${c.nm}</div><div class="ds">${c.ds}</div></div>`;
-  d.onclick=()=>{c.fn();$('choiceOv').classList.remove('on','waiting');
+  d.onclick=()=>{if(d.dataset.done)return;d.dataset.done='1';c.fn();$('choiceOv').classList.remove('on','waiting');
    toast((duel?'⚔️ 决斗强化：':'⬆ 属性强化：')+c.nm);
-   if(after)after();else S.paused=false;refreshHud()};
+   drainChoice(after);refreshHud()};
   box.appendChild(d);});
  $('choiceOv').classList.add('on');notifyWaiting('choiceOv');
+}
+
+// ===== v1.5.2 PvP公平补齐：敌方开局海克斯（同池同档概率、随机抽，玩家自选vs敌方随机保留）+ 发展3建筑等价增益 =====
+// 玩家海克斯/建筑走全局buff/fx，敌方等价映射到领主单位属性；经济类（金币/商店/水晶，PvP无商店）在敌方折算为小额属性，属性类数值与玩家一致。
+function rollEnemyHex(){
+ const probs={silver:.70,gold:.25,prismatic:.05}; // 与玩家开局 rollHexes('start') 同概率
+ const r=Math.random();let tier=r<probs.silver?'silver':r<probs.silver+probs.gold?'gold':'prismatic';
+ const up={silver:'gold',gold:'prismatic',prismatic:'prismatic'};let upgraded=false;
+ if(tier!=='prismatic'&&Math.random()<.08){tier=up[tier];upgraded=true} // 与玩家同8%全档跃升
+ const grp=h=>(h.race===S.enemyRace||(h.pref||[]).includes(S.enemyRace))?0:h.race==='all'?1:2;
+ const pool=HEXES.filter(h=>h.tier===tier&&!SUMMON_HEX.has(h.id)); // 开局未选召唤分支，与玩家同池排除召唤专属
+ const pref=pool.filter(h=>grp(h)<2),from=pref.length?pref:pool;
+ const h=from[Math.floor(Math.random()*from.length)];
+ return {...h,tier,upgraded};
+}
+function applyEnemyOpening(E){
+ S.enemyFair={rate:1,sp:1,aoe:0};S.enemySummonCdMul=1;
+ const F=S.enemyFair,h=rollEnemyHex();
+ S.enemyHex={id:h.id,nm:h.nm,tier:h.tier,upgraded:!!h.upgraded};
+ const dmg=m=>{E.dmg*=m},hp=m=>{E.max*=m;E.hp*=m},rate=m=>{E.rate*=m;F.rate*=m},
+       sp=m=>{E.sp*=m;F.sp*=m},aoe=a=>{E.aoe+=a;F.aoe+=a},crit=c=>{E.critBonus=(E.critBonus||0)+c};
+ switch(h.id){
+  case 'beastfury':rate(.8);break; // 兽族攻速+25%
+  case 'magnet':sp(1.10);crit(.04);break; // 磁吸/经验折算机动+暴击
+  case 'swiftstep':sp(1.18);break;
+  case 'thorns':E.thorns=.35;break;
+  case 'goldrain':dmg(1.08);break; // 60金+下档跃升折算
+  case 'vampfang':E.lifesteal=(E.lifesteal||0)+.06;break;
+  case 'xptome':hp(1.08);E.regen=(E.regen||0)+.003;break;
+  case 'regen':E.regen=(E.regen||0)+.006;break;
+  case 'featherstorm':E.hexTick={kind:'feather',t:3,interval:6};break;
+  case 'tidesummon':S.enemySummonCdMul=.8;dmg(1.15);break;
+  case 'holyshield':E.shield=Math.max(E.shield,E.max*.25);E.hexTick={kind:'shield',t:6,interval:12};break;
+  case 'mergemaster':E.skillCdMul=.82;E.skillDmgMul=1.15;break;
+  case 'giantheart':hp(1.30);E.r*=1.25;break;
+  case 'splitarrow':E.splitFx=1;break;
+  case 'thunderlord':E.hexTick={kind:'thunder',t:3.5,interval:7};break;
+  case 'warmonger':dmg(1.20);crit(.10);break;
+  case 'revive':E.revive=1;break;
+  case 'twinsummon':dmg(1.10);break;
+  case 'hexcrown':dmg(1.15);rate(.89);hp(1.15);sp(1.08);break;
+  case 'goldenage':dmg(1.08);hp(1.08);break; // 商店折扣/货架折算
+  case 'bleed':E.bleedFx=1;break;
+  case 'ghostwolf':rate(.92);break;
+  case 'holylance':E.hexTick={kind:'lance',t:3.5,interval:7};break;
+  case 'windtrail':sp(1.08);dmg(1.08);break;
+  case 'deepfreeze':E.hexTick={kind:'freeze',t:4.5,interval:9};break;
+  case 'ember':dmg(1.10);aoe(30);break;
+  case 'soulchain':E.chainFx=1;break;
+  default:dmg(1.08);
+ }
+ // 发展3建筑：与玩家同池随机3项（可重复，如玩家三回合），属性数值一致，经济类小额折算
+ S.enemyBuildings=[];
+ for(let i=0;i<3;i++){
+  const b=BUILDINGS[Math.floor(Math.random()*BUILDINGS.length)];
+  S.enemyBuildings.push({id:b.id,nm:b.nm});
+  if(b.id==='farm')hp(1.18); // 生命上限+18%
+  else if(b.id==='training')dmg(1.12); // 伤害+12%
+  else if(b.id==='granary'){sp(1.08);E.shield+=E.max*.06} // 移速+8%，45金折算护盾
+  else if(b.id==='warhorn'){E.skillCdMul=(E.skillCdMul||1)*.85;crit(.08)} // 技能冷却-15%暴击+8%
+  else if(b.id==='mine')dmg(1.06); // 收入+12折算
+  else if(b.id==='barracks'){hp(1.04);dmg(1.04)} // 商店价-4折算
+  else if(b.id==='altar')hp(1.06); // 水晶+6折算
+  else if(b.id==='market'){dmg(1.05);hp(1.05)} // 40金换8水晶/+25金折算
+ }
+ E.hp=Math.min(E.max,E.hp);
+ return h;
+}
+function enemyHexTick(dt){ // 敌方周期类海克斯（羽毛/雷霆/圣枪/圣盾/冻结）与玩家周期效果等价
+ const E=enemyLeader();if(!E||!E.hexTick)return;const t=E.hexTick;t.t-=dt;if(t.t>0)return;t.t=t.interval;
+ const targets=S.units.filter(u=>!u.dead);if(!targets.length&&t.kind!=='shield')return;
+ if(t.kind==='shield'){E.shield=Math.max(E.shield,E.max*.25);ring(E.x,E.y,'#ffe28a',76);
+  S.texts.push({x:E.x,y:E.y-52,s:'🛡️ 敌方圣光庇护',life:.9,col:'#ffe28a'});return}
+ if(t.kind==='freeze'){ring(E.x,E.y,'#8ff2ff',170);
+  targets.filter(u=>dist(u,E)<170).forEach(u=>{u.slow=Math.max(u.slow,1.4);hurt(u,E.dmg*.5,E)});
+  S.texts.push({x:E.x,y:E.y-52,s:'❄️ 敌方深海冻结',life:.9,col:'#8ff2ff'});return}
+ const coeff=t.kind==='thunder'?.8:t.kind==='lance'?.9:.55;
+ const L=leader();
+ const hits=t.kind==='lance'?targets.filter(u=>dist(u,L||E)<95)
+  :targets.slice().sort((a,b)=>dist(a,E)-dist(b,E)).slice(0,6);
+ hits.forEach(u=>{S.bolts.push({x:u.x,y:u.y,x0:E.x,y0:E.y-24,life:.22,col:t.kind==='feather'?'#ffd94d':'#c9a7ff'});
+  hurt(u,E.dmg*coeff,E)});
+ if(hits.length)S.texts.push({x:E.x,y:E.y-52,s:'⬡ 敌方'+(S.enemyHex?S.enemyHex.nm:''),life:.9,col:'#ffb84d'});
 }
 function startBattle(mode){
  S.mode=mode;S.phase='battle';S.paused=false;S.wave=0;S.units=[];S.foes=[];S.shots=[];S.texts=[];S.rings=[];S.parts=[];
  S.summons=0;S.kills=0;S.merges=0;S.earnedGold=0;S.earnedCrystal=0;S.corpses=[];S.fxFx=[];S.batchIdx=0;S.batchWarn=null;
  S.evo={branch:null,stage:0};S.form=null;S.leaderId=NOVICE_ID[S.race];S.summonCd=0;S.summonCap=4;S.summonPow=1;S.summonTier=0;S.enemyLeaderUid=null;
- S.leakPct=0;S.leakWaves=0;S.upLv={};S.upQi=0;S.upPierce=0;S.pendingLv=0;S.pendingForm=false;S.level=1;S.xp=0;S.xpNeed=10;S.gems=[];S.streak=0;S.freeSummonPending=false;S.evoDir=null;S.pvpT=0;S.pvpStage=0;S.pvpNextEvent=25;S.enemyEvoStage=0;S.enemySummonCd=0;S.enemySummonCap=4;S.duelCount=0;
+ S.leakPct=0;S.leakWaves=0;S.upLv={};S.upQi=0;S.upPierce=0;S.pendingLv=0;S.pendingForm=false;S.level=1;S.xp=0;S.xpNeed=10;S.gems=[];S.streak=0;S.freeSummonPending=false;S.evoDir=null;S.pvpT=0;S.pvpStage=0;S.pvpNextEvent=25;S.enemyEvoStage=0;S.enemySummonCd=0;S.enemySummonCap=4;S.duelCount=0;S.enemyHex=null;S.enemyBuildings=[];S.enemyFair=null;S.playerLvChoices=0;S.enemyLvDuel=0;S.timedDuelCount=0;
  showScreen(null);document.querySelector('.ver').style.display='none';
  $('waveTop').style.display='block';$('bar').style.display='flex';
  $('leaderHud').style.visibility='visible';$('joy').style.display='block';
@@ -1453,7 +1542,13 @@ function startBattle(mode){
   const eid=NOVICE_ID[S.enemyRace];
   const E=addUnit(eid,1,{side:'foe',isLeader:true,statMul:S.aiStat,hpMul:2.0*S.aiHp,x:W*.68,y:C().y});
   E.r+=3;S.enemyLeaderUid=E.uid;
-  toast(`🏟️ 人机对战 vs ${RACES[S.enemyRace].nm} · 双方新手开局 · 25秒同步进化形态，65秒特殊分支（次数一致，真联网后续）`);
+  applyEnemyOpening(E); // v1.5.2敌方同抽开局海克斯+发展3建筑，强度等价（随机vs玩家自选）
+  const eh=S.enemyHex,eb=S.enemyBuildings.map(b=>b.nm).join('/');
+  S.banner={title:`🏟️ vs ${RACES[S.enemyRace].nm} · ${TROOPS[eid].nm}`,
+   sub:`敌方海克斯 ${HEX_TIER[eh.tier].nm}档·${eh.nm}${eh.upgraded?'（跃升）':''} · 发展 ${eb} · 双方成长次数一致`,
+   until:performance.now()+3400,col:'#ffb84d'};
+  S.texts.push({x:E.x,y:E.y-66,s:`敌⬡${HEX_TIER[eh.tier].nm}·${eh.nm}`,life:3.2,col:'#ffb84d',big:true});
+  toast(`🏟️ 敌方海克斯「${eh.nm}」(${HEX_TIER[eh.tier].nm}档) · 发展 ${eb}`);
  }
  refreshHud();
 }
@@ -1467,7 +1562,7 @@ function summon(){return castSummon()}
 $('summon').onclick=summon;
 $('skipWave').onclick=()=>{if(S.phase==='battle'&&S.mode==='pve'&&!S.waving&&S.preWaveT>0){S.preWaveT=0;startWave()}};
 $('quitBtn').onclick=()=>{if(S.phase==='battle')gameOver(false,'撤退')};
-$('againBtn').onclick=()=>{const m=S.mode,r=S.race;$('over').classList.remove('on');$('waveTop').style.display='none';$('bar').style.display='none';$('leaderHud').style.display='none';$('joy').style.display='none';S.pendingMode=m;startRun(r)};
+$('againBtn').onclick=()=>{const m=S.mode,r=S.race;if(S._stage2Timer)clearTimeout(S._stage2Timer);document.querySelectorAll('.overlay.on').forEach(e=>e.classList.remove('on','waiting'));$('waveTop').style.display='none';$('bar').style.display='none';$('leaderHud').style.display='none';$('joy').style.display='none';S.pendingMode=m;startRun(r)};
 let dragU=null;
 // ===== 领主操控：虚拟摇杆 + WASD/方向键 =====
 addEventListener('keydown',e=>{S.keys[e.key.toLowerCase()]=true;
@@ -1501,20 +1596,6 @@ function setIdle(on,why){
  refreshHud();
 }
 $('idleBtn').onclick=()=>setIdle(!S.idle,'已切手动');
-function hexScore(h){
- let sc={silver:10,gold:30,prismatic:60}[h.tier];
- const racePref={beast:'beastfury',feather:'featherstorm',sea:'tidesummon',human:'holyshield'};
- if(racePref[S.race]===h.id)sc+=26;
- const units=mainUnits();
- if(h.id==='tidesummon')sc+=units.filter(u=>u.role==='召唤').length*10;
- if(h.id==='splitarrow')sc+=units.filter(u=>u.role==='远程').length*8;
- if(h.id==='mergemaster')sc+=Math.min(20,S.merges*5);
- const L=leader();
- if(L&&L.hp/L.max<.45&&['revive','regen','holyshield','giantheart'].includes(h.id))sc+=24;
- if(h.id==='revive'&&S.fx.revive>0)sc-=40;
- if(h.id==='goldrain'&&S.gold>260)sc-=14;
- return sc;
-}
 function notifyWaiting(ovId){
  const ov=$(ovId);ov.classList.add('waiting');
  try{if(navigator.vibrate)navigator.vibrate([80,40,80])}catch(e){}
@@ -1586,7 +1667,7 @@ function refreshHud(){
  $('left').textContent=S.mode==='pve'&&S.waving?(S.foes.filter(u=>!u.dead).length+S.wavePlan.slice(S.batchIdx).reduce((a,b)=>a+b,0)):S.foes.filter(u=>!u.dead).length;
  $('kills').textContent=S.kills;
  if(S.mode==='pvp'){
-  $('modePill').innerHTML=`人机对战 <small>vs ${S.enemyRace?RACES[S.enemyRace].nm:''} · ${evoPreview()} · 成长时钟 ${Math.floor(S.pvpT)}s 下一节点${Math.max(0,Math.ceil(S.pvpNextEvent-S.pvpT))}s</small>`;
+  $('modePill').innerHTML=`人机对战 <small>vs ${S.enemyRace?RACES[S.enemyRace].nm:''} · 敌⬡${S.enemyHex?HEX_TIER[S.enemyHex.tier].nm+'·'+S.enemyHex.nm:'—'} 发展${S.enemyBuildings.length?S.enemyBuildings.map(b=>b.nm).join('/'):'—'} · 成长时钟 ${Math.floor(S.pvpT)}s 下一节点${Math.max(0,Math.ceil(S.pvpNextEvent-S.pvpT))}s</small>`;
   const L0=leader();
   if(L0){$('leaderLine').innerHTML=`★${L0.def.nm} Lv${S.level} · ${ic('heart',8)}${Math.ceil(L0.hp)}/${Math.ceil(L0.max)}`;
    $('hpFill').style.width=Math.max(0,L0.hp/L0.max*100)+'%';
@@ -1726,18 +1807,19 @@ function enemyLeader(){return S.foes.find(u=>u.uid===S.enemyLeaderUid&&!u.dead)}
 function enemyApplyEvo(stage){
  const E=enemyLeader();if(!E)return;S.enemyEvoStage=stage;
  if(stage===1){transformUnit(E,S.enemyForm);return}
- if(S.enemyEvo==='combat'){E.dmg*=1.45*1.35;E.rate*=.82;E.critBonus=(E.critBonus||0)+.17;if(Math.random()<.5)E.aoe=Math.max(E.aoe,96);else E.critBonus+=.18}
+ if(S.enemyEvo==='combat'){E.dmg*=1.45*1.35;E.rate*=.82;if(S.enemyFair)S.enemyFair.rate*=.82;E.critBonus=(E.critBonus||0)+.17;if(Math.random()<.5)E.aoe=Math.max(E.aoe,96);else E.critBonus+=.18}
  else if(S.enemyEvo==='survival'){E.dmg*=1.20;E.max*=1.45*1.35;E.hp=Math.min(E.max,E.hp+E.max*.4);E.shield=Math.max(E.shield,E.max*.3);E.regen=(E.regen||0)+.010}
  else if(S.enemyEvo==='summon'){S.enemySummonCap=Math.random()<.5?7:6;S.enemySummonCd=0}
  ring(E.x,E.y,'#ff9a9a',110);burst(E.x,E.y,'#ff9a9a',36);
  S.texts.push({x:E.x,y:E.y-58,s:'敌方特殊分支 '+{combat:'个人战力',summon:'特殊召唤',survival:'生存机制'}[S.enemyEvo],life:1.4,col:'#ff9a9a',big:true});
 }
-function enemyDuelUpgrade(){
+function enemyDuelUpgrade(src){
  const E=enemyLeader();if(!E)return;S.duelCount++;
+ if(src==='level')S.enemyLvDuel=(S.enemyLvDuel||0)+1;else if(src==='timed')S.timedDuelCount=(S.timedDuelCount||0)+1;
  const k=Math.floor(Math.random()*4);
- if(k===0)E.dmg*=1.10;else if(k===1)E.rate*=.92;
+ if(k===0)E.dmg*=1.10;else if(k===1){E.rate*=.92;if(S.enemyFair)S.enemyFair.rate*=.92}
  else if(k===2){E.max*=1.12;E.hp=Math.min(E.max,E.hp+E.max*.12)}
- else{E.sp*=1.06;E.critBonus=(E.critBonus||0)+.04}
+ else{E.sp*=1.06;if(S.enemyFair)S.enemyFair.sp*=1.06;E.critBonus=(E.critBonus||0)+.04}
  ring(E.x,E.y,'#ffb84d',72);
  S.texts.push({x:E.x,y:E.y-52,s:'敌方决斗强化 ×'+S.duelCount,life:1,col:'#ffb84d'});
 }
@@ -1762,6 +1844,8 @@ function hurt(ent,d,attacker){
  ent.hp-=d;ent.hit=.14;
  if(ent.side==='player'&&attacker&&attacker.side==='foe'&&!attacker.dead&&(S.fx.thorns>0||(ent.isLeader&&S.fx.thornPct>0)))
   hurt(attacker,d*S.fx.thorns+(ent.isLeader&&attacker.isMonster?attacker.max*S.fx.thornPct:0),null);
+ if(ent.side==='foe'&&ent.thorns>0&&attacker&&attacker.side==='player'&&!attacker.dead)
+  hurt(attacker,d*ent.thorns,null); // v1.5.2敌方荆棘甲等价反弹（attacker=null防互弹递归）
  if(ent.hp<=0){ent.dead=true;
   burst(ent.x,ent.y,ent.side==='foe'?'#c94f38':RACES[S.race].col,ent.isMonster&&ent.tier==='boss'?80:30);
   if(S.corpses)S.corpses.push({id:ent.id,kind:ent.kind,isMonster:ent.isMonster,isMinion:ent.isMinion,animId:ent.animId,side:ent.side,x:ent.x,y:ent.y,r:ent.r,face:ent.face||1,lv:ent.lv||1,t:0,def:ent.def,role:ent.role,wob:0,hit:0,slash:0,atkT:0,skillT:0,moving:false,isLeader:false,ghost:ent.ghost});
@@ -1795,18 +1879,20 @@ function dealDamage(attacker,target,base){
  if(attacker.execute&&target.hp/target.max<.35)base*=1+attacker.execute;
  const crit=Math.random()<critP;
  let dmg=base*(crit?(attacker.side==='player'?S.fx.critDmg:2):1)*R(.9,1.1);
- if(S._skillCast&&attacker.isLeader&&attacker.side==='player')dmg*=(S.fx.skillDmg||1);
+ if(S._skillCast&&attacker.isLeader)dmg*=(attacker.side==='player'?(S.fx.skillDmg||1):(attacker.skillDmgMul||1));
  if(attacker.side==='player')dmg*=bondInfo().dmgMul*S.buff.dmg;
  S.texts.push({x:target.x+R(-8,8),y:target.y-target.r-4,s:(crit?'💥':'')+Math.round(dmg),life:.55,col:crit?'#ffb84d':'#fff',big:crit});
  hurt(target,dmg,attacker);
- if(attacker.side==='player'&&target.isMonster&&S.fx.bleed>0&&!target.dead){
+ const bleedLv=attacker.side==='player'?S.fx.bleed:(attacker.bleedFx||0);
+ if(bleedLv>0&&!target.dead&&(target.isMonster||S.mode==='pvp')){
   target.bleed=(target.bleed||0)+1;
-  if(target.bleed>=5){target.bleed=0;const bd=55+S.fx.bleed*45+S.level*4;
+  if(target.bleed>=5){target.bleed=0;const bd=55+bleedLv*45+S.level*4;
    burst(target.x,target.y,'#e02020',30);spawnFx(11,target.x,target.y,116);ring(target.x,target.y,'#e02020',78);
    S.texts.push({x:target.x,y:target.y-44,s:'🩸血爆 '+Math.round(bd),life:.9,col:'#ff5a5a',big:true});
-   S.foes.filter(e=>!e.dead&&dist(e,target)<78).forEach(e=>hurt(e,bd,attacker));}}
- if(attacker.side==='player'&&S.fx.chain>0&&!S._chainBusy&&Math.random()<.18){
-  const near=S.foes.filter(e=>!e.dead&&e!==target&&dist(e,target)<150).sort((a,b)=>dist(a,target)-dist(b,target))[0];
+   (attacker.side==='player'?S.foes:S.units).filter(e=>!e.dead&&dist(e,target)<78).forEach(e=>hurt(e,bd,attacker));}}
+ const chainLv=attacker.side==='player'?S.fx.chain:(attacker.chainFx||0);
+ if(chainLv>0&&!S._chainBusy&&Math.random()<.18){
+  const near=(attacker.side==='player'?S.foes:S.units).filter(e=>!e.dead&&e!==target&&dist(e,target)<150).sort((a,b)=>dist(a,target)-dist(b,target))[0];
   if(near){S._chainBusy=true;S.bolts.push({x:near.x,y:near.y,x0:target.x,y0:target.y,life:.22,col:'#8ff2ff'});
    dealDamage(attacker,near,dmg*.5);S._chainBusy=false;}}
  if(attacker.poison&&!target.dead){target.poisonT=3;target.poisonDps=Math.max(target.poisonDps,dmg*.18)}
@@ -1904,7 +1990,7 @@ function actUnit(u,dt){
   if(u.skillCd<=0){
    const anyFoe=foes.some(e=>dist(e,u)<320);
    const needHeal=u.role==='辅助治疗'&&allies.some(a=>!a.dead&&a.hp/a.max<.7);
-   if(anyFoe||needHeal){castSkill(u);u.skillCd=(u.def.rarity==='传说'?10:13)*(u.isLeader&&u.side==='player'?S.skillCdMul:u.isSummon?1.4:1)*(u.side==='player'&&starOf(u.id)>=5?.8:1)}
+   if(anyFoe||needHeal){castSkill(u);u.skillCd=(u.def.rarity==='传说'?10:13)*(u.isLeader?(u.side==='player'?S.skillCdMul:(u.skillCdMul||1)):u.isSummon?1.4:1)*(u.side==='player'&&starOf(u.id)>=5?.8:1)}
    else u.skillCd=.6;
   }}
  if(dragU===u)return;
@@ -1960,9 +2046,10 @@ function actUnit(u,dt){
      S.shots.push({x:u.x,y:u.y-24,tg:o2,sp:620,dmg:u.dmg*.6,aoe:0,src:u,col:'#ffe28a',kind:'arrow'});}
     if(u.doubleShot&&Math.random()<u.doubleShot)
      S.shots.push({x:u.x,y:u.y-22,tg:near,sp:560,dmg:u.dmg*.8,aoe:u.aoe,src:u,col:'#8ff2ff',kind});
-    if(S.fx.split>0&&u.side==='player'&&u.role==='远程'){
+    const splitN=u.side==='player'?S.fx.split:(u.splitFx||0);
+    if(splitN>0&&u.role==='远程'){
      const others=foes.filter(e=>e!==near).sort((a,b)=>dist(a,u)-dist(b,u));
-     for(let si=0;si<Math.min(S.fx.split,others.length);si++)
+     for(let si=0;si<Math.min(splitN,others.length);si++)
       S.shots.push({x:u.x,y:u.y-18,tg:others[si],sp:540,dmg:u.dmg*.7,aoe:0,src:u,col:'#ffd94d',kind});}
    }}
  }else{
@@ -2132,6 +2219,7 @@ function update(dt){
   const Lp=leader(),Ep=enemyLeader();
   if(Lp&&S.fx.regen>0)Lp.hp=Math.min(Lp.max,Lp.hp+Lp.max*S.fx.regen*dt);
   if(Ep&&Ep.regen)Ep.hp=Math.min(Ep.max,Ep.hp+Ep.max*Ep.regen*dt);
+   enemyHexTick(dt);
   if(Lp&&S.fx.survDot>0){S.survDotT-=dt;if(S.survDotT<=0){S.survDotT=.5;
    const dr=S.fx.survDot>1.2?150:125;ring(Lp.x,Lp.y,'rgba(120,220,160,.8)',dr);
    S.foes.filter(e=>!e.dead&&dist(e,Lp)<dr).forEach(e=>hurt(e,(9+S.level*2)*S.fx.survDot,Lp));}}
@@ -2140,15 +2228,15 @@ function update(dt){
    else{g.x+=g.vx*dt;g.y+=g.vy*dt;g.vx*=.9;g.vy*=.9}
    if(d<34){gainXp(g.v);burst(g.x,g.y,'#4dd8ff',4);return false}return true});
   if(S.enemyEvo==='summon'&&S.enemyEvoStage>=2){S.enemySummonCd-=dt;
-   if(S.enemySummonCd<=0){aiSummon();S.enemySummonCd=8}} // 与玩家同8秒冷却，删旧复利成长
+   if(S.enemySummonCd<=0){aiSummon();S.enemySummonCd=8*(S.enemySummonCdMul||1)}} // 与玩家同8秒冷却，删旧复利成长
   if(S.pvpT>=S.pvpNextEvent){
    if(S.pvpStage===0){S.pvpStage=1;S.pvpNextEvent=45;enemyApplyEvo(1);
     showFormChoice(()=>{S.paused=false});}
-   else if(S.pvpStage===1){S.pvpStage=2;S.pvpNextEvent=65;enemyDuelUpgrade();
+   else if(S.pvpStage===1){S.pvpStage=2;S.pvpNextEvent=65;enemyDuelUpgrade('timed');
     showAttrChoice(()=>{S.paused=false},true);}
    else if(S.pvpStage===2){S.pvpStage=3;S.pvpNextEvent=90;enemyApplyEvo(2);
     showEvolutionChoice(()=>{S.paused=false});}
-   else{S.pvpNextEvent+=25;enemyDuelUpgrade();
+   else{S.pvpNextEvent+=25;enemyDuelUpgrade('timed');
     showAttrChoice(()=>{S.paused=false},true);}
   }
  }
@@ -2183,7 +2271,7 @@ function update(dt){
     if(nxt){s.pierce--;s.dmg*=.72;s.tg=nxt;return true}}
    return false}
   s.x+=(s.tg.x-s.x)/d*s.sp*dt;s.y+=(s.tg.y-s.y)/d*s.sp*dt;return true});
- if(S.mode==='pve'){
+ if(S.mode==='pve'||S.mode==='pvp'){
   const deadLeader=S.units.find(u=>u.uid===S.leaderUid&&u.dead);
   if(deadLeader){
    if(S.fx.revive>0){S.fx.revive--;deadLeader.dead=false;
@@ -2192,9 +2280,17 @@ function update(dt){
     S.foes.forEach(e=>{const d=dist(e,deadLeader);
      if(d<170){e.x+=(e.x-deadLeader.x)/Math.max(1,d)*90;e.y+=(e.y-deadLeader.y)/Math.max(1,d)*60;e.slow=Math.max(e.slow,1.6)}});
     toast('👼 复活甲触发（每局1次）！领主以40%生命复活');}
-   else{gameOver(false,'领主阵亡（第'+S.wave+'波）');return}
+   else{gameOver(false,S.mode==='pvp'?'领主阵亡（单玩家单位）':'领主阵亡（第'+S.wave+'波）');return}
   }
  }
+ if(S.mode==='pvp'){const deadEnemy=S.foes.find(u=>u.uid===S.enemyLeaderUid&&u.dead);
+  if(deadEnemy&&deadEnemy.revive>0){deadEnemy.revive--;deadEnemy.dead=false;
+   deadEnemy.hp=deadEnemy.max*.4;deadEnemy.shield=deadEnemy.max*.3;
+   ring(deadEnemy.x,deadEnemy.y,'#e0aaff',150);burst(deadEnemy.x,deadEnemy.y,'#e0aaff',50);
+   S.units.forEach(u=>{const d=dist(u,deadEnemy);
+    if(d<170){u.x+=(u.x-deadEnemy.x)/Math.max(1,d)*90;u.y+=(u.y-deadEnemy.y)/Math.max(1,d)*60;u.slow=Math.max(u.slow,1.6)}});
+   toast('👼 敌方复活甲触发（每局1次）！敌方领主以40%生命复活');
+   S.texts.push({x:deadEnemy.x,y:deadEnemy.y-64,s:'👼 敌方复活！',life:1.6,col:'#e0aaff',big:true});}}
  S.units=S.units.filter(u=>!u.dead);S.foes=S.foes.filter(e=>!e.dead);
  S.corpses=(S.corpses||[]).filter(c=>{c.t+=dt;return c.t<.75});
  S.fxFx=(S.fxFx||[]).filter(f=>{f.t+=dt;return f.t<f.dur});
@@ -2234,6 +2330,8 @@ function update(dt){
 function gameOver(win,reason){
  if(S.phase!=='battle')return;
  S.phase='over';S.paused=false;$('toast').style.opacity=0;
+ if(S._stage2Timer){clearTimeout(S._stage2Timer);S._stage2Timer=null}
+ document.querySelectorAll('.overlay.on').forEach(e=>{if(e.id!=='over')e.classList.remove('on','waiting')});
  META.runs++;let crystalGain=0,ratingTxt='';
  if(S.mode==='pve'){
   if(win)META.wins++;
@@ -2849,5 +2947,5 @@ function loop(now){
  draw();requestAnimationFrame(loop);
 }
 renderTitle();refreshHud();requestAnimationFrame(loop);
-window.G={get S(){return S},get META(){return META},TROOPS,ALL_TROOPS,RACES,HEXES,EVO_BRANCHES,NOVICE_ID,FORM_CHOICES,rollHexes,addUnit,addSummon,castSummon,summonPool,applyEvolution,showEvolutionChoice,showFormChoice,transformUnit,leader,gainXp,upgradePool,showLevelChoice,processChoiceQueue,xpNeedFor,summon,startRun,startBattle,goHome,openPrep,openRacePick,renderPrep,saveMeta,showHexChoice,openShop,gainXp,leader,startWave,setIdle,playerSummons,mainUnits,showAttrChoice,showStage2Choice,rollShop,shopPool,summonShopPool,pickSummonDef,addMinion,enemyApplyEvo,enemyDuelUpgrade,aiSummon,hurt};
+window.G={get S(){return S},get META(){return META},TROOPS,ALL_TROOPS,RACES,HEXES,EVO_BRANCHES,NOVICE_ID,FORM_CHOICES,rollHexes,addUnit,addSummon,castSummon,summonPool,applyEvolution,showEvolutionChoice,showFormChoice,transformUnit,leader,gainXp,upgradePool,showLevelChoice,processChoiceQueue,xpNeedFor,summon,startRun,startBattle,goHome,openPrep,openRacePick,renderPrep,saveMeta,showHexChoice,openShop,gainXp,leader,startWave,setIdle,playerSummons,mainUnits,showAttrChoice,showStage2Choice,rollShop,shopPool,summonShopPool,pickSummonDef,addMinion,enemyApplyEvo,enemyDuelUpgrade,aiSummon,hurt,applyEnemyOpening,rollEnemyHex,enemyHexTick,enemyLeader};
 </script></body></html>
