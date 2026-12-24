@@ -43,9 +43,10 @@ body{color:#f0e6d2;background:#14100c;overflow:hidden;touch-action:none;font-fam
 });
 document.addEventListener('touchstart',function(e){if(e.touches.length>1)e.preventDefault();},{passive:false});
 var SHARDS=["wasm-0.txt", "wasm-1.txt", "wasm-2.txt", "wasm-3.txt", "wasm-4.txt", "wasm-5.txt", "wasm-6.txt", "wasm-7.txt", "wasm-8.txt", "wasm-9.txt", "wasm-10.txt", "wasm-11.txt", "wasm-12.txt", "wasm-13.txt", "wasm-14.txt", "wasm-15.txt", "wasm-16.txt", "wasm-17.txt", "wasm-18.txt", "wasm-19.txt", "wasm-20.txt", "wasm-21.txt", "wasm-22.txt", "wasm-23.txt"];
-var TOTAL_B64=44079952;
+var PCK_SHARDS=["pck-0.txt", "pck-1.txt", "pck-2.txt", "pck-3.txt", "pck-4.txt", "pck-5.txt", "pck-6.txt", "pck-7.txt", "pck-8.txt", "pck-9.txt", "pck-10.txt"];
+var TOTAL_B64=62156316;
 var WASM_SIZE=32012415;
-var PCK_SIZE=1047548;
+var PCK_SIZE=14604820;
 var loadText=document.getElementById('load-text');
 var loadBar=document.getElementById('load-bar');
 var notice=document.getElementById('status-notice');
@@ -107,15 +108,16 @@ window.fetch=function(input,init){
   return origFetch(input,init);
 };
 
-var jobs=SHARDS.map(function(name){return fetchTextWithProgress(name);});
-jobs.push(fetchTextWithProgress('pck.txt'));
+var jobs=SHARDS.concat(PCK_SHARDS).map(function(name){return fetchTextWithProgress(name);});
 Promise.all(jobs).then(function(texts){
   setProgress(0.94,'公路求生加载中… 94%（解码中）');
   return new Promise(function(resolve){setTimeout(resolve,30);}).then(function(){
     var parts=[];
     for(var i=0;i<SHARDS.length;i++)parts.push(b64ToBytes(texts[i]));
     wasmBlob=new Blob(parts,{type:'application/wasm'});
-    pckBlob=new Blob([b64ToBytes(texts[SHARDS.length])],{type:'application/octet-stream'});
+    var pparts=[];
+    for(var j=0;j<PCK_SHARDS.length;j++)pparts.push(b64ToBytes(texts[SHARDS.length+j]));
+    pckBlob=new Blob(pparts,{type:'application/octet-stream'});
     if(wasmBlob.size!==WASM_SIZE)throw new Error('wasm 大小校验失败 '+wasmBlob.size+' != '+WASM_SIZE);
     if(pckBlob.size!==PCK_SIZE)throw new Error('pck 大小校验失败 '+pckBlob.size+' != '+PCK_SIZE);
     setProgress(0.96,'公路求生加载中… 96%（启动引擎）');
@@ -128,7 +130,7 @@ Promise.all(jobs).then(function(texts){
 }).catch(fail);
 
 function startEngine(){
-  var GODOT_CONFIG={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": false, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 1047548, "index.wasm": 32012415}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+  var GODOT_CONFIG={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": false, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 14604820, "index.wasm": 32012415}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
   var GODOT_THREADS_ENABLED=false;
   var engine=new Engine(GODOT_CONFIG);
   var statusOverlay=document.getElementById('status');
