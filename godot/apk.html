@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公路求生 v3.9 安卓下载</title>
+<style>body{font-family:sans-serif;background:#101418;color:#e8eef4;text-align:center;padding:40px 16px}button{font-size:20px;padding:14px 28px;border-radius:10px;border:0;background:#e8863e;color:#fff}#bar{height:10px;background:#2a333d;border-radius:5px;margin:24px auto;max-width:420px}#fill{height:100%;width:0;background:#e8863e;border-radius:5px}</style></head>
+<body><h1>公路求生 v3.9</h1><p>安卓 APK · 73MB · 点下面开始下载，下载完自动保存</p>
+<button id="btn">下载 APK</button><div id="bar"><div id="fill"></div></div><p id="msg"></p>
+<script>
+const N=57, SIZE=75876949;
+async function dl(){
+ const btn=document.getElementById('btn'),msg=document.getElementById('msg'),fill=document.getElementById('fill');
+ btn.disabled=true; const parts=new Array(N); let done=0,next=0;
+ async function worker(){ while(next<N){ const i=next++;
+   const r=await fetch('apk-v39/apk-'+i+'.txt'); if(!r.ok) throw new Error('分片'+i+'失败');
+   const t=await r.text(); const bin=atob(t.trim()); const u=new Uint8Array(bin.length);
+   for(let j=0;j<bin.length;j++) u[j]=bin.charCodeAt(j);
+   parts[i]=u; done++; fill.style.width=(done/N*100)+'%'; msg.textContent='下载中 '+done+'/'+N;
+ } }
+ try{ await Promise.all([worker(),worker(),worker(),worker()]);
+  const blob=new Blob(parts,{type:'application/vnd.android.package-archive'});
+  if(blob.size!==SIZE) throw new Error('大小不对 '+blob.size);
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='公路求生-v39-20261228.apk'; document.body.appendChild(a); a.click();
+  msg.textContent='下载完成，去文件管理里安装';
+ }catch(e){ msg.textContent='失败：'+e.message+'，刷新重试'; btn.disabled=false; }
+}
+document.getElementById('btn').onclick=dl;
+</script></body></html>
